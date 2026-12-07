@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.BackBehavior
 import com.riyadm.tellybari.core.model.RemoteAction
+import com.riyadm.tellybari.core.model.withConfirmExit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -329,20 +330,71 @@ class TvKeyMapperTest {
     }
 
     @Test
-    fun backPressTwiceToExit() {
-        assertEquals(BackDecision.ShowExitHint, TvBackPolicy.decide(PlayerLayer.FULLSCREEN, defaults, null, 10_000))
-        assertEquals(BackDecision.Exit, TvBackPolicy.decide(PlayerLayer.FULLSCREEN, defaults, 10_000, 11_000))
-        assertEquals(BackDecision.ShowExitHint, TvBackPolicy.decide(PlayerLayer.FULLSCREEN, defaults, 10_000, 13_000))
+    fun backOnTheTv_asksBeforeExiting_byDefault() {
+        for (layer in listOf(PlayerLayer.FULLSCREEN, PlayerLayer.STARTUP, PlayerLayer.ERROR_STRIP)) {
+            assertEquals(BackDecision.ShowExitDialog, TvBackPolicy.decide(layer, defaults, null, 0))
+            assertEquals("not even a second Back skips it", BackDecision.ShowExitDialog, TvBackPolicy.decide(layer, defaults, 0, 500))
+        }
+    }
+
+    @Test
+    fun backPressTwiceToExit_whenTheViewerTurnedAskingOff() {
+        val noAsk = defaults.withConfirmExit(false)
+        assertEquals(BackDecision.ShowExitHint, TvBackPolicy.decide(PlayerLayer.FULLSCREEN, noAsk, null, 10_000))
+        assertEquals(BackDecision.Exit, TvBackPolicy.decide(PlayerLayer.FULLSCREEN, noAsk, 10_000, 11_000))
+        assertEquals(BackDecision.ShowExitHint, TvBackPolicy.decide(PlayerLayer.FULLSCREEN, noAsk, 10_000, 13_000))
+        assertEquals("the strip after an error follows the same rule", BackDecision.ShowExitHint, TvBackPolicy.decide(PlayerLayer.ERROR_STRIP, noAsk, null, 0))
     }
 
     @Test
     fun backConfirmAndImmediate() {
-        val confirm = defaults.copy(backBehavior = BackBehavior.CONFIRM_DIALOG)
+        val confirm = defaults.withConfirmExit(false).copy(backBehavior = BackBehavior.CONFIRM_DIALOG)
         assertEquals(BackDecision.ShowExitDialog, TvBackPolicy.decide(PlayerLayer.FULLSCREEN, confirm, null, 0))
-        val immediate = defaults.copy(backBehavior = BackBehavior.EXIT_IMMEDIATELY)
+        val immediate = defaults.withConfirmExit(false).copy(backBehavior = BackBehavior.EXIT_IMMEDIATELY)
         assertEquals(BackDecision.Exit, TvBackPolicy.decide(PlayerLayer.FULLSCREEN, immediate, null, 0))
         // "Ask before exiting" (Simple Mode / accessibility) always wins.
-        val forced = immediate.copy(confirmExit = true)
+        val forced = immediate.withConfirmExit(true)
         assertEquals(BackDecision.ShowExitDialog, TvBackPolicy.decide(PlayerLayer.FULLSCREEN, forced, null, 0))
+    }
+
+    // --- Back strip after an error (L5) -------------------------------------------------------------------------------
+
+    @Test
+    fun errorStrip_okIsTryAgain_andTheOtherKeysWorkAsInFullscreen() {
+        val layer = PlayerLayer.ERROR_STRIP
+        assertEquals(TvKeyAction.Consumed, map(down(KeyEvent.KEYCODE_DPAD_CENTER), layer))
+        assertEquals(TvKeyAction.Retry, map(up(KeyEvent.KEYCODE_DPAD_CENTER), layer))
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP), layer))
+        assertEquals(TvKeyAction.Remote(RemoteAction.OPEN_CHANNEL_LIST), map(down(KeyEvent.KEYCODE_DPAD_LEFT), layer))
+        assertEquals(TvKeyAction.Digit(4), map(down(KeyEvent.KEYCODE_4), layer))
+    }
+
+    // --- Controls hid by themselves (H2) ------------------------------------------------------------------------------
+
+    @Test
+    fun justAfterTheControlsHid_arrowsDoNothing_otherKeysStillWork() {
+        fun guarded(key: RemoteKey, layer: PlayerLayer = PlayerLayer.FULLSCREEN) = mapper.map(key, layer, defaults, guardDirections = true)
+        for (layer in listOf(PlayerLayer.FULLSCREEN, PlayerLayer.ERROR, PlayerLayer.ERROR_STRIP, PlayerLayer.NUMBER_ENTRY)) {
+            for (code in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                assertEquals("$layer $code", TvKeyAction.Consumed, guarded(down(code), layer))
+                assertEquals(TvKeyAction.Consumed, guarded(up(code), layer))
+            }
+        }
+        // OK (re-opens the controls), channel keys, digits and Menu are deliberate presses: they still work.
+        assertEquals(TvKeyAction.Consumed, guarded(down(KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertEquals(TvKeyAction.Remote(RemoteAction.TOGGLE_CONTROLS), guarded(up(KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertEquals(TvKeyAction.NextChannel, guarded(down(KeyEvent.KEYCODE_CHANNEL_UP)))
+        assertEquals(TvKeyAction.Digit(7), guarded(down(KeyEvent.KEYCODE_7)))
+        assertEquals(TvKeyAction.Remote(RemoteAction.OPEN_QUICK_ACTIONS), guarded(down(KeyEvent.KEYCODE_MENU)))
+        // Without the guard the arrows act again.
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP)))
+        assertEquals(TvKeyAction.Remote(RemoteAction.OPEN_QUICK_ACTIONS), map(down(KeyEvent.KEYCODE_DPAD_RIGHT)))
+    }
+
+    @Test
+    fun theGuardNeverTouchesOverlays() {
+        for (layer in listOf(PlayerLayer.CONTROLS, PlayerLayer.SIDEBAR, PlayerLayer.QUICK_ACTIONS, PlayerLayer.DIALOG)) {
+            assertEquals(TvKeyAction.NotHandled, mapper.map(down(KeyEvent.KEYCODE_DPAD_RIGHT), layer, defaults, guardDirections = true))
+        }
     }
 }

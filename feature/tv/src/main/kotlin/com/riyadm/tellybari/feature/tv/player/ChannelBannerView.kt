@@ -19,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -43,7 +45,11 @@ import com.riyadm.tellybari.core.model.NowNext
 import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.feature.tv.components.KeyHint
+import com.riyadm.tellybari.feature.tv.components.KeyHintRow
+import com.riyadm.tellybari.feature.tv.components.Keycap
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
+import com.riyadm.tellybari.feature.tv.R as TvR
 
 /** Quality to show: what the decoder actually reports while playing, otherwise what the playlist declares. */
 fun displayQuality(channel: Channel, playback: PlaybackState): String? {
@@ -55,11 +61,13 @@ fun displayQuality(channel: Channel, playback: PlaybackState): String? {
 
 /**
  * The channel banner shown after every channel change: number, logo, name, LIVE, quality, what is on now and next,
- * notes the playlist declares, and on first launch the remote hint. Bottom-aligned inside the TV safe area over a
- * video scrim; never takes focus.
+ * notes the playlist declares, and on first launch the remote hint ([remoteHints]). Bottom-aligned inside the TV safe
+ * area over a video scrim; never takes focus. In Simple Mode the text sits on a solid strong scrim, so the larger
+ * now / next lines stay readable over bright video.
  *
  * [lineupLabel] ("Showing: News") is set while Up/Down follow a filtered list, so channels outside it never seem to
- * have vanished.
+ * have vanished. [simpleModeTipKey] adds the one-line pointer to Simple Mode ("Bigger and simpler: [▶] Options › Simple
+ * Mode") as the last line.
  */
 @Composable
 fun ChannelBannerView(
@@ -71,14 +79,23 @@ fun ChannelBannerView(
     times: TvTimeFormat,
     modifier: Modifier = Modifier,
     lineupLabel: String? = null,
+    remoteHints: List<KeyHint> = emptyList(),
+    simpleModeTipKey: String? = null,
 ) {
     val c = Telly.colors
+    // Simple Mode: a solid strong scrim behind all of the banner's text (with a short soft top edge), not only the gradient.
+    val band = if (Telly.simpleMode) {
+        Modifier.background(Brush.verticalGradient(0f to Color.Transparent, BAND_SOFT_EDGE to c.scrimStrong, 1f to c.scrimStrong))
+    } else {
+        Modifier
+    }
     Box(modifier.fillMaxSize()) {
         VideoScrim(ScrimEdge.Bottom, Modifier.fillMaxWidth().fillMaxHeight(0.85f).align(Alignment.BottomCenter))
         Column(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()
+                .then(band)
                 .padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
@@ -97,7 +114,7 @@ fun ChannelBannerView(
                         text = channel.name,
                         style = Telly.type.display,
                         color = c.textPrimary,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     FlowRow(
@@ -118,17 +135,37 @@ fun ChannelBannerView(
                 }
             }
             NowNextBlock(nowNext, nowMillis, times)
-            if (showHint) {
-                Text(
-                    text = stringResource(R.string.hint_remote),
-                    style = Telly.type.bodyStrong,
-                    color = c.textPrimary,
-                    modifier = Modifier
-                        .background(c.surfaceHigh, RoundedCornerShape(Telly.radius.pill))
-                        .padding(horizontal = Telly.spacing.xl, vertical = Telly.spacing.sm),
-                )
-            }
+            if (showHint && remoteHints.isNotEmpty()) KeyHintRow(remoteHints)
+            if (simpleModeTipKey != null) SimpleModeTip(simpleModeTipKey)
         }
+    }
+}
+
+/** Share of the banner's height over which the Simple Mode band fades in at its top. */
+private const val BAND_SOFT_EDGE = 0.12f
+
+/**
+ * "Bigger and simpler: [▶] Options › Simple Mode" — one plain, non-focusable line on a solid panel (so it reads the same
+ * inside the banner and alone after the banner has gone). [key] is the key that opens Options with the viewer's mapping.
+ */
+@Composable
+fun SimpleModeTip(key: String, modifier: Modifier = Modifier) {
+    val c = Telly.colors
+    val style = Telly.type.bodyStrong
+    val prefix = stringResource(TvR.string.tv_simple_mode_tip)
+    val path = stringResource(TvR.string.tv_simple_mode_tip_path)
+    Row(
+        modifier
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+            .background(c.surface, RoundedCornerShape(Telly.radius.lg))
+            .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+    ) {
+        Icon(TellyIcons.Accessibility, contentDescription = null, tint = c.accentBright, modifier = Modifier.size(24.dp))
+        Text(text = prefix, style = style, color = c.textPrimary)
+        Keycap(key, style)
+        Text(text = path, style = style, color = c.textPrimary)
     }
 }
 

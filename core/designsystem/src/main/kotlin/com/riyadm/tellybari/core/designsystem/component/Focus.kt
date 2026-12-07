@@ -84,6 +84,22 @@ fun rememberTellyFocusIndication(
 ): TellyFocusIndication {
     val focused by interactionSource.collectIsFocusedAsState()
     val pressed by interactionSource.collectIsPressedAsState()
+    return rememberTellyFocusIndication(focused = focused, variant = variant, enabled = enabled, scaleOnFocus = scaleOnFocus, pressed = pressed)
+}
+
+/**
+ * Focus visuals driven by a plain [focused] flag, for an element that draws focus for something else (e.g. the guide's
+ * cursor cell inside one focusable grid). Unlike emitting interactions into a source, the ring is right on the very
+ * first frame the element appears focused.
+ */
+@Composable
+fun rememberTellyFocusIndication(
+    focused: Boolean,
+    variant: TellyFocusVariant,
+    enabled: Boolean = true,
+    scaleOnFocus: Boolean = Telly.isTv,
+    pressed: Boolean = false,
+): TellyFocusIndication {
     val tokens = Telly.focus
     val motion = Telly.motion
     val colors = Telly.colors

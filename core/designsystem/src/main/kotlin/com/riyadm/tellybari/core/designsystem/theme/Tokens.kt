@@ -201,6 +201,11 @@ data class TellySpacing(
      * scale are never clipped by the list viewport.
      */
     val listFocusPadding: Dp = 16.dp,
+    /**
+     * Height of the fade at the top / bottom edge of a TV list that can scroll further, so rows that run under a header,
+     * a footer or the screen edge fade out instead of being sliced mid-glyph. Never a blur.
+     */
+    val listEdgeFade: Dp = 24.dp,
 )
 
 @Immutable
@@ -237,6 +242,28 @@ data class TellyMotion(
         val EmphasizedAccelerate: Easing = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
         val Standard: Easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
         val Reduced = TellyMotion(reduced = true)
+    }
+}
+
+/**
+ * How long things stay on screen by themselves. Unlike [TellyMotion] durations these never collapse under reduced
+ * motion: they give the viewer time to read and react.
+ */
+@Immutable
+data class TellyTimeouts(
+    /** The TV playback controls hide after this long without a key press. */
+    val controlsHideMs: Long = 10_000L,
+    /**
+     * After the controls hid by themselves, D-pad presses are ignored for this long: a press meant for the bar must not
+     * change the channel or open a panel instead.
+     */
+    val afterAutoHideKeyGuardMs: Long = 1_000L,
+    /** A one-line tip (e.g. where Simple Mode is) stays this long. */
+    val tipMs: Long = 10_000L,
+) {
+    companion object {
+        /** Simple Mode: more time to read and to reach the remote. */
+        val Simple = TellyTimeouts(controlsHideMs = 15_000L)
     }
 }
 

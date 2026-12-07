@@ -16,7 +16,9 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -47,8 +49,9 @@ import com.riyadm.tellybari.core.model.Channel
  * colour alone.
  *
  * [notWorking] dims the row and writes "Not working right now" with a warning icon (never colour alone).
- * [uniformHeight] gives every row the height of a two-line row, so a list never jumps between row sizes. A focused
- * name that does not fit scrolls (marquee), as in TellyListItem.
+ * [uniformHeight] gives every row the height of a two-line row, so a list never jumps between row sizes. A name that
+ * does not fit on one line takes two (in dense rows the "now playing" line then gives way: the name matters more);
+ * only a name too long even for two lines is shortened, and it scrolls (marquee) while focused.
  */
 @Composable
 fun TvChannelRow(
@@ -95,9 +98,15 @@ fun TvChannelRow(
             if (dense) DenseNumber(channel.number, emphasized = isPlaying) else ChannelNumberBadge(number = channel.number, emphasized = isPlaying)
             ChannelLogo(url = channel.logoUrl, name = channel.name, size = if (compact || dense) 40.dp else 44.dp, modifier = dim)
             Column(Modifier.weight(1f)) {
-                val secondLine = notWorking || nowTitle != null
-                // In a narrow list a long name may use two lines rather than be cut short.
-                val nameLines = if (dense && !secondLine) 2 else 1
+                // A name that does not fit on one line gets a second one (in a dense row, instead of what is on now;
+                // "Not working right now" always stays). Simple Mode's larger type made "NBC Sports N…" common.
+                var nameOverflows by remember(channel.name) { mutableStateOf(false) }
+                val nowLine = nowTitle?.takeUnless { dense && nameOverflows }
+                val secondLine = notWorking || nowLine != null
+                val nameLines = when {
+                    dense -> if (secondLine) 1 else 2 // fixed-height rows: two lines of text in all
+                    else -> if (nameOverflows) 2 else 1 // rows that may grow
+                }
                 val scroll = focused && !reduced && nameLines == 1
                 Text(
                     text = channel.name,
@@ -106,6 +115,7 @@ fun TvChannelRow(
                     maxLines = nameLines,
                     overflow = if (scroll) TextOverflow.Clip else TextOverflow.Ellipsis,
                     softWrap = !scroll,
+                    onTextLayout = { if (nameLines == 1 && it.hasVisualOverflow) nameOverflows = true },
                     modifier = dim.then(if (scroll) Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 900) else Modifier),
                 )
                 if (notWorking) {
@@ -119,9 +129,9 @@ fun TvChannelRow(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                } else if (nowTitle != null) {
+                } else if (nowLine != null) {
                     Text(
-                        text = nowTitle,
+                        text = nowLine,
                         style = Telly.type.caption,
                         color = secondaryContentColor(),
                         maxLines = 1,

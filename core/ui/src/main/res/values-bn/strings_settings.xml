@@ -4,14 +4,14 @@
     <string name="settings_section_general">সাধারণ</string>
     <string name="settings_section_playback">প্লেব্যাক</string>
     <string name="settings_section_channels">চ্যানেল</string>
-    <string name="settings_section_appearance">চেহারা</string>
+    <string name="settings_section_appearance">প্রদর্শন</string>
     <string name="settings_section_accessibility">সহজ ব্যবহার</string>
     <string name="settings_section_remote">রিমোট কন্ট্রোল</string>
     <string name="settings_section_gestures">টাচ জেসচার</string>
     <string name="settings_section_guide">অনুষ্ঠানসূচি</string>
     <string name="settings_section_parental">অভিভাবক নিয়ন্ত্রণ</string>
     <string name="settings_section_advanced">উন্নত</string>
-    <string name="settings_section_about">পরিচিতি</string>
+    <string name="settings_section_about">অ্যাপ সম্পর্কে</string>
     <string name="settings_on">চালু</string>
     <string name="settings_off">বন্ধ</string>
     <string name="settings_system_default">সিস্টেম অনুযায়ী</string>
@@ -103,6 +103,7 @@
     <string name="settings_large_text">বড় লেখা</string>
     <string name="settings_longer_overlay">চ্যানেলের তথ্য বেশিক্ষণ দেখান</string>
     <string name="settings_confirm_exit">বের হওয়ার আগে জিজ্ঞেস করুন</string>
+    <string name="settings_skip_failed_zapping">চ্যানেল বদলানোর সময় যে চ্যানেল চলে না, সেটি বাদ দিন</string>
     <string name="settings_hide_technical">কারিগরি সেটিংস লুকান</string>
 
     <string name="settings_invert_channel_keys">উপর ও নিচ বোতাম অদলবদল</string>
@@ -138,13 +139,12 @@
     <string name="settings_timezone">সময় অঞ্চল</string>
     <string name="settings_timezone_device">ডিভাইসের সময় অঞ্চল</string>
 
-    <string name="settings_parental_pin">পিন লক</string>
     <string name="settings_parental_set_pin">পিন সেট করুন</string>
     <string name="settings_parental_change_pin">পিন বদলান</string>
-    <string name="settings_parental_remove_pin">পিন লক বন্ধ করুন</string>
+    <string name="settings_parental_remove_pin">পিন বন্ধ করুন</string>
     <string name="settings_parental_categories">লক করা বিভাগ</string>
     <string name="pin_enter">পিন দিন</string>
-    <string name="pin_new">৪ সংখ্যার একটি পিন বেছে নিন</string>
+    <string name="pin_new">4 সংখ্যার একটি পিন বেছে নিন</string>
     <string name="pin_confirm">পিনটি আবার দিন</string>
     <string name="pin_wrong">ভুল পিন</string>
     <string name="pin_mismatch">পিন দুটি মিলছে না</string>

@@ -66,9 +66,22 @@ shown in the app (AGENTS.md rule 6).
 - **The video keeps playing under Home, Guide, Settings and Search** (they are opaque, so it is not visible); HOME /
   leaving the app stops playback.
 - **Sleep-timer "minutes left"** in quick actions is rounded to the nearest minute.
-- **Simple Mode's automatic skip** starts only for a failure that happens while Simple Mode is on (a channel that had
-  already failed before Simple Mode was switched on keeps its panel until OK / Up / Down). Any key cancels the countdown,
-  including keys that do nothing else on that screen.
+- **Automatic skip of a failed channel** (Simple Mode, or a channel reached by zapping with Settings › Playback › *Skip
+  channels that don't work when changing channels* on — the default) starts only for a failure that happens while it
+  applies (a channel that had already failed before Simple Mode or the setting was switched on keeps its panel until
+  OK / Up / Down). Any key cancels the countdown, including keys that do nothing else on that screen; the channel then
+  counts as chosen. Phones get the same skip but their settings screen does not show the switch yet (owned by the
+  phone UI).
+- **"Ask before exiting" is on by default on TV.** A TV viewer who had switched it on and back off before this version
+  gets the new default once (see DECISIONS D25).
+- **Removing a favourite cannot be undone with one key.** The toast says how ("Hold OK again…"; inside Favorites, where
+  the row leaves the list: "find it in All channels and hold OK").
+- **Long channel names in the channel list** take two lines; that row's "what is on now" line then gives way (it is in
+  the banner and the guide). A name too long even for two lines is still shortened.
+- **The Simple Mode tip** ("Bigger and simpler: …") shows on the first banner of the first three launches only; after
+  "Restore defaults" it can show again.
+- **Once on the emulator** (heavily loaded at the time) the channel banner after a cold start appeared ~8 s after launch
+  instead of ~2 s; a repeat and the release build showed it at ~2 s. Not reproduced, cause not determined.
 - **Home is no longer in Options** (the Options order now follows the review); it stays in Settings › General › "Open
   the home screen", in the start-up setting and in any remappable button.
 - **The guide opens on Favorites when there are any** (else Recently watched, else the current list). The list button
@@ -80,10 +93,9 @@ shown in the app (AGENTS.md rule 6).
   emulator has twice stopped delivering D-pad arrow events to the app (Menu, digits, OK and Back still arrived); a
   cold boot fixed it both times, and arrows kept working through later activity restarts. Cause not determined; not
   seen with a fixed display size.
-- **`:core:designsystem` screenshot baselines** (10 TV/phone renders: badges, cards, chips, feedback, headers, icons,
-  list rows ×2, scrims ×2) no longer match since the larger TV caption/label type, lighter TV secondary text and darker
-  scrims (commit 68fb7d7); they need re-recording by the owner of that change. The same 10 differ with or without the
-  additive `TellyListItem` parameters added for the TV fixes.
+- **`:feature:mobile` guide screenshots** (`guide_phone_font13`, `guide_phone_font15`, `guide_phoneLandscape_font20`)
+  render the device clock's programme times, so they fail `-Proborazzi.verify=true` at some times of day (seen on
+  2026-12-07 ~20:05: only the times differed). Owned by the phone UI. The `:core:designsystem` baselines pass again.
 
 ### Not tested (see docs/tv-ui.md › Testing)
 - Real Android TV / Google TV hardware and physical remotes (true auto-repeat timing, CH+/CH−, Guide, Last-channel and

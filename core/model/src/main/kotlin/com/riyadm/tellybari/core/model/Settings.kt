@@ -36,6 +36,12 @@ data class AppSettings(
     val decoderMode: DecoderMode = DecoderMode.HARDWARE_PREFERRED,
     /** Seconds the channel info banner stays on screen. */
     val infoOverlaySeconds: Int = 5,
+    /**
+     * A channel reached by changing channels (Up/Down, CH+/CH−, swipe, media keys) that does not work moves on to the
+     * next one after a short visible countdown. Channels chosen directly keep the "not working" panel. Simple Mode always
+     * skips, whatever this says.
+     */
+    val skipFailedWhenZapping: Boolean = true,
 
     // --- Channels ------------------------------------------------------------------------------------------------
     val playlistRefreshHours: Int = 24,
@@ -54,7 +60,13 @@ data class AppSettings(
     // --- Accessibility -------------------------------------------------------------------------------------------
     val simpleMode: Boolean = false,
     val highContrast: Boolean = false,
+    /**
+     * Phones: the "Ask before exiting" choice. TVs ask by default: there the effective value is [asksBeforeExit], which
+     * reads this field only once [confirmExitChosen] says the viewer set it.
+     */
     val confirmExit: Boolean = false,
+    /** The viewer changed "Ask before exiting" on a TV (from then on [confirmExit] is their choice there too). */
+    val confirmExitChosen: Boolean = false,
     /** In Simple Mode, hide the Advanced / technical settings sections. */
     val hideTechnicalSettings: Boolean = true,
 
@@ -81,6 +93,10 @@ data class AppSettings(
     val doubleTapToFavorite: Boolean = false,
     val autoPictureInPicture: Boolean = true,
 
+    // --- Hints ------------------------------------------------------------------------------------------------------
+    /** How many times the TV showed its one-line pointer to Simple Mode (it stops after a few launches). Not a choice. */
+    val simpleModeTipShown: Int = 0,
+
     // --- Updates ---------------------------------------------------------------------------------------------------
     /** Check GitHub Releases for a newer TellyBari once a day and offer it in a popup. */
     val autoUpdateCheck: Boolean = true,
@@ -94,6 +110,15 @@ data class AppSettings(
     val parentalPinHash: String? = null,
     val restrictedCategories: Set<String> = emptySet(),
 )
+
+/**
+ * Whether Back on the live picture asks before leaving. TVs ask unless the viewer turned it off there; phones keep the
+ * stored [AppSettings.confirmExit] (off by default).
+ */
+fun AppSettings.asksBeforeExit(isTv: Boolean): Boolean = if (isTv && !confirmExitChosen) true else confirmExit
+
+/** The viewer's own "Ask before exiting" choice, remembered as made (so a TV keeps it instead of its default). */
+fun AppSettings.withConfirmExit(on: Boolean): AppSettings = copy(confirmExit = on, confirmExitChosen = true)
 
 @Serializable
 enum class AppLanguage(val tag: String?) { SYSTEM(null), ENGLISH("en"), BENGALI("bn") }

@@ -123,3 +123,41 @@ discontinuities), first-frame and dropped-frame reporting differ, and it cannot 
 video selection is already limited to the display size by Media3's default
 (`isViewportSizeLimitedByPhysicalDisplaySize = true`), verified on the 720p emulator (a 240p–1080p HLS channel decoded at
 432p/720p only); a hard `maxVideoSize` is not set, so single-rendition 1080p channels still play.
+
+### D24 — A dead channel reached by zapping is skipped, also outside Simple Mode (2026-12-07, TV review 2)
+Outside Simple Mode, a channel that fails after the viewer changed channels (D-pad Up/Down, CH+/CH−, Page Up/Down, media
+next/previous, the controls' Previous/Next, a phone swipe) moves on after the same visible 6-second countdown as Simple
+Mode, in the zap direction, at most 5 times in a row. A channel chosen directly (number, channel list, guide, favourites,
+search, resume, Last channel) keeps the "not working" panel: the viewer asked for that one. A key pressed during the
+countdown makes the channel a choice (a failed retry then shows the panel, not a new countdown). Simple Mode keeps
+skipping every failed channel. Settings › Playback › *Skip channels that don't work when changing channels*
+(`AppSettings.skipFailedWhenZapping`, default on) turns it off; in Simple Mode the row reads "On · Included in Simple
+Mode". The logic is in the shared `WatchViewModel`, so phones get it too (their settings screen does not show the switch
+yet). *Trade-off:* a viewer zapping slowly past several dead channels sees countdowns instead of the panel.
+
+### D25 — TVs ask before exiting by default (2026-12-07, TV review 2)
+On TV, Back on the live picture opens "Exit TellyBari?" (focus on *Keep watching*, Back = stay) unless the viewer turned
+*Ask before exiting* off; phones keep their default (off). Additive contract change: `AppSettings.confirmExitChosen`
+(default false) plus `asksBeforeExit(isTv)` / `withConfirmExit(on)`. A TV toggle sets both fields, so the viewer's choice
+is kept from then on. *Trade-off:* settings are stored with every default written out, so a TV viewer who had turned the
+option on and back off before this version cannot be told apart from one who never touched it and gets the new default
+(one switch away).
+
+### D26 — Remote hints are keycaps plus plain text, never pills (2026-12-07, TV review 2)
+Key hints ("[OK] Try again", "[▲][▼] Change channel", "[◀] Lists") draw each key as a small raised keycap followed by
+plain text, so they no longer look like the focusable pill buttons. Hint texts live in `:feature:tv` (the keys are TV
+keys); the old combined `key_hint_*` strings left `:core:ui`. The controls' legend now describes the bar's own keys
+([◀][▶] Choose a button, [OK] Select, [Back] Close) instead of the fullscreen keys, which do something else while the bar
+is open. Numbers in the TV UI use Latin digits in every language (`ProvideLatinDigits` adds `-u-nu-latn` to the
+resources' locales), matching the remote and the keypad.
+
+### D27 — Controls stay 10 s (15 s in Simple Mode), then arrows rest for 1 s (2026-12-07, TV review 2)
+`TellyTimeouts` (design tokens that never collapse under reduced motion): controls hide after 10 s without a key (15 s in
+Simple Mode); for 1 s after they hid by themselves the D-pad arrows are ignored on the live picture, so a slow press meant
+for the bar neither zaps nor opens a panel. OK, digits, CH+/CH− and Menu still act at once.
+
+### D28 — A few-times pointer to Simple Mode, kept in AppSettings (2026-12-07, TV review 2)
+The first channel banner of the first three launches (Simple Mode off, some key mapped to Options) adds one line:
+"Bigger and simpler: [▶] Options › Simple Mode", written for the viewer's own mapping. Never a dialog (zero
+configuration). The count is `AppSettings.simpleModeTipShown` (additive): AppSettings is the only persisted store in the
+contract; it travels with backups and resets with "Restore defaults", where showing the tip again is harmless.

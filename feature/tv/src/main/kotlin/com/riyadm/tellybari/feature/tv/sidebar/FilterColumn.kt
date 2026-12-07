@@ -21,6 +21,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
+import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.ChannelFilter
@@ -103,8 +104,13 @@ internal fun FilterColumn(
         )
         LazyColumn(
             state = listState,
-            contentPadding = PaddingValues(Telly.spacing.sm),
-            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = Telly.spacing.sm,
+                end = Telly.spacing.sm,
+                top = Telly.spacing.sm,
+                bottom = Telly.spacing.sm + Telly.spacing.tvSafeVertical,
+            ),
+            modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.surface, Telly.spacing.listEdgeFade),
         ) {
             itemsIndexed(entries, key = { _, e -> e.key }) { index, e ->
                 TellyListItem(

@@ -67,7 +67,6 @@
     <string name="program_next">এরপর</string>
     <string name="program_time_range">%1$s – %2$s</string>
     <string name="program_minutes_left">আর %1$d মিনিট</string>
-    <string name="hint_remote">▲ ▼ চ্যানেল বদলান   ◀ চ্যানেল তালিকা   ▶ অপশন</string>
     <string name="hint_touch">চ্যানেল বদলাতে উপরে বা নিচে সোয়াইপ করুন। কন্ট্রোল দেখতে ট্যাপ করুন।</string>
     <string name="number_entry_not_found">%1$d নম্বরে কোনো চ্যানেল নেই</string>
     <string name="favorite_added">প্রিয় তালিকায় যোগ হয়েছে</string>
@@ -211,13 +210,6 @@
     <string name="diag_none">নেই</string>
 
     <!-- বয়স্কদের জন্য সহজ ব্যবহার -->
-    <string name="key_hint_change_channel">▲ ▼  চ্যানেল বদলান</string>
-    <string name="key_hint_channel_list">◀  চ্যানেল তালিকা</string>
-    <string name="key_hint_options">▶  অপশন</string>
-    <string name="key_hint_ok_retry">OK  আবার চেষ্টা</string>
-    <string name="key_hint_hold_ok_favorite">OK চেপে ধরুন  প্রিয় তালিকায় যোগ</string>
-    <string name="key_hint_back_close">ব্যাক  বন্ধ</string>
-    <string name="key_hint_lists">◀ তালিকা</string>
     <string name="channel_failed_short">চ্যানেলটি পাওয়া যাচ্ছে না</string>
     <string name="auto_skip_countdown">%1$d সেকেন্ডে পরের চ্যানেলে যাচ্ছে…</string>
     <string name="auto_skip_cancel_hint">থাকতে চাইলে যেকোনো বোতাম চাপুন</string>

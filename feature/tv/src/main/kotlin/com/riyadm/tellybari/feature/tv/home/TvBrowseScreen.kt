@@ -23,6 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
+import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
@@ -73,10 +74,15 @@ fun TvBrowseScreen(
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 400.dp),
                     state = gridState,
-                    contentPadding = PaddingValues(Telly.spacing.listFocusPadding),
+                    contentPadding = PaddingValues(
+                        start = Telly.spacing.listFocusPadding,
+                        end = Telly.spacing.listFocusPadding,
+                        top = Telly.spacing.listFocusPadding,
+                        bottom = Telly.spacing.listFocusPadding + Telly.spacing.tvSafeVertical,
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
                     verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs),
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().scrollEdgeFade(gridState, Telly.colors.background, Telly.spacing.listEdgeFade),
                 ) {
                     items(list, key = { it.id }) { ch ->
                         TvChannelRow(

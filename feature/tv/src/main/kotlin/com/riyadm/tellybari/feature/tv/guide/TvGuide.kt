@@ -10,13 +10,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.FocusInteraction
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -79,6 +78,7 @@ import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
 import com.riyadm.tellybari.core.designsystem.component.rememberTellyFocusIndication
+import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.component.tellyFocusIndicator
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
@@ -189,7 +189,15 @@ fun TvGuide(
                 icon = if (state.filter is ChannelFilter.Favorites) TellyIcons.Star else TellyIcons.ChannelList,
                 modifier = Modifier.focusRequester(filterButton),
             )
-            if (showClock) Text(text = times.time(clock), style = Telly.type.headline, color = Telly.colors.textPrimary)
+            // Room between the list button's focus ring (scaled) and the clock.
+            if (showClock) {
+                Text(
+                    text = times.time(clock),
+                    style = Telly.type.headline,
+                    color = Telly.colors.textPrimary,
+                    modifier = Modifier.padding(start = Telly.spacing.md),
+                )
+            }
         },
     ) {
         GuideBody(
@@ -614,7 +622,15 @@ private fun GuideRows(
     playingChannelId: Long?,
     times: TvTimeFormat,
 ) {
-    LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), userScrollEnabled = false) {
+    // TvScreen has no bottom inset: the last row stays clear of overscan, and rows that run off fade instead of being cut.
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(bottom = Telly.spacing.tvSafeVertical),
+        modifier = Modifier
+            .fillMaxSize()
+            .scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade, top = false),
+        userScrollEnabled = false,
+    ) {
         itemsIndexed(state.channels, key = { _, ch -> ch.id }, contentType = { _, _ -> 0 }) { index, ch ->
             GuideRow(
                 channel = ch,
@@ -693,14 +709,10 @@ private fun GuideCellView(
     modifier: Modifier = Modifier,
 ) {
     val c = Telly.colors
-    val source = remember { MutableInteractionSource() }
-    val focusInteraction = remember { FocusInteraction.Focus() }
     val focused = isCursor && gridFocused
-    // The grid is a single focus target; the cursor cell shows the standard Telly focus treatment.
-    LaunchedEffect(focused) {
-        source.emit(if (focused) focusInteraction else FocusInteraction.Unfocus(focusInteraction))
-    }
-    val indication = rememberTellyFocusIndication(source, TellyFocusVariant.Row, scaleOnFocus = false)
+    // The grid is a single focus target; the cursor cell shows the standard Telly focus treatment from its very first
+    // frame (an interaction emitted before the indication collects it would be lost: the ring appeared only after a key).
+    val indication = rememberTellyFocusIndication(focused = focused, variant = TellyFocusVariant.Row, scaleOnFocus = false)
     val shape = RoundedCornerShape(Telly.radius.sm)
     val empty = cell.program == null
     // An empty row ("Program information unavailable") is as wide as the screen: when focused it keeps the ring but

@@ -31,9 +31,10 @@ import com.riyadm.tellybari.core.playback.TrackOptions
 import com.riyadm.tellybari.core.playback.VideoInfo
 import com.riyadm.tellybari.core.ui.home.HomeUiState
 import com.riyadm.tellybari.core.ui.watch.StartupState
+import com.riyadm.tellybari.feature.tv.ProvideLatinDigits
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
-import com.riyadm.tellybari.feature.tv.components.holdOkHint
 import com.riyadm.tellybari.feature.tv.components.leftKeyHint
+import com.riyadm.tellybari.feature.tv.components.retryHint
 import com.riyadm.tellybari.feature.tv.components.rightKeyHint
 import com.riyadm.tellybari.feature.tv.components.zapHint
 import com.riyadm.tellybari.feature.tv.home.TvHomeContent
@@ -50,6 +51,7 @@ import com.riyadm.tellybari.feature.tv.player.QuickActionsCallbacks
 import com.riyadm.tellybari.feature.tv.player.QuickActionsData
 import com.riyadm.tellybari.feature.tv.player.QuickActionsPanel
 import com.riyadm.tellybari.feature.tv.player.StartupScreen
+import com.riyadm.tellybari.feature.tv.player.controlsLegend
 import com.riyadm.tellybari.feature.tv.sidebar.ChannelSidebar
 import com.riyadm.tellybari.feature.tv.sidebar.SidebarData
 import org.junit.Rule
@@ -117,7 +119,8 @@ class TvScreenshotTest {
     private fun capture(name: String, s: AppSettings = settings, content: @Composable () -> Unit) {
         compose.setContent {
             TellyBariTheme(settings = s, isTv = true) {
-                Box(Modifier.fillMaxSize().testTag(TAG)) { content() }
+                // As in the app (TvApp): numbers in Latin digits in every language.
+                ProvideLatinDigits { Box(Modifier.fillMaxSize().testTag(TAG)) { content() } }
             }
         }
         compose.waitForIdle()
@@ -144,6 +147,7 @@ class TvScreenshotTest {
             showHint = true,
             nowMillis = now,
             times = times,
+            remoteHints = listOfNotNull(zapHint(), leftKeyHint(settings), rightKeyHint(settings)),
         )
     }
 
@@ -186,7 +190,7 @@ class TvScreenshotTest {
                 compactRows = false,
                 initialFocusChannelId = 1,
                 startInFilters = false,
-                onSelectFilter = {}, onTune = {}, onToggleFavorite = {}, onSearch = {}, onFocusedChannel = {}, onVisibleChannelsChanged = {},
+                onSelectFilter = {}, onTune = {}, onToggleFavorite = { _, _ -> }, onSearch = {}, onFocusedChannel = {}, onVisibleChannelsChanged = {},
                 modifier = Modifier.align(Alignment.CenterStart),
             )
         }
@@ -203,7 +207,7 @@ class TvScreenshotTest {
                 compactRows = false,
                 initialFocusChannelId = 1,
                 startInFilters = true,
-                onSelectFilter = {}, onTune = {}, onToggleFavorite = {}, onSearch = {}, onFocusedChannel = {}, onVisibleChannelsChanged = {},
+                onSelectFilter = {}, onTune = {}, onToggleFavorite = { _, _ -> }, onSearch = {}, onFocusedChannel = {}, onVisibleChannelsChanged = {},
                 modifier = Modifier.align(Alignment.CenterStart),
             )
         }
@@ -250,7 +254,7 @@ class TvScreenshotTest {
         FakeVideo()
         PlaybackControls(
             channel = channels[0], nowNext = nowNext, playback = PlaybackState.Playing(channels[0]), nowMillis = now, times = times,
-            initialButton = null, activityToken = 0, simpleMode = false,
+            initialButton = null, activityToken = 0,
             onActivity = {}, onFocusedButton = {}, onAutoHide = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onFavorite = {},
             onInfo = {}, onGuide = {},
         )
@@ -296,7 +300,7 @@ class TvScreenshotTest {
 
     @Composable
     private fun errorHints(s: AppSettings) = listOfNotNull(
-        stringResource(UiR.string.key_hint_ok_retry),
+        retryHint(),
         zapHint(),
         leftKeyHint(s),
         rightKeyHint(s),
@@ -331,7 +335,7 @@ class TvScreenshotTest {
     @Test
     fun error_strip_and_number_entry() = capture("error_strip_number_entry") {
         FakeVideo()
-        FailedChannelStrip(channels[3], listOfNotNull(zapHint(), leftKeyHint(settings)))
+        FailedChannelStrip(channels[3], listOfNotNull(retryHint(), zapHint(), leftKeyHint(settings)))
         NumberEntryView("10")
     }
 
@@ -348,11 +352,10 @@ class TvScreenshotTest {
         PlaybackControls(
             channel = channels[3], nowNext = NowNext.EMPTY,
             playback = PlaybackState.Failed(channels[3], FailureKind.FORBIDDEN, "403"), nowMillis = now, times = times,
-            initialButton = null, activityToken = 0, simpleMode = false,
+            initialButton = null, activityToken = 0,
             onActivity = {}, onFocusedButton = {}, onAutoHide = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onFavorite = {},
             onInfo = {}, onGuide = {},
-            legend = listOfNotNull(zapHint(), leftKeyHint(settings), rightKeyHint(settings), holdOkHint(settings)) +
-                stringResource(UiR.string.key_hint_back_close),
+            legend = controlsLegend(),
         )
     }
 
@@ -362,11 +365,10 @@ class TvScreenshotTest {
         FakeVideo()
         PlaybackControls(
             channel = channels[0], nowNext = nowNext, playback = PlaybackState.Playing(channels[0]), nowMillis = now, times = times,
-            initialButton = null, activityToken = 0, simpleMode = false,
+            initialButton = null, activityToken = 0,
             onActivity = {}, onFocusedButton = {}, onAutoHide = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onFavorite = {},
             onInfo = {}, onGuide = {},
-            legend = listOfNotNull(zapHint(), leftKeyHint(settings), rightKeyHint(settings), holdOkHint(settings)) +
-                stringResource(UiR.string.key_hint_back_close),
+            legend = controlsLegend(),
         )
     }
 
@@ -424,7 +426,7 @@ class TvScreenshotTest {
                 compactRows = false,
                 initialFocusChannelId = 1,
                 startInFilters = false,
-                onSelectFilter = {}, onTune = {}, onToggleFavorite = {}, onSearch = {}, onFocusedChannel = {}, onVisibleChannelsChanged = {},
+                onSelectFilter = {}, onTune = {}, onToggleFavorite = { _, _ -> }, onSearch = {}, onFocusedChannel = {}, onVisibleChannelsChanged = {},
                 modifier = Modifier.align(Alignment.CenterStart),
             )
         }
@@ -441,6 +443,76 @@ class TvScreenshotTest {
             nowMillis = now,
             times = times,
             lineupLabel = stringResource(UiR.string.lineup_chip_label, "News"),
+        )
+    }
+
+    // --- Second review (TV review 2) ------------------------------------------------------------------------------------
+
+    @Test
+    fun banner_simpleModeTip() = capture("banner_simple_mode_tip") {
+        FakeVideo()
+        ChannelBannerView(
+            channel = channels[0],
+            nowNext = nowNext,
+            playback = PlaybackState.Playing(channels[0]),
+            showHint = false,
+            nowMillis = now,
+            times = times,
+            simpleModeTipKey = "▶",
+        )
+    }
+
+    /** M3: long names wrap to a second line instead of "NBC Sports N…" (Simple Mode's larger type). */
+    @Test
+    fun sidebar_simpleMode_longNames() = capture("sidebar_simple_mode_long_names", settings.copy(simpleMode = true)) {
+        FakeVideo()
+        val long = listOf(
+            sample(21, 6153, "NBC Sports NOW", listOf("sports")),
+            sample(22, 6154, "Nature Documentary Channel International", listOf("documentary"), favorite = true),
+            sample(23, 6155, "Weather Now", listOf("weather")),
+        )
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            ChannelSidebar(
+                data = sidebarData().copy(lineup = long, nowPlaying = long.associate { it.id to nowNext.now!! }, playingChannelId = 21),
+                screenWidth = maxWidth,
+                widthFraction = 0.4f,
+                compactRows = false,
+                initialFocusChannelId = 21,
+                startInFilters = false,
+                onSelectFilter = {}, onTune = {}, onToggleFavorite = { _, _ -> }, onSearch = {}, onFocusedChannel = {}, onVisibleChannelsChanged = {},
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+        }
+    }
+
+    /** H1 / M2: an empty Favorites list opens on the Lists column, with the TV wording (no "tap the star"). */
+    @Test
+    fun sidebar_favoritesEmpty() = capture("sidebar_favorites_empty") {
+        FakeVideo()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            ChannelSidebar(
+                data = sidebarData().copy(lineup = emptyList(), filter = ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID)),
+                screenWidth = maxWidth,
+                widthFraction = settings.sidebarWidth.fraction,
+                compactRows = false,
+                initialFocusChannelId = null,
+                startInFilters = false,
+                onSelectFilter = {}, onTune = {}, onToggleFavorite = { _, _ -> }, onSearch = {}, onFocusedChannel = {}, onVisibleChannelsChanged = {},
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun controls_bengali() = capture("playback_controls_bn") {
+        FakeVideo()
+        PlaybackControls(
+            channel = channels[0], nowNext = nowNext, playback = PlaybackState.Playing(channels[0]), nowMillis = now, times = times,
+            initialButton = null, activityToken = 0,
+            onActivity = {}, onFocusedButton = {}, onAutoHide = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onFavorite = {},
+            onInfo = {}, onGuide = {},
+            legend = controlsLegend(),
         )
     }
 

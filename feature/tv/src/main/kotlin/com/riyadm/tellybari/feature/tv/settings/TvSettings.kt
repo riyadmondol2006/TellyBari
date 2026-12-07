@@ -49,6 +49,7 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -60,6 +61,7 @@ import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
 import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.TellyTvSurface
+import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
@@ -129,6 +131,10 @@ fun TvSettings(
     // on the right disappeared (a source deleted, PIN rows replaced): focus goes back to the right pane instead.
     var lastDirectionKeyAt by remember { mutableLongStateOf(0L) }
     var sectionsIntentAt by remember { mutableLongStateOf(0L) }
+    // Set when a new app language is chosen. Changing the language recreates the activity; this flag survives that, so
+    // the new screen comes back on General › Language (and says so) instead of dropping the viewer onto live TV.
+    var languageJustChanged by rememberSaveable { mutableStateOf(false) }
+    val resources = LocalResources.current
 
     LaunchedEffect(Unit) { backup.refreshDownloadsBackups() }
 
@@ -183,6 +189,7 @@ fun TvSettings(
         openDialog = { dialog = it },
         onOpenHome = onOpenHome,
         clearImageCache = vm::clearImageCache,
+        onLanguageChosen = { languageJustChanged = true },
     )
 
     TvScreen(title = stringResource(R.string.settings_title), onBack = ::handleBack) {
@@ -220,10 +227,16 @@ fun TvSettings(
             CompositionLocalProvider(LocalBringIntoViewSpec provides sectionSpec) {
             LazyColumn(
                 state = sectionsState,
-                contentPadding = PaddingValues(Telly.spacing.listFocusPadding),
+                contentPadding = PaddingValues(
+                    start = Telly.spacing.listFocusPadding,
+                    end = Telly.spacing.listFocusPadding,
+                    top = Telly.spacing.listFocusPadding,
+                    bottom = Telly.spacing.listFocusPadding + Telly.spacing.tvSafeVertical,
+                ),
                 modifier = Modifier
                     .width(if (narrow) 240.dp else 320.dp)
                     .fillMaxHeight()
+                    .scrollEdgeFade(sectionsState, Telly.colors.background, Telly.spacing.listEdgeFade)
                     .onPreviewKeyEvent { e ->
                         val code = e.key.nativeKeyCode
                         if (e.type == KeyEventType.KeyDown && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
@@ -470,8 +483,21 @@ fun TvSettings(
         }
     }
 
-    // Start with the selected section focused (brought into view first: the list only follows focus for Up/Down).
+    // Start with the selected section focused (brought into view first: the list only follows focus for Up/Down) — or,
+    // right after a language change, on the Language row it was changed from.
     LaunchedEffect(Unit) {
+        if (languageJustChanged) {
+            languageJustChanged = false
+            sectionName = SettingsSection.GENERAL.name
+            pages.clear()
+            returnKeys.clear()
+            restoreKey = LANGUAGE_KEY
+            toast.show(resources.getString(TvR.string.tv_language_changed))
+            repeat(8) {
+                awaitFrame()
+                if (rightEntry.tryRequestFocus()) return@LaunchedEffect
+            }
+        }
         sectionsIntentAt = SystemClock.uptimeMillis()
         val index = sections.indexOf(section)
         if (sectionsState.layoutInfo.visibleItemsInfo.none { it.index == index }) sectionsState.scrollToItem((index - 2).coerceAtLeast(0))
@@ -558,9 +584,12 @@ private fun ItemsPage(
 ) {
     PageTitle(title)
     val entryIndex = items.indexOfFirst { it.key == restoreKey }.coerceAtLeast(0)
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LazyColumn(
-        contentPadding = PaddingValues(start = Telly.spacing.listFocusPadding, end = Telly.spacing.listFocusPadding, top = Telly.spacing.listFocusPadding, bottom = 48.dp),
-        modifier = Modifier.fillMaxSize(),
+        state = listState,
+        contentPadding = settingsListPadding(),
+        // Rows running off the bottom fade out instead of being cut mid-glyph at the screen edge.
+        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
     ) {
         if (header != null) item(key = "header") { header() }
         itemsIndexed(items, key = { _, it -> it.key }) { i, item ->
@@ -666,8 +695,8 @@ private fun ChoicePage(item: SettingItem.Choice, entry: FocusRequester, onChoose
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 3).coerceAtLeast(0))
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = Telly.spacing.listFocusPadding, end = Telly.spacing.listFocusPadding, top = Telly.spacing.listFocusPadding, bottom = 48.dp),
-        modifier = Modifier.fillMaxSize(),
+        contentPadding = settingsListPadding(),
+        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
     ) {
         itemsIndexed(item.options, key = { _, o -> o.first }) { i, (id, label) ->
             TellyListItem(
@@ -703,7 +732,12 @@ private fun ChannelUndoPage(
         InfoRow(SettingItem.Info("empty", emptyText), Modifier.focusRequester(entry))
         return
     }
-    LazyColumn(contentPadding = PaddingValues(Telly.spacing.listFocusPadding), modifier = Modifier.fillMaxSize()) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyColumn(
+        state = listState,
+        contentPadding = settingsListPadding(),
+        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
+    ) {
         itemsIndexed(channels, key = { _, c -> c.id }) { i, ch ->
             TvChannelRow(
                 channel = ch,
@@ -730,10 +764,15 @@ private fun ReorderPage(groupId: Long, browseVm: TvBrowseViewModel, entry: Focus
         modifier = Modifier.padding(start = Telly.spacing.lg, bottom = Telly.spacing.sm),
     )
     if (channels.isEmpty()) {
-        InfoRow(SettingItem.Info("empty", stringResource(R.string.favorites_empty)), Modifier.focusRequester(entry))
+        InfoRow(SettingItem.Info("empty", stringResource(TvR.string.tv_favorites_empty)), Modifier.focusRequester(entry))
         return
     }
-    LazyColumn(contentPadding = PaddingValues(Telly.spacing.listFocusPadding), modifier = Modifier.fillMaxSize()) {
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyColumn(
+        state = listState,
+        contentPadding = settingsListPadding(),
+        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
+    ) {
         itemsIndexed(channels, key = { _, c -> c.id }) { i, ch ->
             val isMoving = moving == ch.id
             Box(
@@ -765,7 +804,19 @@ private fun ReorderPage(groupId: Long, browseVm: TvBrowseViewModel, entry: Focus
     }
 }
 
+/** Settings lists reach the bottom of the screen: the last row (and its focus ring) ends above the overscan area. */
+@Composable
+private fun settingsListPadding() = PaddingValues(
+    start = Telly.spacing.listFocusPadding,
+    end = Telly.spacing.listFocusPadding,
+    top = Telly.spacing.listFocusPadding,
+    bottom = Telly.spacing.listFocusPadding + Telly.spacing.tvSafeVertical,
+)
+
 private const val SECTION_FOLLOW_WINDOW_MS = 700L
+
+/** Key of the app-language row in General (see generalItems). */
+private const val LANGUAGE_KEY = "language"
 private val NARROW_SETTINGS_WIDTH = 700.dp
 private const val SECTIONS_INTENT_MS = 1_500L
 private val DpadDirectionCodes = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)

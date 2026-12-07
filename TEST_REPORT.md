@@ -45,6 +45,35 @@ Acceptance flow from the product brief (§43), all passed:
 - The TV engineer's broader emulator pass (sidebar filters, quick actions, guide, home/browse, search, settings, PIN,
   backup to Downloads and restore, numeric entry, sleep/wake, Bengali, Simple Mode, 720p tvdpi): docs/tv-ui.md.
 
+### Google TV emulator — TV review 2 fixes (debug build `1.0.121-debug`, branch `feature/tv-review2-fixes`, 2026-12-07)
+Remote keys only (`adb -s emulator-5554 shell input keyevent`, `--longpress` for hold OK), real IPTV-org list, logcat for
+playback. Full list of what was pressed and seen: docs/tv-ui.md › Testing › "TV review 2 fixes". In short, verified:
+H1 (last favourite removed inside Favorites → focus on the Lists column, Down works), H2 (controls still open at ~9 s,
+gone by ~10.5 s; Right ~0.5 s after the hide ignored, later Right opens Options; new legend), H3 (zap onto dead channel 17
+→ countdown → logcat `play: ch 18`; typed "17" → panel without countdown; setting Off → no skip; back On → skips;
+fresh install → Back opens "Exit TellyBari?" on *Keep watching*, Back stays; Simple Mode tip on the first banner of three
+launches, not the fourth), M1/L2 (footer and star texts follow the row, undo toast), M2, M3 (Simple Mode list wraps
+"NBC Sports NOW"), M4 (Options' last row and Settings › General clear of the bottom edge, fades), M5 (language change
+returns to Settings › General › App language with a toast, both directions), M7 (keycap hints), L1 (guide ring at once),
+L3 (Bengali PIN title with Latin "4", section names, Latin digits in counts), L4 (Simple Mode banner on a solid scrim),
+L5 (Back strip shows [OK] Try again; OK → logcat `retry: ch 17`). Note: Back on live TV now asks before exiting by
+default on TV (step 10 of the acceptance flow above was run before this change).
+New real-app screenshots in docs/screenshots/tv/: `first_launch_simple_mode_tip_1080p`, `playback_controls_1080p`,
+`channel_error_1080p`, `channel_error_zap_countdown_1080p`, `channel_error_back_strip_1080p`, `exit_confirm_default_1080p`,
+`settings_skip_failed_channels_1080p`, `sidebar_footer_remove_hint_1080p`, `sidebar_star_focused_1080p`,
+`sidebar_last_favorite_removed_1080p`, `quick_actions_bottom_1080p`, `settings_general_bottom_1080p`,
+`settings_language_changed_bengali_1080p`, `pin_set_bengali_1080p`, `banner_simple_mode_1080p`,
+`sidebar_simple_mode_1080p`, `guide_initial_focus_simple_mode_1080p`.
+Not run on the emulator for these changes: 640 × 360 dp and 720p tvdpi canvases, CH+/CH− and media keys, a non-default
+button mapped to Favorite, TalkBack.
+
+Automated (JVM, this machine, same date): `./gradlew testDebugUnitTest :core:parsing:test -Proborazzi.verify=true` —
+:core:parsing 61 (1 skipped), :core:data 53 (1 skipped), :core:playback 73, :core:designsystem 29, :core:ui 54,
+:feature:tv 82 (incl. 28 Roborazzi renders: 4 new, 18 re-recorded for the intended changes — keycap hints, two-line
+names, list padding and fades, the controls' legend — and 6 unchanged),
+:feature:mobile 91 with **3 failures**: `guide_phone_font13`, `guide_phone_font15`, `guide_phoneLandscape_font20` differ
+only in the programme times drawn from the device clock (time-of-day dependent; phone UI not touched by this branch).
+
 ### Pixel 6 — release and debug builds
 - Mobile engineer's full pass (tabs, portrait/landscape/fullscreen without interruption, swipe zapping, slide-in panel,
   PiP auto-enter / next / close, search, filters, favorites incl. drag reorder persisted across restart, long-press

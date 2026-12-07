@@ -34,6 +34,8 @@ import com.riyadm.tellybari.core.model.TextSize
 import com.riyadm.tellybari.core.model.ThemeMode
 import com.riyadm.tellybari.core.model.UiDensity
 import com.riyadm.tellybari.core.model.UpdateState
+import com.riyadm.tellybari.core.model.asksBeforeExit
+import com.riyadm.tellybari.core.model.withConfirmExit
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.appGraph
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
@@ -61,6 +63,8 @@ class SettingsEnv(
     val openDialog: (SettingsDialogState) -> Unit,
     val onOpenHome: () -> Unit,
     val clearImageCache: () -> Unit,
+    /** A different app language was chosen: the activity is about to be recreated. */
+    val onLanguageChosen: () -> Unit = {},
 )
 
 /** Simple Mode + "Hide technical settings" hides Advanced and the technical playback rows. */
@@ -155,7 +159,10 @@ private fun generalItems(env: SettingsEnv): List<SettingItem> {
                     AppLanguage.ENGLISH -> stringResource(R.string.language_english)
                     AppLanguage.BENGALI -> stringResource(R.string.language_bengali)
                 }
-            }) { v -> vm.update { it.copy(appLanguage = v) } },
+            }) { v ->
+                if (v != s.appLanguage) env.onLanguageChosen()
+                vm.update { it.copy(appLanguage = v) }
+            },
         )
         add(
             SettingItem.Choice(
@@ -205,7 +212,7 @@ private fun generalItems(env: SettingsEnv): List<SettingItem> {
                     value = startupChannel?.let { "${it.number}  ${it.name}" } ?: none,
                     options = pool.map { it.key to "${it.number}  ${it.name}" },
                     selectedId = s.startupChannelKey,
-                    summary = if (pool.isEmpty()) stringResource(R.string.favorites_empty) else null,
+                    summary = if (pool.isEmpty()) stringResource(TvR.string.tv_favorites_empty) else null,
                     onChoose = { key -> vm.update { it.copy(startupChannelKey = key) } },
                 ),
             )
@@ -291,6 +298,16 @@ private fun playbackItems(env: SettingsEnv): List<SettingItem> {
                 }) { v -> vm.update { it.copy(decoderMode = v) } },
             )
         }
+        // Simple Mode always skips a channel that does not work: say so instead of a misleading "Off".
+        add(
+            SettingItem.Toggle(
+                "skipFailed",
+                stringResource(R.string.settings_skip_failed_zapping),
+                s.skipFailedWhenZapping || s.simpleMode,
+                summary = stringResource(TvR.string.tv_skip_failed_summary),
+                includedBy = if (s.simpleMode) stringResource(R.string.included_in_simple_mode) else null,
+            ) { on -> vm.update { it.copy(skipFailedWhenZapping = on) } },
+        )
         val durations = listOf(3, 5, 8, 10, 15)
         add(
             SettingItem.Choice(
@@ -471,7 +488,12 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
                 vm.update { it.copy(infoOverlaySeconds = if (on) LONG_INFO_SECONDS else AppSettings().infoOverlaySeconds) }
             },
         )
-        add(SettingItem.Toggle("confirmExit", stringResource(R.string.settings_confirm_exit), s.confirmExit) { on -> vm.update { it.copy(confirmExit = on) } })
+        // On by default on TV; the viewer's own choice is kept (AppSettings.withConfirmExit).
+        add(
+            SettingItem.Toggle("confirmExit", stringResource(R.string.settings_confirm_exit), s.asksBeforeExit(isTv = true)) { on ->
+                vm.update { it.withConfirmExit(on) }
+            },
+        )
         if (s.simpleMode) {
             add(
                 SettingItem.Toggle("hideTechnical", stringResource(R.string.settings_hide_technical), s.hideTechnicalSettings) { on ->
@@ -578,7 +600,7 @@ private fun parentalItems(env: SettingsEnv): List<SettingItem> {
             },
         )
         !env.parentalUnlocked -> listOf(
-            SettingItem.Action("unlock", stringResource(R.string.pin_enter), summary = stringResource(R.string.settings_parental_pin), icon = TellyIcons.Lock) {
+            SettingItem.Action("unlock", stringResource(R.string.pin_enter), summary = stringResource(TvR.string.tv_pin_purpose), icon = TellyIcons.Lock) {
                 env.openDialog(SettingsDialogState.Pin(PinFlow.UNLOCK))
             },
         )

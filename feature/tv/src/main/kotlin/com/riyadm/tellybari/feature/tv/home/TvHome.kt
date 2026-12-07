@@ -32,6 +32,7 @@ import com.riyadm.tellybari.core.designsystem.component.FavoriteMark
 import com.riyadm.tellybari.core.designsystem.component.SectionHeader
 import com.riyadm.tellybari.core.designsystem.component.TellyCard
 import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
+import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
@@ -48,6 +49,7 @@ import com.riyadm.tellybari.core.ui.text.languageLabel
 import com.riyadm.tellybari.feature.tv.components.FocusMemory
 import com.riyadm.tellybari.feature.tv.components.TvScreen
 import com.riyadm.tellybari.feature.tv.components.rememberFocusMemory
+import com.riyadm.tellybari.feature.tv.R as TvR
 
 /** Home (optional; never required to watch): rows of channels and ways to browse, plus Guide / Search / Settings. */
 @Composable
@@ -85,7 +87,7 @@ fun TvHomeContent(
     val listState = rememberLazyListState()
     LazyColumn(
         state = listState,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
         contentPadding = PaddingValues(bottom = Telly.spacing.tvSafeVertical + 32.dp),
         verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
     ) {
@@ -108,7 +110,7 @@ fun TvHomeContent(
             if (state.favorites.isEmpty()) {
                 Column(Modifier.padding(vertical = Telly.spacing.sm)) {
                     SectionHeader(stringResource(R.string.home_favorites))
-                    Text(text = stringResource(R.string.favorites_empty), style = Telly.type.body, color = Telly.colors.textSecondary)
+                    Text(text = stringResource(TvR.string.tv_favorites_empty), style = Telly.type.body, color = Telly.colors.textSecondary)
                 }
             } else {
                 HomeRow(stringResource(R.string.home_favorites)) {

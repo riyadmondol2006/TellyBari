@@ -74,7 +74,6 @@
     <string name="program_next">Next</string>
     <string name="program_time_range">%1$s – %2$s</string>
     <string name="program_minutes_left">%1$d min left</string>
-    <string name="hint_remote">▲ ▼ Change channel   ◀ Channel list   ▶ Options</string>
     <string name="hint_touch">Swipe up or down to change channel. Tap for controls.</string>
     <string name="number_entry_not_found">There is no channel %1$d</string>
     <string name="favorite_added">Added to Favorites</string>
@@ -218,13 +217,6 @@
     <string name="diag_none">None</string>
 
     <!-- Elderly-friendliness review (Fable 5.2 + GPT-6.2): remote hints, recovery, discoverability -->
-    <string name="key_hint_change_channel">▲ ▼  Change channel</string>
-    <string name="key_hint_channel_list">◀  Channel list</string>
-    <string name="key_hint_options">▶  Options</string>
-    <string name="key_hint_ok_retry">OK  Try again</string>
-    <string name="key_hint_hold_ok_favorite">Hold OK  Add to Favorites</string>
-    <string name="key_hint_back_close">Back  Close</string>
-    <string name="key_hint_lists">◀ Lists</string>
     <string name="channel_failed_short">Channel not available</string>
     <string name="auto_skip_countdown">Going to the next channel in %1$d…</string>
     <string name="auto_skip_cancel_hint">Press any button to stay</string>

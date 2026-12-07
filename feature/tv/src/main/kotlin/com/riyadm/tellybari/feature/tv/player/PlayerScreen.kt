@@ -1,6 +1,7 @@
 package com.riyadm.tellybari.feature.tv.player
 
 import android.view.KeyEvent as AndroidKeyEvent
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -25,6 +26,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,12 +63,16 @@ import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.watch.StartupState
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
+import com.riyadm.tellybari.feature.tv.components.KEY_OK
+import com.riyadm.tellybari.feature.tv.components.KeyHint
 import com.riyadm.tellybari.feature.tv.components.TvToastState
+import com.riyadm.tellybari.feature.tv.components.backCloseHint
 import com.riyadm.tellybari.feature.tv.components.displayZone
-import com.riyadm.tellybari.feature.tv.components.holdOkHint
 import com.riyadm.tellybari.feature.tv.components.leftKeyHint
+import com.riyadm.tellybari.feature.tv.components.optionsKey
 import com.riyadm.tellybari.feature.tv.components.rememberNowMillis
 import com.riyadm.tellybari.feature.tv.components.rememberTimeFormat
+import com.riyadm.tellybari.feature.tv.components.retryHint
 import com.riyadm.tellybari.feature.tv.components.rightKeyHint
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
 import com.riyadm.tellybari.feature.tv.components.zapHint
@@ -78,11 +84,14 @@ import com.riyadm.tellybari.feature.tv.input.RemoteKey
 import com.riyadm.tellybari.feature.tv.input.TvBackPolicy
 import com.riyadm.tellybari.feature.tv.input.TvKeyAction
 import com.riyadm.tellybari.feature.tv.input.TvKeyMapper
+import com.riyadm.tellybari.feature.tv.input.TvKeys
 import com.riyadm.tellybari.feature.tv.nav.TvNavigator
 import com.riyadm.tellybari.feature.tv.nav.TvRoute
 import com.riyadm.tellybari.feature.tv.sidebar.ChannelSidebar
 import com.riyadm.tellybari.feature.tv.sidebar.SidebarData
 import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.delay
+import com.riyadm.tellybari.feature.tv.R as TvR
 
 /** Converts a Compose key event into the mapper's input; null for anything that is not a down/up. */
 fun KeyEvent.toRemoteKey(): RemoteKey? = when (type) {
@@ -148,11 +157,15 @@ fun PlayerScreen(
         // Typed digits own OK (commit) and Back (cancel), also on top of the error panel.
         state.numberEntry != null -> PlayerLayer.NUMBER_ENTRY
         failed != null -> PlayerLayer.ERROR
+        // Back put the error panel away: the strip's keys work like the panel's (OK = Try again).
+        failureDismissed -> PlayerLayer.ERROR_STRIP
         nothingPlaying -> PlayerLayer.PANEL
         else -> PlayerLayer.FULLSCREEN
     }
     val currentLayer by rememberUpdatedState(layer)
     val currentSettings by rememberUpdatedState(settings)
+    val timeouts = Telly.timeouts
+    val currentTimeouts by rememberUpdatedState(timeouts)
 
     // Once start-up is over, "Browse channels" from a start-up screen is no longer special.
     LaunchedEffect(ready) { if (ready) player.browsingFromStartup = false }
@@ -193,7 +206,10 @@ fun PlayerScreen(
             }
             RemoteAction.OPEN_GUIDE -> openScreen(TvRoute.Guide, code)
             RemoteAction.OPEN_SETTINGS -> openScreen(TvRoute.Settings, code)
-            RemoteAction.TOGGLE_FAVORITE -> vm.toggleFavorite()
+            RemoteAction.TOGGLE_FAVORITE -> {
+                player.favoriteUndo = if (code != null && code in TvKeys.OK) FavoriteUndo.HOLD_OK else FavoriteUndo.SAME_BUTTON
+                vm.toggleFavorite()
+            }
             RemoteAction.PREVIOUS_CHANNEL -> vm.previousChannel()
         }
     }
@@ -254,8 +270,9 @@ fun PlayerScreen(
     }
     BackHandler(enabled = active, onBack = ::onBack)
 
-    // The error panel has no buttons: the player root keeps the remote, exactly as in fullscreen.
-    val rootCanFocus = active && (layer == PlayerLayer.FULLSCREEN || layer == PlayerLayer.NUMBER_ENTRY || layer == PlayerLayer.ERROR)
+    // The error panel (and the strip left after Back) has no buttons: the player root keeps the remote, as in fullscreen.
+    val rootCanFocus = active && (layer == PlayerLayer.FULLSCREEN || layer == PlayerLayer.NUMBER_ENTRY || layer == PlayerLayer.ERROR ||
+        layer == PlayerLayer.ERROR_STRIP)
     LaunchedEffect(rootCanFocus) {
         if (!rootCanFocus) return@LaunchedEffect
         repeat(8) {
@@ -275,7 +292,9 @@ fun PlayerScreen(
             }
             .onKeyEvent { e ->
                 val key = e.toRemoteKey() ?: return@onKeyEvent false
-                perform(mapper.map(key, currentLayer, currentSettings), key.code)
+                // Just after the controls hid by themselves, an arrow meant for the bar must not zap or open a panel.
+                val guard = SystemClock.uptimeMillis() - player.controlsAutoHiddenAt < currentTimeouts.afterAutoHideKeyGuardMs
+                perform(mapper.map(key, currentLayer, currentSettings, guardDirections = guard), key.code)
             }
             .onFocusChanged {
                 // Focus moved away between OK down and OK up: never let that release click something else.
@@ -291,7 +310,32 @@ fun PlayerScreen(
         val screenWidth = maxWidth
         VideoSurface(player = vm.player, aspectMode = settings.aspectMode, modifier = Modifier.fillMaxSize())
 
-        val fullscreenish = layer == PlayerLayer.FULLSCREEN || layer == PlayerLayer.NUMBER_ENTRY
+        val fullscreenish = layer == PlayerLayer.FULLSCREEN || layer == PlayerLayer.NUMBER_ENTRY || layer == PlayerLayer.ERROR_STRIP
+        val noOverlay = player.overlay == PlayerOverlay.NONE && player.dialog == null && !startupVisible
+
+        // One plain line pointing to Simple Mode on the first channel banner of the first few launches (never a dialog).
+        var tipChecked by rememberSaveable { mutableStateOf(false) }
+        var tipShowing by remember { mutableStateOf(false) }
+        val tipKey = optionsKey(settings)
+        val bannerOnScreen = state.banner != null && fullscreenish && channel != null && active
+        LaunchedEffect(bannerOnScreen) {
+            if (!bannerOnScreen || tipChecked) return@LaunchedEffect
+            tipChecked = true
+            val s = vm.settings.value
+            if (s.simpleMode || s.simpleModeTipShown >= SIMPLE_MODE_TIP_LAUNCHES || optionsKeyAvailable(s).not()) return@LaunchedEffect
+            settingsVm.update { it.copy(simpleModeTipShown = it.simpleModeTipShown + 1) }
+            tipShowing = true
+        }
+        LaunchedEffect(tipShowing) {
+            if (!tipShowing) return@LaunchedEffect
+            delay(timeouts.tipMs)
+            tipShowing = false
+        }
+        // Found it: Options is open (or Simple Mode is on) — the tip has done its job.
+        LaunchedEffect(player.overlay == PlayerOverlay.QUICK_ACTIONS, settings.simpleMode) {
+            if (player.overlay == PlayerOverlay.QUICK_ACTIONS || settings.simpleMode) tipShowing = false
+        }
+        val simpleModeTip = tipKey?.takeIf { tipShowing && fullscreenish && channel != null && noOverlay && active }
         if (settings.showDiagnosticsOverlay && channel != null && active && (fullscreenish || layer == PlayerLayer.CONTROLS)) {
             DiagnosticsOverlay(vm, Modifier.align(Alignment.TopStart))
         }
@@ -311,7 +355,15 @@ fun PlayerScreen(
                 nowMillis = nowMillis,
                 times = times,
                 lineupLabel = lineupChip,
+                remoteHints = listOfNotNull(zapHint(), leftKeyHint(settings), rightKeyHint(settings)),
+                simpleModeTipKey = simpleModeTip,
             )
+        }
+        if (simpleModeTip != null && banner == null) {
+            // The banner has gone; the tip stays where it was (bottom left of the safe area) until its time is up.
+            Box(Modifier.fillMaxSize().padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical)) {
+                SimpleModeTip(simpleModeTip, Modifier.align(Alignment.BottomStart))
+            }
         }
         if (banner == null && fullscreenish && channel != null) {
             PlaybackStatusPill(
@@ -322,14 +374,13 @@ fun PlayerScreen(
                     .padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical),
             )
         }
-        val noOverlay = player.overlay == PlayerOverlay.NONE && player.dialog == null && !startupVisible
         if (failed != null && noOverlay) {
             FailedChannelPanel(
                 channel = failed.channel,
                 kind = failed.kind,
                 hints = listOfNotNull(
                     // While digits are typed OK means "go to that number" (said next to the digits).
-                    stringResource(R.string.key_hint_ok_retry).takeIf { state.numberEntry == null },
+                    retryHint().takeIf { state.numberEntry == null },
                     zapHint(),
                     leftKeyHint(settings),
                     rightKeyHint(settings),
@@ -337,7 +388,10 @@ fun PlayerScreen(
                 autoSkipSeconds = autoSkipSeconds,
             )
         } else if (failureDismissed && noOverlay && channel != null && fullscreenish) {
-            FailedChannelStrip(channel, hints = listOfNotNull(zapHint(), leftKeyHint(settings)))
+            FailedChannelStrip(
+                channel,
+                hints = listOfNotNull(retryHint().takeIf { state.numberEntry == null }, zapHint(), leftKeyHint(settings)),
+            )
         } else if (nothingPlaying && player.overlay == PlayerOverlay.NONE && player.dialog == null && active) {
             NothingPlayingPanel(onBrowse = { player.open(PlayerOverlay.SIDEBAR) }, onHome = { nav.push(TvRoute.Home) })
         }
@@ -361,21 +415,27 @@ fun PlayerScreen(
                 times = times,
                 initialButton = player.controlsFocusedButton,
                 activityToken = player.controlsActivity,
-                simpleMode = settings.simpleMode,
                 onActivity = { player.controlsActivity++ },
                 onFocusedButton = { player.controlsFocusedButton = it },
-                onAutoHide = { if (player.overlay == PlayerOverlay.CONTROLS && player.dialog == null) closeOverlays() },
+                onAutoHide = {
+                    if (player.overlay == PlayerOverlay.CONTROLS && player.dialog == null) {
+                        player.controlsAutoHiddenAt = SystemClock.uptimeMillis()
+                        closeOverlays()
+                    }
+                },
                 onPrevious = vm::zapPrevious,
                 onPlayPause = vm::togglePause,
                 onNext = vm::zapNext,
-                onFavorite = { vm.toggleFavorite() },
+                onFavorite = {
+                    player.favoriteUndo = FavoriteUndo.PRESS_OK
+                    vm.toggleFavorite()
+                },
                 onInfo = { player.dialog = PlayerDialog.ChannelInfo(ch.id) },
                 onGuide = { nav.push(TvRoute.Guide) },
                 refocusToken = player.dialog == null,
                 buttonsGroup = overlayGroup,
                 onRetry = vm::retry,
-                legend = listOfNotNull(zapHint(), leftKeyHint(settings), rightKeyHint(settings), holdOkHint(settings)) +
-                    stringResource(R.string.key_hint_back_close),
+                legend = controlsLegend(),
             )
         }
 
@@ -426,6 +486,7 @@ fun PlayerScreen(
                     settingsVm = settingsVm,
                     browseVm = browseVm,
                     toast = toast,
+                    player = player,
                     onDismiss = ::dismissDialog,
                 )
                 PlayerDialog.ExitConfirm -> ExitConfirmDialog(onExit = onExit, onStay = ::dismissDialog)
@@ -493,7 +554,16 @@ private fun SidebarHost(
         startInFilters = startInFilters,
         onSelectFilter = vm::setLineupFilter,
         onTune = onTune,
-        onToggleFavorite = { vm.toggleFavorite(it) },
+        onToggleFavorite = { ch, held ->
+            // Removing inside the Favorites list takes the row away: the toast then says where to find it again.
+            val leavesList = ch.isFavorite && (state.lineupFilter as? ChannelFilter.Favorites)?.groupId == FavoriteGroup.DEFAULT_ID
+            player.favoriteUndo = when {
+                leavesList -> FavoriteUndo.FROM_LIST
+                held -> FavoriteUndo.HOLD_OK
+                else -> FavoriteUndo.PRESS_OK
+            }
+            vm.toggleFavorite(ch)
+        },
         onSearch = onSearch,
         onFocusedChannel = { player.sidebarFocusedChannelId = it },
         onVisibleChannelsChanged = { visibleIds = it },
@@ -532,7 +602,10 @@ private fun QuickActionsHost(
         refocusToken = player.dialog == null,
         rootGroup = group,
         callbacks = QuickActionsCallbacks(
-            onFavorite = { vm.toggleFavorite() },
+            onFavorite = {
+                player.favoriteUndo = FavoriteUndo.PRESS_OK
+                vm.toggleFavorite()
+            },
             onLastChannel = {
                 vm.previousChannel()
                 onClose()
@@ -556,6 +629,7 @@ private fun ChannelInfoHost(
     settingsVm: SettingsViewModel,
     browseVm: TvBrowseViewModel,
     toast: TvToastState,
+    player: TvPlayerState,
     onDismiss: () -> Unit,
 ) {
     val resources = LocalResources.current
@@ -574,7 +648,10 @@ private fun ChannelInfoHost(
         memberOf = memberOf,
         onDismiss = onDismiss,
         actions = ChannelInfoActions(
-            onToggleFavorite = { vm.toggleFavorite(channel) },
+            onToggleFavorite = {
+                player.favoriteUndo = FavoriteUndo.PRESS_OK
+                vm.toggleFavorite(channel)
+            },
             onSetInGroup = { g, member -> browseVm.setInGroup(channel.id, g, member) { groupsVersion++ } },
             onSetNumber = { n, result -> settingsVm.setCustomNumber(channel.id, n, result) },
             onHide = {
@@ -592,6 +669,20 @@ private fun ChannelInfoHost(
         ),
     )
 }
+
+/** The controls' own keys: while the bar is open Left/Right move between its buttons, so that is what it says. */
+@Composable
+internal fun controlsLegend(): List<KeyHint> = listOf(
+    KeyHint(listOf("◀", "▶"), stringResource(TvR.string.tv_hint_choose_button)),
+    KeyHint(listOf(KEY_OK), stringResource(TvR.string.tv_hint_select)),
+    backCloseHint(),
+)
+
+/** How many launches show the Simple Mode tip (it never shows once Simple Mode has been used). */
+const val SIMPLE_MODE_TIP_LAUNCHES = 3
+
+private fun optionsKeyAvailable(s: AppSettings): Boolean =
+    RemoteAction.OPEN_QUICK_ACTIONS.let { it == s.dpadRightAction || it == s.menuAction || it == s.dpadLeftAction }
 
 /** Compact technical readout shown on top of the video when "Show playback details on screen" is on. */
 @Composable

@@ -1,0 +1,93 @@
+package com.riyadm.tellybari.feature.tv.sidebar
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import com.riyadm.tellybari.core.designsystem.theme.TellyBariTheme
+import com.riyadm.tellybari.core.model.AppSettings
+import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.ChannelFilter
+import com.riyadm.tellybari.core.model.FavoriteGroup
+import com.riyadm.tellybari.core.model.MotionPreference
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * H1 (TV review 2): focus is never left nowhere when rows leave the channel list. Robolectric + Compose focus, at the
+ * 1080p TV canvas.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w960dp-h540dp-television-xhdpi")
+class ChannelSidebarFocusTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private fun ch(id: Long, name: String) = Channel(
+        id = id, key = "k$id", number = 100 + id.toInt(), name = name, categories = emptyList(), countryCode = "BD",
+        languages = emptyList(), isFavorite = true, streamCount = 1,
+    )
+
+    private var lineup by mutableStateOf(emptyList<Channel>())
+
+    private fun show(initial: List<Channel>, focusId: Long) {
+        lineup = initial
+        compose.setContent {
+            TellyBariTheme(AppSettings(motion = MotionPreference.REDUCED), isTv = true) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    ChannelSidebar(
+                        data = SidebarData(
+                            lineup = lineup,
+                            filter = ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID),
+                            favoriteGroups = emptyList(),
+                            categories = emptyList(),
+                            countries = emptyList(),
+                            languages = emptyList(),
+                            nowPlaying = emptyMap(),
+                            playingChannelId = focusId,
+                        ),
+                        screenWidth = maxWidth,
+                        widthFraction = 0.4f,
+                        compactRows = false,
+                        initialFocusChannelId = focusId,
+                        startInFilters = false,
+                        onSelectFilter = {}, onTune = {}, onToggleFavorite = { _, _ -> }, onSearch = {},
+                        onFocusedChannel = {}, onVisibleChannelsChanged = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun removingTheOnlyFavorite_movesFocusToTheListsColumn() {
+        show(listOf(ch(1, "Only Favorite")), focusId = 1)
+        compose.onNode(hasText("Only Favorite", substring = true) and isFocused(), useUnmergedTree = false).assertExists()
+
+        lineup = emptyList()
+        compose.waitForIdle()
+
+        // The Lists column opened with its "Favorites" entry focused: Down / Up / Right / Back all work from there.
+        compose.onNode(hasText("Favorites") and isFocused()).assertExists()
+    }
+
+    @Test
+    fun removingTheFocusedRow_movesFocusToTheRowInItsPlace() {
+        show(listOf(ch(1, "First"), ch(2, "Second"), ch(3, "Third")), focusId = 2)
+        compose.onNode(hasText("Second", substring = true) and isFocused()).assertExists()
+
+        lineup = listOf(ch(1, "First"), ch(3, "Third"))
+        compose.waitForIdle()
+
+        compose.onNode(hasText("Third", substring = true) and isFocused()).assertExists()
+    }
+}

@@ -20,12 +20,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -54,6 +56,7 @@ import com.riyadm.tellybari.core.designsystem.component.FavoriteMark
 import com.riyadm.tellybari.core.designsystem.component.ScrimEdge
 import com.riyadm.tellybari.core.designsystem.component.TellyIconButton
 import com.riyadm.tellybari.core.designsystem.component.VideoScrim
+import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
@@ -63,7 +66,9 @@ import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.filterLabel
-import com.riyadm.tellybari.feature.tv.components.KeyHintChip
+import com.riyadm.tellybari.feature.tv.components.KEY_OK
+import com.riyadm.tellybari.feature.tv.components.KeyHint
+import com.riyadm.tellybari.feature.tv.components.KeyHintItem
 import com.riyadm.tellybari.feature.tv.components.TvChannelRow
 import com.riyadm.tellybari.feature.tv.components.containFocus
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
@@ -73,6 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import com.riyadm.tellybari.feature.tv.R as TvR
 
 /** Everything the sidebar shows. Plain data so the panel can be previewed and screenshot-tested with fakes. */
 data class SidebarData(
@@ -96,8 +102,13 @@ data class SidebarData(
  *    slides in when the viewer presses Left in the list and slides away again with Right or Back.
  *
  * Moving focus never changes the channel; OK tunes; long-press OK or the star next to the focused row toggles the
- * favourite. Back closes the filter column first, then the sidebar. A labelled "◀ Lists" tab at the left edge and a
- * "Hold OK  Add to Favorites" footer say how to reach both, so nothing has to be discovered by accident.
+ * favourite. Back closes the filter column first, then the sidebar. A "[◀] Lists" hint at the left edge and a footer
+ * that follows the focused row ("[OK] Hold to add to Favorites" / "… remove from Favorites", or with the star focused
+ * "[OK] Remove from Favorites") say how to reach both, so nothing has to be discovered by accident. The footer is
+ * hidden while focus is in the Lists column.
+ *
+ * Focus is never left nowhere: when the focused row leaves the list (its favourite removed inside Favorites, a channel
+ * hidden) focus moves to the row now in its place, and when the list becomes empty it moves to the Lists column.
  */
 @Composable
 fun ChannelSidebar(
@@ -109,7 +120,8 @@ fun ChannelSidebar(
     startInFilters: Boolean,
     onSelectFilter: (ChannelFilter) -> Unit,
     onTune: (Channel) -> Unit,
-    onToggleFavorite: (Channel) -> Unit,
+    /** `held`: by holding OK on the row (false: OK on the star). */
+    onToggleFavorite: (Channel, held: Boolean) -> Unit,
     onSearch: () -> Unit,
     onFocusedChannel: (Long) -> Unit,
     onVisibleChannelsChanged: (List<Long>) -> Unit,
@@ -122,6 +134,11 @@ fun ChannelSidebar(
     var lastFocusedId by remember { mutableStateOf(initialFocusChannelId) }
     var focusRequestId by remember { mutableStateOf<Long?>(null) }
     var starFocused by remember { mutableStateOf(false) }
+    // Index of the last focused row, and whether the channel list (not the Lists column) had focus last: used to put focus
+    // back on a row when the focused one leaves the list.
+    var lastFocusedIndex by remember { mutableIntStateOf(-1) }
+    var listOwnsFocus by remember { mutableStateOf(false) }
+    var listHasFocus by remember { mutableStateOf(false) }
     var awaitingLineupFor by remember { mutableStateOf<ChannelFilter?>(null) }
     // The lineup on screen when a filter was chosen: the new one has arrived once this changes.
     var lineupWhenChosen by remember { mutableStateOf<List<Channel>?>(null) }
@@ -171,6 +188,20 @@ fun ChannelSidebar(
         }
     }
 
+    // The focused row left the list (removed from Favorites while showing Favorites, hidden, list refreshed): focus the
+    // row that took its place, or the Lists column when nothing is left — never nothing (Down / Left would then be dead).
+    LaunchedEffect(data.lineup) {
+        if (!listOwnsFocus || filtersOpen || awaitingLineupFor != null) return@LaunchedEffect
+        val lineup = data.lineup
+        if (lineup.any { it.id == lastFocusedId }) return@LaunchedEffect
+        if (lineup.isEmpty()) {
+            listOwnsFocus = false
+            filtersOpen = true // focuses the Lists column (below)
+            return@LaunchedEffect
+        }
+        focusRequestId = lineup[lastFocusedIndex.coerceIn(0, lineup.lastIndex)].id
+    }
+
     // Now-playing titles for the rows on screen only.
     LaunchedEffect(listState) {
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long } }
@@ -218,6 +249,7 @@ fun ChannelSidebar(
                     .width(filterWidth)
                     .fillMaxHeight()
                     .background(c.surface)
+                    .onFocusChanged { if (it.hasFocus) listOwnsFocus = false }
                     .onPreviewKeyEvent { e ->
                         if (e.type == KeyEventType.KeyDown && e.key.nativeKeyCode == KeyEvent.KEYCODE_DPAD_RIGHT && data.lineup.isNotEmpty()) {
                             focusList(lastFocusedId)
@@ -263,7 +295,7 @@ fun ChannelSidebar(
                     Text(
                         text = stringResource(
                             when (data.filter) {
-                                is ChannelFilter.Favorites -> R.string.favorites_empty
+                                is ChannelFilter.Favorites -> TvR.string.tv_favorites_empty
                                 ChannelFilter.Recent -> R.string.recent_empty
                                 else -> R.string.list_empty
                             },
@@ -273,26 +305,45 @@ fun ChannelSidebar(
                         modifier = Modifier.padding(Telly.spacing.md),
                     )
                 } else {
+                    // What OK does on the focused row: follows the row (add / remove) and is hidden off the list.
+                    val focusedChannel = data.lineup.firstOrNull { it.id == lastFocusedId }
+                    val footer = focusedChannel?.takeIf { listHasFocus && !filtersOpen }?.let { ch ->
+                        if (starFocused) {
+                            KeyHint(listOf(KEY_OK), stringResource(if (ch.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite))
+                        } else {
+                            KeyHint(
+                                listOf(KEY_OK),
+                                stringResource(if (ch.isFavorite) TvR.string.tv_hint_hold_remove_favorite else TvR.string.tv_hint_hold_add_favorite),
+                            )
+                        }
+                    }
                     ChannelList(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .onFocusChanged { listHasFocus = it.hasFocus },
                         data = data,
                         listState = listState,
                         compact = compactRows,
                         focusRequestId = focusRequestId,
+                        bottomPadding = if (footer == null) Telly.spacing.tvSafeVertical else Telly.spacing.sm,
                         onFocusRequestHandled = { focusRequestId = null },
-                        onFocused = {
-                            lastFocusedId = it
-                            onFocusedChannel(it)
+                        onFocused = { id, index ->
+                            lastFocusedId = id
+                            lastFocusedIndex = index
+                            listOwnsFocus = true
+                            onFocusedChannel(id)
                         },
                         onStarFocus = { starFocused = it },
                         onTune = onTune,
                         onToggleFavorite = onToggleFavorite,
                     )
-                    KeyHintChip(
-                        text = stringResource(R.string.key_hint_hold_ok_favorite),
-                        style = Telly.type.label,
-                        modifier = Modifier.padding(start = Telly.spacing.md, top = Telly.spacing.sm, bottom = Telly.spacing.tvSafeVertical),
-                    )
+                    if (footer != null) {
+                        KeyHintItem(
+                            footer,
+                            style = Telly.type.label,
+                            modifier = Modifier.padding(start = Telly.spacing.md, top = Telly.spacing.sm, bottom = Telly.spacing.tvSafeVertical),
+                        )
+                    }
                 }
             }
         }
@@ -319,14 +370,17 @@ private const val VISIBLE_DEBOUNCE_MS = 150L
 @Composable
 private fun ListHeader(data: SidebarData, showListsCue: Boolean) {
     val c = Telly.colors
-    val groupName = (data.filter as? ChannelFilter.Favorites)?.let { f -> data.favoriteGroups.firstOrNull { it.id == f.groupId }?.name }
+    // The built-in group's stored name is English: let filterLabel translate it ("প্রিয়"), name only the viewer's own groups.
+    val groupName = (data.filter as? ChannelFilter.Favorites)?.takeIf { it.groupId != FavoriteGroup.DEFAULT_ID }?.let { f ->
+        data.favoriteGroups.firstOrNull { it.id == f.groupId }?.name
+    }
     Row(
         Modifier.fillMaxWidth().padding(start = Telly.spacing.sm, end = Telly.spacing.lg, bottom = Telly.spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
     ) {
-        // "◀ Lists": Left opens All / Favorites / Categories / Countries / Languages / Search.
-        if (showListsCue) KeyHintChip(stringResource(R.string.key_hint_lists), style = Telly.type.label)
+        // "[◀] Lists": Left opens All / Favorites / Categories / Countries / Languages / Search. A hint, not a button.
+        if (showListsCue) KeyHintItem(KeyHint(listOf("◀"), stringResource(TvR.string.tv_lists)), style = Telly.type.label)
         // The list's name gets the whole width; the count goes underneath, so neither is cut short.
         Column(Modifier.weight(1f)) {
             Text(
@@ -353,11 +407,12 @@ private fun ChannelList(
     listState: LazyListState,
     compact: Boolean,
     focusRequestId: Long?,
+    bottomPadding: Dp,
     onFocusRequestHandled: () -> Unit,
-    onFocused: (Long) -> Unit,
+    onFocused: (id: Long, index: Int) -> Unit,
     onStarFocus: (Boolean) -> Unit,
     onTune: (Channel) -> Unit,
-    onToggleFavorite: (Channel) -> Unit,
+    onToggleFavorite: (Channel, held: Boolean) -> Unit,
 ) {
     // Bring a requested row into view first; the row itself takes focus once it is composed.
     LaunchedEffect(focusRequestId) {
@@ -371,12 +426,16 @@ private fun ChannelList(
         val fullyVisible = visible.any { it.index == index } && visible.firstOrNull()?.index != index && visible.lastOrNull()?.index != index
         if (!fullyVisible) listState.scrollToItem((index - rowsAbove(listState)).coerceAtLeast(0))
     }
+    // Rows that run under the header or off the bottom fade out instead of being sliced; the last row can scroll clear
+    // of the screen's overscan area.
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.sm, top = Telly.spacing.sm, bottom = Telly.spacing.xl),
-        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.sm, top = Telly.spacing.sm, bottom = bottomPadding),
+        modifier = modifier
+            .fillMaxWidth()
+            .scrollEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade),
     ) {
-        items(data.lineup, key = { it.id }, contentType = { 0 }) { channel ->
+        itemsIndexed(data.lineup, key = { _, ch -> ch.id }, contentType = { _, _ -> 0 }) { index, channel ->
             val playingHere = channel.id == data.playingChannelId
             SidebarRow(
                 channel = channel,
@@ -386,10 +445,10 @@ private fun ChannelList(
                 compact = compact,
                 requestFocus = channel.id == focusRequestId,
                 onFocusRequestHandled = onFocusRequestHandled,
-                onFocused = { onFocused(channel.id) },
+                onFocused = { onFocused(channel.id, index) },
                 onStarFocus = onStarFocus,
                 onClick = { onTune(channel) },
-                onToggleFavorite = { onToggleFavorite(channel) },
+                onToggleFavorite = { held -> onToggleFavorite(channel, held) },
             )
         }
     }
@@ -407,10 +466,12 @@ private fun SidebarRow(
     onFocused: () -> Unit,
     onStarFocus: (Boolean) -> Unit,
     onClick: () -> Unit,
-    onToggleFavorite: () -> Unit,
+    onToggleFavorite: (held: Boolean) -> Unit,
 ) {
     val rowFocus = remember { FocusRequester() }
     var hasFocus by remember { mutableStateOf(false) }
+    var starHasFocus by remember { mutableStateOf(false) }
+    val favoriteAction = stringResource(if (channel.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite)
     LaunchedEffect(requestFocus) {
         if (requestFocus) {
             awaitFrame()
@@ -422,18 +483,20 @@ private fun SidebarRow(
         Modifier
             .fillMaxWidth()
             .onFocusChanged { hasFocus = it.hasFocus }
+            // With the star focused the row keeps a highlight, and its second line says what OK on the star does.
+            .then(if (starHasFocus) Modifier.background(Telly.colors.surfaceHigh, RoundedCornerShape(Telly.radius.md)) else Modifier)
             .focusGroup(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TvChannelRow(
             channel = channel.copy(isFavorite = false), // the star column on the right shows favourites
             onClick = onClick,
-            onLongClick = onToggleFavorite,
-            nowTitle = nowTitle,
+            onLongClick = { onToggleFavorite(true) },
+            nowTitle = if (starHasFocus) favoriteAction else nowTitle,
             isPlaying = isPlaying,
             compact = compact,
             dense = true,
-            notWorking = notWorking,
+            notWorking = notWorking && !starHasFocus,
             uniformHeight = true,
             modifier = Modifier
                 .weight(1f)
@@ -444,11 +507,14 @@ private fun SidebarRow(
             if (hasFocus) {
                 TellyIconButton(
                     icon = if (channel.isFavorite) TellyIcons.Star else TellyIcons.StarOutline,
-                    contentDescription = stringResource(if (channel.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite),
-                    onClick = onToggleFavorite,
+                    contentDescription = favoriteAction,
+                    onClick = { onToggleFavorite(false) },
                     selected = channel.isFavorite,
                     size = 40.dp,
-                    modifier = Modifier.onFocusChanged { onStarFocus(it.isFocused) },
+                    modifier = Modifier.onFocusChanged {
+                        starHasFocus = it.isFocused
+                        onStarFocus(it.isFocused)
+                    },
                 )
             } else if (channel.isFavorite) {
                 FavoriteMark()

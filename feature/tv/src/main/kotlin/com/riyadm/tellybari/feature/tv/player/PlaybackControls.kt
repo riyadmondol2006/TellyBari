@@ -41,14 +41,11 @@ import com.riyadm.tellybari.core.model.NowNext
 import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.feature.tv.components.FocusOnShow
+import com.riyadm.tellybari.feature.tv.components.KeyHint
 import com.riyadm.tellybari.feature.tv.components.KeyHintRow
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
 import com.riyadm.tellybari.feature.tv.components.containFocus
 import kotlinx.coroutines.delay
-
-/** Auto-hide delay of the playback controls after the last key press. */
-const val CONTROLS_AUTO_HIDE_MS = 5_000L
-const val CONTROLS_AUTO_HIDE_SIMPLE_MS = 10_000L
 
 /**
  * Minimal playback controls (OK in fullscreen): channel, now playing, and Previous / Play-Pause / Next / Favorite /
@@ -56,7 +53,11 @@ const val CONTROLS_AUTO_HIDE_SIMPLE_MS = 10_000L
  * button's name is written beside the row, so icons are never the only cue.
  *
  * LIVE and Play/Pause appear only while this channel is really playing; otherwise (failed, still connecting) the
- * middle button is **Try again**. [legend] is a persistent reminder of what the remote keys do while watching.
+ * middle button is **Try again**. [legend] says what the keys do *in this bar* ([◀][▶] Choose a button, [OK] Select,
+ * [Back] Close): while it is open, Left/Right move between the buttons, so the fullscreen meanings are not shown here.
+ *
+ * The bar hides by itself after [com.riyadm.tellybari.core.designsystem.theme.TellyTimeouts.controlsHideMs] without a
+ * key press (10 s, 15 s in Simple Mode); the player then ignores arrows for a moment (see PlayerScreen).
  */
 @Composable
 fun PlaybackControls(
@@ -67,7 +68,6 @@ fun PlaybackControls(
     times: TvTimeFormat,
     initialButton: String?,
     activityToken: Long,
-    simpleMode: Boolean,
     onActivity: () -> Unit,
     onFocusedButton: (String) -> Unit,
     onAutoHide: () -> Unit,
@@ -81,7 +81,7 @@ fun PlaybackControls(
     refocusToken: Any? = Unit,
     buttonsGroup: FocusRequester = remember { FocusRequester() },
     onRetry: () -> Unit = {},
-    legend: List<String> = emptyList(),
+    legend: List<KeyHint> = emptyList(),
 ) {
     val c = Telly.colors
     val playing = (playback as? PlaybackState.Playing)?.takeIf { it.channel.id == channel.id }
@@ -113,8 +113,9 @@ fun PlaybackControls(
     val requesters = remember { buttons.associate { it.key to FocusRequester() } }
     val focusedKey = remember { androidx.compose.runtime.mutableStateOf(initialButton ?: KEY_PLAY) }
 
-    LaunchedEffect(activityToken) {
-        delay(if (simpleMode) CONTROLS_AUTO_HIDE_SIMPLE_MS else CONTROLS_AUTO_HIDE_MS)
+    val hideAfter = Telly.timeouts.controlsHideMs
+    LaunchedEffect(activityToken, hideAfter) {
+        delay(hideAfter)
         onAutoHide()
     }
 
@@ -146,7 +147,7 @@ fun PlaybackControls(
                             text = channel.name,
                             style = Telly.type.headline,
                             color = c.textPrimary,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false),
                         )
@@ -203,16 +204,7 @@ fun PlaybackControls(
                     modifier = Modifier.padding(start = Telly.spacing.md),
                 )
             }
-            if (legend.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
-                    Text(
-                        text = stringResource(com.riyadm.tellybari.feature.tv.R.string.tv_legend_while_watching),
-                        style = Telly.type.label,
-                        color = c.textSecondary,
-                    )
-                    KeyHintRow(legend, style = Telly.type.caption, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm))
-                }
-            }
+            if (legend.isNotEmpty()) KeyHintRow(legend, style = Telly.type.label)
         }
     }
     FocusOnShow(requesters[initialButton] ?: requesters.getValue(KEY_PLAY), refocusToken)
