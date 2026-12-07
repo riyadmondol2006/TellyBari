@@ -17,13 +17,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +63,7 @@ import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.filterLabel
+import com.riyadm.tellybari.feature.tv.components.KeyHintChip
 import com.riyadm.tellybari.feature.tv.components.TvChannelRow
 import com.riyadm.tellybari.feature.tv.components.containFocus
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
@@ -85,6 +84,8 @@ data class SidebarData(
     val languages: List<Facet>,
     val nowPlaying: Map<Long, Program>,
     val playingChannelId: Long?,
+    /** The playing channel's streams failed: no now-playing bars on it, it says "Not working right now" instead. */
+    val playingFailed: Boolean = false,
 )
 
 /**
@@ -95,7 +96,8 @@ data class SidebarData(
  *    slides in when the viewer presses Left in the list and slides away again with Right or Back.
  *
  * Moving focus never changes the channel; OK tunes; long-press OK or the star next to the focused row toggles the
- * favourite. Back closes the filter column first, then the sidebar.
+ * favourite. Back closes the filter column first, then the sidebar. A labelled "◀ Lists" tab at the left edge and a
+ * "Hold OK  Add to Favorites" footer say how to reach both, so nothing has to be discovered by accident.
  */
 @Composable
 fun ChannelSidebar(
@@ -246,7 +248,7 @@ fun ChannelSidebar(
                     },
             ) {
                 TellyBariLockup(height = 28.dp, modifier = Modifier.padding(start = Telly.spacing.md, bottom = Telly.spacing.md))
-                ListHeader(data)
+                ListHeader(data, showListsCue = !filtersOpen)
                 if (data.lineup.isEmpty()) {
                     Text(
                         text = stringResource(
@@ -262,6 +264,7 @@ fun ChannelSidebar(
                     )
                 } else {
                     ChannelList(
+                        modifier = Modifier.weight(1f),
                         data = data,
                         listState = listState,
                         compact = compactRows,
@@ -274,6 +277,11 @@ fun ChannelSidebar(
                         onStarFocus = { starFocused = it },
                         onTune = onTune,
                         onToggleFavorite = onToggleFavorite,
+                    )
+                    KeyHintChip(
+                        text = stringResource(R.string.key_hint_hold_ok_favorite),
+                        style = Telly.type.label,
+                        modifier = Modifier.padding(start = Telly.spacing.md, top = Telly.spacing.sm, bottom = Telly.spacing.tvSafeVertical),
                     )
                 }
             }
@@ -297,15 +305,16 @@ private const val LINEUP_SETTLE_MS = 120L
 private const val VISIBLE_DEBOUNCE_MS = 150L
 
 @Composable
-private fun ListHeader(data: SidebarData) {
+private fun ListHeader(data: SidebarData, showListsCue: Boolean) {
     val c = Telly.colors
     val groupName = (data.filter as? ChannelFilter.Favorites)?.let { f -> data.favoriteGroups.firstOrNull { it.id == f.groupId }?.name }
     Row(
-        Modifier.fillMaxWidth().padding(start = Telly.spacing.md, end = Telly.spacing.lg, bottom = Telly.spacing.sm),
+        Modifier.fillMaxWidth().padding(start = Telly.spacing.sm, end = Telly.spacing.lg, bottom = Telly.spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
     ) {
-        Icon(TellyIcons.ChevronLeft, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(22.dp))
+        // "◀ Lists": Left opens All / Favorites / Categories / Countries / Languages / Search.
+        if (showListsCue) KeyHintChip(stringResource(R.string.key_hint_lists), style = Telly.type.label)
         Text(
             text = filterLabel(data.filter, groupName),
             style = Telly.type.title,
@@ -325,6 +334,7 @@ private fun ListHeader(data: SidebarData) {
 
 @Composable
 private fun ChannelList(
+    modifier: Modifier,
     data: SidebarData,
     listState: LazyListState,
     compact: Boolean,
@@ -349,14 +359,16 @@ private fun ChannelList(
     }
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.sm, top = Telly.spacing.sm, bottom = Telly.spacing.tvSafeVertical + 64.dp),
-        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.sm, top = Telly.spacing.sm, bottom = Telly.spacing.xl),
+        modifier = modifier.fillMaxWidth(),
     ) {
         items(data.lineup, key = { it.id }, contentType = { 0 }) { channel ->
+            val playingHere = channel.id == data.playingChannelId
             SidebarRow(
                 channel = channel,
                 nowTitle = data.nowPlaying[channel.id]?.title,
-                isPlaying = channel.id == data.playingChannelId,
+                isPlaying = playingHere && !data.playingFailed,
+                notWorking = channel.isTemporarilyUnavailable || (playingHere && data.playingFailed),
                 compact = compact,
                 requestFocus = channel.id == focusRequestId,
                 onFocusRequestHandled = onFocusRequestHandled,
@@ -374,6 +386,7 @@ private fun SidebarRow(
     channel: Channel,
     nowTitle: String?,
     isPlaying: Boolean,
+    notWorking: Boolean,
     compact: Boolean,
     requestFocus: Boolean,
     onFocusRequestHandled: () -> Unit,
@@ -406,6 +419,8 @@ private fun SidebarRow(
             isPlaying = isPlaying,
             compact = compact,
             dense = true,
+            notWorking = notWorking,
+            uniformHeight = true,
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(rowFocus)
