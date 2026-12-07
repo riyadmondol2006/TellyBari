@@ -1,5 +1,219 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Shared user-facing strings for the TV and mobile interfaces. Bengali translations live in values-bn.
+  Write for someone who has never used an IPTV app: short, plain, no jargon, no error codes.
+-->
 <resources>
     <string name="app_name" translatable="false">TellyBari</string>
+    <string name="app_store_name" translatable="false">TellyBari: Live TV &amp; IPTV</string>
     <string name="app_tagline">Open the app. Watch TV.</string>
+    <string name="developer_name" translatable="false">riyadm</string>
+
+    <!-- Startup -->
+    <string name="startup_loading_title">Getting your channels ready…</string>
+    <string name="startup_loading_message">This only takes a moment the first time.</string>
+    <string name="startup_finding_channel">Finding a channel that works…</string>
+    <string name="startup_finding_channel_progress">Trying channel %1$d of %2$d</string>
+    <string name="startup_no_internet_title">No internet connection</string>
+    <string name="startup_no_internet_message">Check that this device is connected to the internet. TellyBari will try again automatically.</string>
+    <string name="startup_load_failed_title">Couldn\'t load the channel list</string>
+    <string name="startup_load_failed_message">The channel list could not be downloaded right now. Please try again in a moment.</string>
+    <string name="startup_no_working_channel_title">No channel is responding right now</string>
+    <string name="startup_no_working_channel_message">Public channels are sometimes offline. Try again, or choose a channel from the list.</string>
+
+    <!-- Common actions -->
+    <string name="action_retry">Try again</string>
+    <string name="action_next_channel">Next channel</string>
+    <string name="action_previous_channel">Previous channel</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_ok">OK</string>
+    <string name="action_close">Close</string>
+    <string name="action_back">Back</string>
+    <string name="action_browse_channels">Browse channels</string>
+    <string name="action_add_favorite">Add to Favorites</string>
+    <string name="action_remove_favorite">Remove from Favorites</string>
+    <string name="action_watch">Watch</string>
+    <string name="action_search">Search</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_move_up">Move up</string>
+    <string name="action_move_down">Move down</string>
+    <string name="action_exit">Exit</string>
+    <string name="action_stay">Keep watching</string>
+    <string name="action_hide_channel">Hide channel</string>
+    <string name="action_unhide_channel">Show channel again</string>
+    <string name="action_block_channel">Block channel</string>
+    <string name="action_unblock_channel">Unblock channel</string>
+    <string name="action_play_pause">Play or pause</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_play">Play</string>
+    <string name="action_fullscreen">Full screen</string>
+    <string name="action_exit_fullscreen">Exit full screen</string>
+    <string name="action_picture_in_picture">Picture-in-picture</string>
+    <string name="action_set_reminder">Remind me</string>
+    <string name="action_cancel_reminder">Cancel reminder</string>
+
+    <!-- Playback problems (plain language only) -->
+    <string name="playback_connecting">Connecting…</string>
+    <string name="playback_buffering">Loading…</string>
+    <string name="playback_trying_alternative">Trying another source…</string>
+    <string name="playback_paused">Paused</string>
+    <string name="playback_error_generic">This channel is temporarily unavailable.</string>
+    <string name="playback_error_no_network">No internet connection. Playback will continue when the connection returns.</string>
+    <string name="playback_error_timeout">This channel is not responding right now.</string>
+    <string name="playback_error_forbidden">This channel is not available here right now.</string>
+    <string name="playback_error_unsupported">This channel uses a format this device cannot play.</string>
+    <string name="playback_error_hint">Try again, or go to the next channel.</string>
+
+    <!-- Channel banner -->
+    <string name="live">LIVE</string>
+    <string name="channel_number">Channel %1$d</string>
+    <string name="program_unavailable">Program information unavailable</string>
+    <string name="program_now">Now</string>
+    <string name="program_next">Next</string>
+    <string name="program_time_range">%1$s – %2$s</string>
+    <string name="program_minutes_left">%1$d min left</string>
+    <string name="hint_remote">▲ ▼ Change channel   ◀ Channel list   ▶ Options</string>
+    <string name="hint_touch">Swipe up or down to change channel. Tap for controls.</string>
+    <string name="number_entry_not_found">There is no channel %1$d</string>
+    <string name="favorite_added">Added to Favorites</string>
+    <string name="favorite_removed">Removed from Favorites</string>
+    <string name="press_back_again_to_exit">Press Back again to exit</string>
+    <string name="exit_confirm_title">Exit TellyBari?</string>
+    <string name="geo_blocked_note">May not be available in every country</string>
+    <string name="not_24_7_note">Not on air all day</string>
+    <string name="channel_not_in_playlist">No longer in the channel list</string>
+    <string name="channel_temporarily_unavailable">Recently unavailable</string>
+
+    <!-- Lineups and filters -->
+    <string name="filter_all_channels">All channels</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="filter_recent">Recently watched</string>
+    <string name="filter_categories">Categories</string>
+    <string name="filter_countries">Countries</string>
+    <string name="filter_languages">Languages</string>
+    <string name="search_hint">Search channels</string>
+    <string name="search_no_results">No channels match \"%1$s\"</string>
+    <string name="list_empty">No channels here yet</string>
+    <string name="favorites_empty">No favorites yet. Press and hold OK (or tap the star) on a channel to add it.</string>
+    <string name="recent_empty">Channels you watch will appear here.</string>
+    <plurals name="channel_count">
+        <item quantity="one">%1$d channel</item>
+        <item quantity="other">%1$d channels</item>
+    </plurals>
+    <string name="unknown_country">Other countries</string>
+    <string name="unknown_language">Other languages</string>
+
+    <!-- Category names (IPTV-org ids) -->
+    <string name="category_general">General</string>
+    <string name="category_news">News</string>
+    <string name="category_sports">Sports</string>
+    <string name="category_movies">Movies</string>
+    <string name="category_entertainment">Entertainment</string>
+    <string name="category_music">Music</string>
+    <string name="category_kids">Kids</string>
+    <string name="category_documentary">Documentary</string>
+    <string name="category_education">Education</string>
+    <string name="category_religious">Religious</string>
+    <string name="category_series">Series</string>
+    <string name="category_culture">Culture</string>
+    <string name="category_comedy">Comedy</string>
+    <string name="category_lifestyle">Lifestyle</string>
+    <string name="category_animation">Animation</string>
+    <string name="category_business">Business</string>
+    <string name="category_travel">Travel</string>
+    <string name="category_family">Family</string>
+    <string name="category_cooking">Cooking</string>
+    <string name="category_weather">Weather</string>
+    <string name="category_science">Science</string>
+    <string name="category_legislative">Parliament &amp; government</string>
+    <string name="category_shop">Shopping</string>
+    <string name="category_outdoor">Outdoor</string>
+    <string name="category_classic">Classic</string>
+    <string name="category_auto">Motoring</string>
+    <string name="category_public">Public</string>
+    <string name="category_relax">Relax</string>
+    <string name="category_other">Other</string>
+
+    <!-- Home -->
+    <string name="home_title">Home</string>
+    <string name="home_continue_watching">Continue watching</string>
+    <string name="home_favorites">Favorite channels</string>
+    <string name="home_recent">Recently watched</string>
+    <string name="home_by_category">Browse by category</string>
+    <string name="home_by_country">Browse by country</string>
+    <string name="home_by_language">Browse by language</string>
+    <string name="home_guide">Program guide</string>
+    <string name="home_settings">Settings</string>
+    <string name="nav_live_tv">Live TV</string>
+    <string name="nav_channels">Channels</string>
+    <string name="nav_favorites">Favorites</string>
+    <string name="nav_guide">Guide</string>
+    <string name="nav_more">More</string>
+
+    <!-- Quick actions -->
+    <string name="quick_actions_title">Options</string>
+    <string name="quick_previous_channel">Last channel</string>
+    <string name="quick_guide">Program guide</string>
+    <string name="quick_audio">Audio</string>
+    <string name="quick_subtitles">Subtitles</string>
+    <string name="quick_aspect">Picture size</string>
+    <string name="quick_sleep">Sleep timer</string>
+    <string name="quick_channel_info">Channel info</string>
+    <string name="quick_settings">Settings</string>
+    <string name="quick_diagnostics">Playback details</string>
+    <string name="track_auto">Automatic</string>
+    <string name="track_off">Off</string>
+    <string name="track_unknown">Track %1$d</string>
+    <string name="no_audio_options">This channel has only one audio track.</string>
+    <string name="no_subtitle_options">This channel has no subtitles.</string>
+    <string name="aspect_fit">Fit</string>
+    <string name="aspect_fill">Fill</string>
+    <string name="aspect_stretch">Stretch</string>
+    <string name="aspect_zoom">Zoom</string>
+    <string name="sleep_off">Off</string>
+    <plurals name="sleep_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="sleep_remaining">Turns off in %1$d min</string>
+    <string name="sleep_ended">Sleep timer ended. Goodnight!</string>
+
+    <!-- Channel info -->
+    <string name="info_country">Country</string>
+    <string name="info_languages">Languages</string>
+    <string name="info_categories">Categories</string>
+    <string name="info_quality">Picture quality</string>
+    <string name="info_sources">Sources</string>
+    <string name="info_number">Number</string>
+
+    <!-- Guide -->
+    <string name="guide_title">Program guide</string>
+    <string name="guide_today">Today</string>
+    <string name="guide_tomorrow">Tomorrow</string>
+    <string name="guide_now">Now</string>
+    <string name="guide_earlier">Earlier</string>
+    <string name="guide_later">Later</string>
+    <string name="guide_no_data">No program information for this channel</string>
+    <string name="guide_loading">Loading the program guide…</string>
+    <string name="guide_empty_all">Program information is not available for these channels.</string>
+    <string name="reminder_set">Reminder set</string>
+    <string name="reminder_cancelled">Reminder cancelled</string>
+    <string name="reminder_notification_title">Starting soon on %1$s</string>
+    <string name="reminder_channel_name">Program reminders</string>
+
+    <!-- Diagnostics (advanced) -->
+    <string name="diag_title">Playback details</string>
+    <string name="diag_source">Source</string>
+    <string name="diag_attempt">Attempt</string>
+    <string name="diag_startup">Start time</string>
+    <string name="diag_resolution">Resolution</string>
+    <string name="diag_codecs">Codecs</string>
+    <string name="diag_bitrate">Estimated bandwidth</string>
+    <string name="diag_buffer">Buffer</string>
+    <string name="diag_dropped">Dropped frames</string>
+    <string name="diag_last_error">Last problem</string>
+    <string name="diag_log">Recent events</string>
+    <string name="diag_none">None</string>
 </resources>

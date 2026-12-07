@@ -152,6 +152,9 @@ interface SettingsRepository {
     /** Always has a value (defaults until the store is read). */
     val settings: StateFlow<AppSettings>
 
+    /** Suspends until the persisted settings have been read once, then returns them. */
+    suspend fun awaitLoaded(): AppSettings = settings.value
+
     suspend fun update(transform: (AppSettings) -> AppSettings)
 
     suspend fun resetToDefaults()

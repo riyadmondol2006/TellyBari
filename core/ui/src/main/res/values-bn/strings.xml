@@ -1,4 +1,212 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_tagline">অ্যাপ খুলুন। টিভি দেখুন।</string>
+
+    <!-- Startup -->
+    <string name="startup_loading_title">আপনার চ্যানেলগুলো প্রস্তুত করা হচ্ছে…</string>
+    <string name="startup_loading_message">শুধু প্রথমবার একটু সময় লাগে।</string>
+    <string name="startup_finding_channel">চালু আছে এমন একটি চ্যানেল খোঁজা হচ্ছে…</string>
+    <string name="startup_finding_channel_progress">%2$dটির মধ্যে %1$d নম্বর চ্যানেল চেষ্টা করা হচ্ছে</string>
+    <string name="startup_no_internet_title">ইন্টারনেট সংযোগ নেই</string>
+    <string name="startup_no_internet_message">ডিভাইসটি ইন্টারনেটে যুক্ত আছে কি না দেখে নিন। TellyBari নিজে থেকেই আবার চেষ্টা করবে।</string>
+    <string name="startup_load_failed_title">চ্যানেলের তালিকা আনা যায়নি</string>
+    <string name="startup_load_failed_message">এই মুহূর্তে চ্যানেলের তালিকা ডাউনলোড করা যাচ্ছে না। একটু পরে আবার চেষ্টা করুন।</string>
+    <string name="startup_no_working_channel_title">এই মুহূর্তে কোনো চ্যানেল সাড়া দিচ্ছে না</string>
+    <string name="startup_no_working_channel_message">পাবলিক চ্যানেল মাঝে মাঝে বন্ধ থাকে। আবার চেষ্টা করুন, অথবা তালিকা থেকে একটি চ্যানেল বেছে নিন।</string>
+
+    <!-- Common actions -->
+    <string name="action_retry">আবার চেষ্টা করুন</string>
+    <string name="action_next_channel">পরের চ্যানেল</string>
+    <string name="action_previous_channel">আগের চ্যানেল</string>
+    <string name="action_cancel">বাতিল</string>
+    <string name="action_ok">ঠিক আছে</string>
+    <string name="action_close">বন্ধ করুন</string>
+    <string name="action_back">ফিরে যান</string>
+    <string name="action_browse_channels">চ্যানেল দেখুন</string>
+    <string name="action_add_favorite">প্রিয় তালিকায় যোগ করুন</string>
+    <string name="action_remove_favorite">প্রিয় তালিকা থেকে সরান</string>
+    <string name="action_watch">দেখুন</string>
+    <string name="action_search">খুঁজুন</string>
+    <string name="action_save">সংরক্ষণ করুন</string>
+    <string name="action_delete">মুছে ফেলুন</string>
+    <string name="action_rename">নাম বদলান</string>
+    <string name="action_move_up">উপরে সরান</string>
+    <string name="action_move_down">নিচে সরান</string>
+    <string name="action_exit">বের হোন</string>
+    <string name="action_stay">দেখতে থাকুন</string>
+    <string name="action_hide_channel">চ্যানেল লুকান</string>
+    <string name="action_unhide_channel">চ্যানেল আবার দেখান</string>
+    <string name="action_block_channel">চ্যানেল ব্লক করুন</string>
+    <string name="action_unblock_channel">ব্লক তুলে নিন</string>
+    <string name="action_play_pause">চালান বা থামান</string>
+    <string name="action_pause">থামান</string>
+    <string name="action_play">চালান</string>
+    <string name="action_fullscreen">পূর্ণ পর্দা</string>
+    <string name="action_exit_fullscreen">পূর্ণ পর্দা থেকে বের হোন</string>
+    <string name="action_picture_in_picture">ছবির ভেতরে ছবি</string>
+    <string name="action_set_reminder">মনে করিয়ে দিন</string>
+    <string name="action_cancel_reminder">রিমাইন্ডার বাতিল করুন</string>
+
+    <!-- Playback problems -->
+    <string name="playback_connecting">সংযোগ করা হচ্ছে…</string>
+    <string name="playback_buffering">লোড হচ্ছে…</string>
+    <string name="playback_trying_alternative">অন্য একটি উৎস চেষ্টা করা হচ্ছে…</string>
+    <string name="playback_paused">থামানো আছে</string>
+    <string name="playback_error_generic">চ্যানেলটি সাময়িকভাবে পাওয়া যাচ্ছে না।</string>
+    <string name="playback_error_no_network">ইন্টারনেট সংযোগ নেই। সংযোগ ফিরে এলে আবার চালু হবে।</string>
+    <string name="playback_error_timeout">চ্যানেলটি এই মুহূর্তে সাড়া দিচ্ছে না।</string>
+    <string name="playback_error_forbidden">চ্যানেলটি এখানে এই মুহূর্তে দেখা যাচ্ছে না।</string>
+    <string name="playback_error_unsupported">চ্যানেলটি এমন ফরম্যাটে চলে যা এই ডিভাইসে চালানো যায় না।</string>
+    <string name="playback_error_hint">আবার চেষ্টা করুন, অথবা পরের চ্যানেলে যান।</string>
+
+    <!-- Channel banner -->
+    <string name="live">লাইভ</string>
+    <string name="channel_number">চ্যানেল %1$d</string>
+    <string name="program_unavailable">অনুষ্ঠানের তথ্য পাওয়া যায়নি</string>
+    <string name="program_now">এখন</string>
+    <string name="program_next">এরপর</string>
+    <string name="program_time_range">%1$s – %2$s</string>
+    <string name="program_minutes_left">আর %1$d মিনিট</string>
+    <string name="hint_remote">▲ ▼ চ্যানেল বদলান   ◀ চ্যানেল তালিকা   ▶ অপশন</string>
+    <string name="hint_touch">চ্যানেল বদলাতে উপরে বা নিচে সোয়াইপ করুন। কন্ট্রোল দেখতে ট্যাপ করুন।</string>
+    <string name="number_entry_not_found">%1$d নম্বরে কোনো চ্যানেল নেই</string>
+    <string name="favorite_added">প্রিয় তালিকায় যোগ হয়েছে</string>
+    <string name="favorite_removed">প্রিয় তালিকা থেকে সরানো হয়েছে</string>
+    <string name="press_back_again_to_exit">বের হতে আবার ব্যাক চাপুন</string>
+    <string name="exit_confirm_title">TellyBari থেকে বের হবেন?</string>
+    <string name="geo_blocked_note">সব দেশে নাও দেখা যেতে পারে</string>
+    <string name="not_24_7_note">সারাদিন সম্প্রচার হয় না</string>
+    <string name="channel_not_in_playlist">চ্যানেল তালিকায় আর নেই</string>
+    <string name="channel_temporarily_unavailable">সম্প্রতি চালু ছিল না</string>
+
+    <!-- Lineups and filters -->
+    <string name="filter_all_channels">সব চ্যানেল</string>
+    <string name="filter_favorites">প্রিয়</string>
+    <string name="filter_recent">সম্প্রতি দেখা</string>
+    <string name="filter_categories">বিভাগ</string>
+    <string name="filter_countries">দেশ</string>
+    <string name="filter_languages">ভাষা</string>
+    <string name="search_hint">চ্যানেল খুঁজুন</string>
+    <string name="search_no_results">\"%1$s\" নামে কোনো চ্যানেল পাওয়া যায়নি</string>
+    <string name="list_empty">এখানে এখনো কোনো চ্যানেল নেই</string>
+    <string name="favorites_empty">এখনো কোনো প্রিয় চ্যানেল নেই। কোনো চ্যানেলে OK চেপে ধরে রাখুন (অথবা তারায় ট্যাপ করুন) — প্রিয় তালিকায় যোগ হবে।</string>
+    <string name="recent_empty">আপনি যেসব চ্যানেল দেখবেন সেগুলো এখানে দেখা যাবে।</string>
+    <plurals name="channel_count">
+        <item quantity="one">%1$dটি চ্যানেল</item>
+        <item quantity="other">%1$dটি চ্যানেল</item>
+    </plurals>
+    <string name="unknown_country">অন্যান্য দেশ</string>
+    <string name="unknown_language">অন্যান্য ভাষা</string>
+
+    <!-- Category names -->
+    <string name="category_general">সাধারণ</string>
+    <string name="category_news">সংবাদ</string>
+    <string name="category_sports">খেলা</string>
+    <string name="category_movies">সিনেমা</string>
+    <string name="category_entertainment">বিনোদন</string>
+    <string name="category_music">গান</string>
+    <string name="category_kids">শিশু</string>
+    <string name="category_documentary">প্রামাণ্যচিত্র</string>
+    <string name="category_education">শিক্ষা</string>
+    <string name="category_religious">ধর্মীয়</string>
+    <string name="category_series">ধারাবাহিক</string>
+    <string name="category_culture">সংস্কৃতি</string>
+    <string name="category_comedy">হাসির</string>
+    <string name="category_lifestyle">জীবনধারা</string>
+    <string name="category_animation">অ্যানিমেশন</string>
+    <string name="category_business">ব্যবসা</string>
+    <string name="category_travel">ভ্রমণ</string>
+    <string name="category_family">পরিবার</string>
+    <string name="category_cooking">রান্না</string>
+    <string name="category_weather">আবহাওয়া</string>
+    <string name="category_science">বিজ্ঞান</string>
+    <string name="category_legislative">সংসদ ও সরকার</string>
+    <string name="category_shop">কেনাকাটা</string>
+    <string name="category_outdoor">আউটডোর</string>
+    <string name="category_classic">ক্লাসিক</string>
+    <string name="category_auto">গাড়ি</string>
+    <string name="category_public">পাবলিক</string>
+    <string name="category_relax">বিশ্রাম</string>
+    <string name="category_other">অন্যান্য</string>
+
+    <!-- Home -->
+    <string name="home_title">হোম</string>
+    <string name="home_continue_watching">আবার দেখুন</string>
+    <string name="home_favorites">প্রিয় চ্যানেল</string>
+    <string name="home_recent">সম্প্রতি দেখা</string>
+    <string name="home_by_category">বিভাগ অনুযায়ী</string>
+    <string name="home_by_country">দেশ অনুযায়ী</string>
+    <string name="home_by_language">ভাষা অনুযায়ী</string>
+    <string name="home_guide">অনুষ্ঠানসূচি</string>
+    <string name="home_settings">সেটিংস</string>
+    <string name="nav_live_tv">লাইভ টিভি</string>
+    <string name="nav_channels">চ্যানেল</string>
+    <string name="nav_favorites">প্রিয়</string>
+    <string name="nav_guide">সূচি</string>
+    <string name="nav_more">আরও</string>
+
+    <!-- Quick actions -->
+    <string name="quick_actions_title">অপশন</string>
+    <string name="quick_previous_channel">আগের চ্যানেল</string>
+    <string name="quick_guide">অনুষ্ঠানসূচি</string>
+    <string name="quick_audio">অডিও</string>
+    <string name="quick_subtitles">সাবটাইটেল</string>
+    <string name="quick_aspect">ছবির আকার</string>
+    <string name="quick_sleep">স্লিপ টাইমার</string>
+    <string name="quick_channel_info">চ্যানেলের তথ্য</string>
+    <string name="quick_settings">সেটিংস</string>
+    <string name="quick_diagnostics">প্লেব্যাকের বিস্তারিত</string>
+    <string name="track_auto">স্বয়ংক্রিয়</string>
+    <string name="track_off">বন্ধ</string>
+    <string name="track_unknown">ট্র্যাক %1$d</string>
+    <string name="no_audio_options">এই চ্যানেলে একটিই অডিও ট্র্যাক আছে।</string>
+    <string name="no_subtitle_options">এই চ্যানেলে কোনো সাবটাইটেল নেই।</string>
+    <string name="aspect_fit">মানানসই</string>
+    <string name="aspect_fill">পুরো পর্দা</string>
+    <string name="aspect_stretch">টেনে বড়</string>
+    <string name="aspect_zoom">জুম</string>
+    <string name="sleep_off">বন্ধ</string>
+    <plurals name="sleep_minutes">
+        <item quantity="one">%1$d মিনিট</item>
+        <item quantity="other">%1$d মিনিট</item>
+    </plurals>
+    <string name="sleep_remaining">%1$d মিনিট পর বন্ধ হবে</string>
+    <string name="sleep_ended">স্লিপ টাইমার শেষ। শুভ রাত্রি!</string>
+
+    <!-- Channel info -->
+    <string name="info_country">দেশ</string>
+    <string name="info_languages">ভাষা</string>
+    <string name="info_categories">বিভাগ</string>
+    <string name="info_quality">ছবির মান</string>
+    <string name="info_sources">উৎস</string>
+    <string name="info_number">নম্বর</string>
+
+    <!-- Guide -->
+    <string name="guide_title">অনুষ্ঠানসূচি</string>
+    <string name="guide_today">আজ</string>
+    <string name="guide_tomorrow">আগামীকাল</string>
+    <string name="guide_now">এখন</string>
+    <string name="guide_earlier">আগে</string>
+    <string name="guide_later">পরে</string>
+    <string name="guide_no_data">এই চ্যানেলের অনুষ্ঠানের তথ্য নেই</string>
+    <string name="guide_loading">অনুষ্ঠানসূচি লোড হচ্ছে…</string>
+    <string name="guide_empty_all">এই চ্যানেলগুলোর অনুষ্ঠানের তথ্য পাওয়া যায়নি।</string>
+    <string name="reminder_set">রিমাইন্ডার সেট হয়েছে</string>
+    <string name="reminder_cancelled">রিমাইন্ডার বাতিল হয়েছে</string>
+    <string name="reminder_notification_title">%1$s-এ শিগগিরই শুরু হচ্ছে</string>
+    <string name="reminder_channel_name">অনুষ্ঠানের রিমাইন্ডার</string>
+
+    <!-- Diagnostics -->
+    <string name="diag_title">প্লেব্যাকের বিস্তারিত</string>
+    <string name="diag_source">উৎস</string>
+    <string name="diag_attempt">চেষ্টা</string>
+    <string name="diag_startup">চালু হতে সময়</string>
+    <string name="diag_resolution">রেজোলিউশন</string>
+    <string name="diag_codecs">কোডেক</string>
+    <string name="diag_bitrate">আনুমানিক ব্যান্ডউইথ</string>
+    <string name="diag_buffer">বাফার</string>
+    <string name="diag_dropped">বাদ পড়া ফ্রেম</string>
+    <string name="diag_last_error">সর্বশেষ সমস্যা</string>
+    <string name="diag_log">সাম্প্রতিক ঘটনা</string>
+    <string name="diag_none">নেই</string>
 </resources>

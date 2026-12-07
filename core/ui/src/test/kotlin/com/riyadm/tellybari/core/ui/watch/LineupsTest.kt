@@ -1,0 +1,76 @@
+package com.riyadm.tellybari.core.ui.watch
+
+import com.riyadm.tellybari.core.ui.ParentalPin
+import com.riyadm.tellybari.core.ui.fakes.channel
+import com.riyadm.tellybari.core.ui.home.HomeViewModel
+import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.model.Facet
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LineupsTest {
+    private val lineup = listOf(channel(10, 1), channel(20, 5), channel(30, 9))
+
+    @Test
+    fun neighbor_movesAndWraps() {
+        assertEquals(20L, Lineups.neighbor(lineup, 10, 1, +1)?.id)
+        assertEquals(10L, Lineups.neighbor(lineup, 30, 9, +1)?.id)
+        assertEquals(30L, Lineups.neighbor(lineup, 10, 1, -1)?.id)
+    }
+
+    @Test
+    fun neighbor_fromChannelOutsideLineup_usesNearestNumber() {
+        assertEquals(20L, Lineups.neighbor(lineup, 99, 3, +1)?.id)
+        assertEquals(10L, Lineups.neighbor(lineup, 99, 3, -1)?.id)
+        assertEquals("wraps when nothing higher", 10L, Lineups.neighbor(lineup, 99, 50, +1)?.id)
+    }
+
+    @Test
+    fun neighbor_emptyAndSingle() {
+        assertNull(Lineups.neighbor(emptyList(), 1, 1, +1))
+        assertEquals(10L, Lineups.neighbor(listOf(channel(10, 1)), 10, 1, +1)?.id)
+    }
+
+    @Test
+    fun appendDigit_dropsLeadingZerosAndCaps() {
+        assertEquals("0", Lineups.appendDigit(null, 0))
+        assertEquals("7", Lineups.appendDigit("0", 7))
+        assertEquals("23456", Lineups.appendDigit("12345", 6))
+    }
+
+    @Test
+    fun pin_hashAndVerify() {
+        val stored = ParentalPin.hash("4321")
+        assertTrue(ParentalPin.verify("4321", stored))
+        assertFalse(ParentalPin.verify("1234", stored))
+        assertFalse("raw PIN never stored", stored.contains("4321"))
+        assertFalse(ParentalPin.isValidPin("12a4"))
+    }
+
+    @Test
+    fun urlValidation_acceptsOnlyHttpAndHttps() {
+        assertTrue(SettingsViewModel.isHttpUrl("https://example.org/list.m3u"))
+        assertTrue(SettingsViewModel.isHttpUrl("http://192.168.1.10:8080/playlist.m3u8"))
+        assertFalse(SettingsViewModel.isHttpUrl("file:///sdcard/x.m3u"))
+        assertFalse(SettingsViewModel.isHttpUrl("javascript:alert(1)"))
+        assertFalse(SettingsViewModel.isHttpUrl("https://"))
+        assertFalse(SettingsViewModel.isHttpUrl("https://exa mple.org"))
+    }
+
+    @Test
+    fun homeCategories_featuredFirstThenBySize() {
+        val ordered = HomeViewModel.orderCategories(
+            listOf(Facet("series", 300), Facet("news", 900), Facet("shop", 70), Facet("general", 2700)),
+        )
+        assertEquals(listOf("general", "news", "series", "shop"), ordered.map { it.id })
+    }
+
+    @Test
+    fun preferredCountryComesFirst() {
+        val ordered = HomeViewModel.preferFirst(listOf(Facet("US", 900), Facet("BD", 27)), "bd")
+        assertEquals("BD", ordered.first().id)
+    }
+}

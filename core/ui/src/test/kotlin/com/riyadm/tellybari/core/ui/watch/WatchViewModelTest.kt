@@ -1,0 +1,403 @@
+package com.riyadm.tellybari.core.ui.watch
+
+import com.riyadm.tellybari.core.model.AppSettings
+import com.riyadm.tellybari.core.model.ChannelFilter
+import com.riyadm.tellybari.core.model.FailureKind
+import com.riyadm.tellybari.core.model.RefreshFailure
+import com.riyadm.tellybari.core.model.RefreshResult
+import com.riyadm.tellybari.core.model.StartupBehavior
+import com.riyadm.tellybari.core.playback.PlaybackState
+import com.riyadm.tellybari.core.ui.ParentalPin
+import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.fakes.FakeChannels
+import com.riyadm.tellybari.core.ui.fakes.FakeEpg
+import com.riyadm.tellybari.core.ui.fakes.FakeFavorites
+import com.riyadm.tellybari.core.ui.fakes.FakeHistory
+import com.riyadm.tellybari.core.ui.fakes.FakeNetwork
+import com.riyadm.tellybari.core.ui.fakes.FakePlayback
+import com.riyadm.tellybari.core.ui.fakes.FakePlaylists
+import com.riyadm.tellybari.core.ui.fakes.FakeSettings
+import com.riyadm.tellybari.core.ui.fakes.FakeStore
+import com.riyadm.tellybari.core.ui.fakes.channel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class WatchViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private inner class Env(settings: AppSettings = AppSettings(), online: Boolean = true) {
+        val store = FakeStore()
+        val channels = FakeChannels(store)
+        val playlists = FakePlaylists(store)
+        val favorites = FakeFavorites(store)
+        val history = FakeHistory(store)
+        val settings = FakeSettings(settings)
+        val network = FakeNetwork(online)
+        val playback = FakePlayback()
+
+        fun vm(scope: TestScope) = WatchViewModel(
+            channels, playlists, FakeEpg(), favorites, history, settings, network, playback,
+            now = { scope.testScheduler.currentTime },
+        )
+
+        fun seed(n: Int) {
+            store.channels.value = (1L..n).map { channel(it) }
+        }
+    }
+
+    private fun played(e: Env) = e.playback.requests.map { it.channel.id }
+
+    @Test
+    fun firstLaunch_downloadsPlaylist_thenPlaysFirstWorkingCandidate_withHint() = runTest(dispatcher) {
+        val e = Env()
+        e.playlists.onRefresh = { e.seed(5) }
+        e.channels.candidates = listOf(channel(3), channel(1), channel(2))
+        e.playback.outcomes[3] = FailureKind.FORBIDDEN
+        val vm = e.vm(this)
+        runCurrent()
+
+        assertEquals(1, e.playlists.refreshCalls)
+        assertEquals(StartupState.Ready, vm.state.value.startup)
+        assertEquals(listOf(3L, 1L), played(e))
+        assertEquals(1L, vm.state.value.channel?.id)
+        assertTrue("first banner shows the remote hint", vm.state.value.banner!!.showHint)
+    }
+
+    @Test
+    fun firstLaunch_allCandidatesFail_endsInNoWorkingChannel_withoutLooping() = runTest(dispatcher) {
+        val e = Env()
+        e.playlists.onRefresh = { e.seed(10) }
+        e.channels.candidates = (1L..10L).map { channel(it) }
+        (1L..10L).forEach { e.playback.outcomes[it] = FailureKind.TIMEOUT }
+        val vm = e.vm(this)
+        advanceUntilIdle()
+
+        assertEquals(StartupState.NoWorkingChannel, vm.state.value.startup)
+        assertEquals("bounded number of attempts", WatchViewModel.FIRST_LAUNCH_ATTEMPTS, e.playback.requests.size)
+        assertEquals(PlaybackState.Idle, e.playback.state.value)
+    }
+
+    @Test
+    fun firstLaunch_stuckCandidate_timesOut_andMovesOn() = runTest(dispatcher) {
+        val e = Env()
+        e.playlists.onRefresh = { e.seed(3) }
+        e.channels.candidates = listOf(channel(1), channel(2))
+        e.playback.manual = true // stays "Connecting" forever
+        val vm = e.vm(this)
+        runCurrent()
+        assertEquals(StartupState.FindingChannel(1, 2), vm.state.value.startup)
+        advanceTimeBy((AppSettings().connectTimeoutSeconds + 4) * 2_000L + 10)
+        runCurrent()
+        assertEquals(StartupState.FindingChannel(2, 2), vm.state.value.startup)
+        assertEquals(listOf(1L, 2L), played(e))
+    }
+
+    @Test
+    fun firstLaunch_offline_showsNoInternet_andRecoversWhenOnline() = runTest(dispatcher) {
+        val e = Env(online = false)
+        e.playlists.nextResult = RefreshResult.Failed(RefreshFailure.NO_NETWORK)
+        val vm = e.vm(this)
+        advanceUntilIdle()
+        assertEquals(StartupState.NoInternet, vm.state.value.startup)
+
+        e.playlists.nextResult = RefreshResult.Updated(4)
+        e.playlists.onRefresh = { e.seed(4) }
+        e.channels.candidates = listOf(channel(2))
+        e.network.isOnline.value = true
+        runCurrent()
+        assertEquals(StartupState.Ready, vm.state.value.startup)
+        assertEquals(2L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun laterLaunch_resumesLastWatched_withoutDownloadOrHint() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(5)
+        e.store.history.value = listOf(4L)
+        val vm = e.vm(this)
+        runCurrent()
+        assertEquals(0, e.playlists.refreshCalls)
+        assertEquals(StartupState.Ready, vm.state.value.startup)
+        assertEquals(listOf(4L), played(e))
+        assertFalse(vm.state.value.banner!!.showHint)
+    }
+
+    @Test
+    fun startup_home_doesNotAutoPlay() = runTest(dispatcher) {
+        val e = Env(AppSettings(startupBehavior = StartupBehavior.HOME))
+        e.seed(3)
+        e.store.history.value = listOf(2L)
+        val vm = e.vm(this)
+        runCurrent()
+        assertEquals(StartupState.Ready, vm.state.value.startup)
+        assertEquals(StartDestination.HOME, vm.state.value.startDestination)
+        assertTrue(e.playback.requests.isEmpty())
+    }
+
+    @Test
+    fun startup_specificChannel_winsOverHistory() = runTest(dispatcher) {
+        val e = Env(AppSettings(startupBehavior = StartupBehavior.SPECIFIC_CHANNEL, startupChannelKey = "key5"))
+        e.seed(5)
+        e.store.history.value = listOf(2L)
+        val vm = e.vm(this)
+        runCurrent()
+        assertEquals(5L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun zapping_wrapsAround_andRapidPressesOnlyStartTheLastChannel() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(5)
+        e.store.history.value = listOf(2L)
+        val vm = e.vm(this)
+        runCurrent()
+
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertEquals(listOf(2L, 3L), played(e))
+
+        // Three quick presses: banner follows instantly, only the final channel is started.
+        vm.zapNext()
+        runCurrent()
+        assertEquals(4L, vm.state.value.channel?.id)
+        vm.zapNext()
+        runCurrent()
+        assertEquals(5L, vm.state.value.channel?.id)
+        vm.zapNext()
+        runCurrent()
+        assertEquals("wraps to the first channel", 1L, vm.state.value.channel?.id)
+        advanceTimeBy(WatchViewModel.ZAP_SETTLE_MS + 50)
+        runCurrent()
+        assertEquals(listOf(2L, 3L, 1L), played(e))
+
+        advanceTimeBy(1_000)
+        vm.zapPrevious()
+        runCurrent()
+        assertEquals("previous wraps to the last channel", 5L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun zapping_followsSelectedCategory() = runTest(dispatcher) {
+        val e = Env()
+        e.store.channels.value = listOf(
+            channel(1, categories = listOf("news")),
+            channel(2),
+            channel(3, categories = listOf("news")),
+            channel(4),
+        )
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        vm.setLineupFilter(ChannelFilter.Category("news"))
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertEquals(3L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun zapping_isIgnoredUntilStartupIsReady() = runTest(dispatcher) {
+        val e = Env()
+        e.playlists.onRefresh = { e.seed(3) }
+        e.channels.candidates = listOf(channel(1))
+        e.playback.manual = true
+        val vm = e.vm(this)
+        runCurrent()
+        vm.zapNext()
+        runCurrent()
+        assertEquals(listOf(1L), played(e))
+    }
+
+    @Test
+    fun numberEntry_tunesAfterTimeout_andReportsUnknownNumbers() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(12)
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        val events = mutableListOf<WatchEvent>()
+        backgroundScope.launch { vm.events.toList(events) }
+        runCurrent()
+
+        vm.onDigit(1)
+        vm.onDigit(2)
+        assertEquals("12", vm.state.value.numberEntry)
+        advanceTimeBy(WatchViewModel.NUMBER_TIMEOUT_MS + 10)
+        runCurrent()
+        assertNull(vm.state.value.numberEntry)
+        assertEquals(12L, vm.state.value.channel?.id)
+
+        vm.onDigit(9)
+        vm.onDigit(9)
+        vm.commitNumberEntry()
+        runCurrent()
+        assertEquals(WatchEvent.Message(R.string.number_entry_not_found, listOf(99)), events.last())
+    }
+
+    @Test
+    fun numberEntry_disabledInSettings_ignoresDigits() = runTest(dispatcher) {
+        val e = Env(AppSettings(numericEntryEnabled = false))
+        e.seed(3)
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        vm.onDigit(2)
+        assertNull(vm.state.value.numberEntry)
+    }
+
+    @Test
+    fun background_stopsPlayback_andForegroundResumesSameChannel() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(3)
+        e.store.history.value = listOf(3L)
+        val vm = e.vm(this)
+        runCurrent()
+        vm.onBackground()
+        assertEquals(PlaybackState.Idle, e.playback.state.value)
+        advanceTimeBy(60_000)
+        vm.onForeground()
+        runCurrent()
+        assertEquals(listOf(3L, 3L), played(e))
+        assertTrue(e.playback.state.value is PlaybackState.Playing)
+    }
+
+    @Test
+    fun history_isRecordedOnlyAfterRealPlayback() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(5)
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        advanceTimeBy(WatchViewModel.HISTORY_AFTER_MS - 500)
+        assertEquals(listOf(1L), e.store.history.value)
+        advanceTimeBy(1_000)
+        assertEquals(2L, e.store.history.value.first())
+    }
+
+    @Test
+    fun reconnect_retriesAChannelThatFailedForNetworkReasons() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(3)
+        e.store.history.value = listOf(1L)
+        e.playback.outcomes[1] = FailureKind.NO_NETWORK
+        val vm = e.vm(this)
+        runCurrent()
+        assertTrue(e.playback.state.value is PlaybackState.Failed)
+        e.network.isOnline.value = false
+        runCurrent()
+        e.network.isOnline.value = true
+        runCurrent()
+        assertEquals(1, e.playback.retries)
+        assertEquals(1L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun sleepTimer_stopsPlaybackAndNotifies() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(2)
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        val events = mutableListOf<WatchEvent>()
+        backgroundScope.launch { vm.events.toList(events) }
+        runCurrent()
+        vm.setSleepTimer(15)
+        assertEquals(15 * 60_000L + testScheduler.currentTime, vm.state.value.sleepTimerEndsAt)
+        advanceTimeBy(15 * 60_000L + 1)
+        runCurrent()
+        assertEquals(PlaybackState.Idle, e.playback.state.value)
+        assertTrue(WatchEvent.SleepTimerEnded in events)
+        assertNull(vm.state.value.sleepTimerEndsAt)
+    }
+
+    @Test
+    fun favoriteToggle_updatesCurrentChannelAndAnnouncesIt() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(2)
+        e.store.history.value = listOf(2L)
+        val vm = e.vm(this)
+        val events = mutableListOf<WatchEvent>()
+        backgroundScope.launch { vm.events.toList(events) }
+        runCurrent()
+        vm.toggleFavorite()
+        runCurrent()
+        assertTrue(vm.state.value.channel!!.isFavorite)
+        assertEquals(WatchEvent.Message(R.string.favorite_added), events.last())
+    }
+
+    @Test
+    fun previousChannel_togglesBetweenTheLastTwo() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(9)
+        e.store.history.value = listOf(2L)
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.tuneById(7)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.previousChannel()
+        runCurrent()
+        assertEquals(2L, vm.state.value.channel?.id)
+        advanceTimeBy(1_000)
+        vm.previousChannel()
+        runCurrent()
+        assertEquals(7L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun parentalLock_requiresPinForRestrictedCategory() = runTest(dispatcher) {
+        val e = Env(AppSettings(parentalPinHash = ParentalPin.hash("1234"), restrictedCategories = setOf("movies")))
+        e.store.channels.value = listOf(channel(1), channel(2, categories = listOf("movies")))
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertEquals(2L, vm.state.value.pinRequestFor?.id)
+        assertEquals(listOf(1L), played(e))
+        assertFalse(vm.submitPin("0000"))
+        assertTrue(vm.submitPin("1234"))
+        runCurrent()
+        assertEquals(listOf(1L, 2L), played(e))
+    }
+
+    @Test
+    fun mediaSessionSkip_zapsChannels() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(3)
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        e.playback.skipHandler!!.invoke(+1)
+        runCurrent()
+        assertEquals(2L, vm.state.value.channel?.id)
+    }
+}

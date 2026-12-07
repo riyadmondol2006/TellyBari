@@ -1,0 +1,597 @@
+package com.riyadm.tellybari.core.ui.watch
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.riyadm.tellybari.core.model.AppSettings
+import com.riyadm.tellybari.core.model.AspectMode
+import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.ChannelFilter
+import com.riyadm.tellybari.core.model.ChannelRepository
+import com.riyadm.tellybari.core.model.EpgRepository
+import com.riyadm.tellybari.core.model.Facet
+import com.riyadm.tellybari.core.model.FailureKind
+import com.riyadm.tellybari.core.model.FavoriteGroup
+import com.riyadm.tellybari.core.model.FavoritesRepository
+import com.riyadm.tellybari.core.model.HistoryRepository
+import com.riyadm.tellybari.core.model.LineupSetting
+import com.riyadm.tellybari.core.model.NetworkMonitor
+import com.riyadm.tellybari.core.model.NowNext
+import com.riyadm.tellybari.core.model.PlaylistRepository
+import com.riyadm.tellybari.core.model.Program
+import com.riyadm.tellybari.core.model.RefreshFailure
+import com.riyadm.tellybari.core.model.RefreshResult
+import com.riyadm.tellybari.core.model.RefreshState
+import com.riyadm.tellybari.core.model.SettingsRepository
+import com.riyadm.tellybari.core.model.SortMode
+import com.riyadm.tellybari.core.model.StartupBehavior
+import com.riyadm.tellybari.core.playback.PlayRequest
+import com.riyadm.tellybari.core.playback.PlaybackConfig
+import com.riyadm.tellybari.core.playback.PlaybackController
+import com.riyadm.tellybari.core.playback.PlaybackState
+import com.riyadm.tellybari.core.ui.AppGraph
+import com.riyadm.tellybari.core.ui.ParentalPin
+import com.riyadm.tellybari.core.ui.R
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel as EventChannel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * The shared "television" brain used by both the TV and the mobile UI: start-up, the zapping lineup,
+ * channel changes, numeric entry, the info banner, recovery, sleep timer and parental lock.
+ *
+ * Scope it to the Activity so the TV sidebar, quick actions, guide and mobile tabs all see the same state.
+ * All PlaybackController calls happen on the main thread (viewModelScope = Main.immediate).
+ */
+class WatchViewModel(
+    private val channels: ChannelRepository,
+    private val playlists: PlaylistRepository,
+    private val epg: EpgRepository,
+    private val favorites: FavoritesRepository,
+    private val history: HistoryRepository,
+    private val settingsRepo: SettingsRepository,
+    private val network: NetworkMonitor,
+    private val playback: PlaybackController,
+    private val now: () -> Long = System::currentTimeMillis,
+) : ViewModel() {
+
+    val settings: StateFlow<AppSettings> = settingsRepo.settings
+
+    private val _state = MutableStateFlow(WatchUiState())
+    val state: StateFlow<WatchUiState> = _state.asStateFlow()
+
+    private val _events = EventChannel<WatchEvent>(EventChannel.BUFFERED)
+    val events: Flow<WatchEvent> = _events.receiveAsFlow()
+
+    /** The Media3 player to render. Same instance for the app's lifetime. */
+    val player get() = playback.player
+    val playbackState: StateFlow<PlaybackState> = playback.state
+    val tracks = playback.tracks
+    val diagnostics = playback.diagnostics
+
+    private val lineupFilter = MutableStateFlow<ChannelFilter>(ChannelFilter.All)
+
+    /** Channels Up/Down moves through, in display order. Shared by the sidebar / channel list. */
+    val lineup: StateFlow<List<Channel>> =
+        combine(lineupFilter, settings.map { it.sortMode }.distinctUntilChanged()) { f, s -> f to s }
+            .flatMapLatest { (filter, sort) -> lineupFlow(filter, sort) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val categories: StateFlow<List<Facet>> = channels.observeCategories().stateInLazily(emptyList())
+    val countries: StateFlow<List<Facet>> = channels.observeCountries().stateInLazily(emptyList())
+    val languages: StateFlow<List<Facet>> = channels.observeLanguages().stateInLazily(emptyList())
+    val favoriteGroups: StateFlow<List<FavoriteGroup>> = favorites.observeGroups().stateInLazily(emptyList())
+    val recent: StateFlow<List<Channel>> = history.observeRecent(30).stateInLazily(emptyList())
+
+    private val currentChannelId = MutableStateFlow<Long?>(null)
+
+    /** Current and next program of the tuned channel. */
+    val nowNext: StateFlow<NowNext> = currentChannelId
+        .flatMapLatest { id -> if (id == null) flowOf(NowNext.EMPTY) else epg.observeNowNext(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NowNext.EMPTY)
+
+    private var startJob: Job? = null
+    private var bannerJob: Job? = null
+    private var numberJob: Job? = null
+    private var sleepJob: Job? = null
+    private var historyJob: Job? = null
+    private var startupJob: Job? = null
+    private var lastTuneAt: Long? = null
+    private var previousChannel: Channel? = null
+    private var showHintOnFirstBanner = false
+    private var stoppedForBackground = false
+    private var unlockedThisSession = false
+
+    init {
+        playback.setChannelSkipHandler { direction -> if (direction >= 0) zapNext() else zapPrevious() }
+        observePlaybackOutcomes()
+        observeNetwork()
+        observeCurrentChannel()
+        observeSettingsForPlayback()
+        startupJob = viewModelScope.launch { runStartup() }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Start-up
+    // ---------------------------------------------------------------------------------------------------------------
+
+    private suspend fun runStartup() {
+        _state.update { it.copy(startup = StartupState.Starting) }
+        val s = settingsRepo.awaitLoaded()
+        val destination = when (s.startupBehavior) {
+            StartupBehavior.CHANNEL_LIST -> StartDestination.CHANNEL_LIST
+            StartupBehavior.FAVORITES -> StartDestination.FAVORITES
+            StartupBehavior.HOME -> StartDestination.HOME
+            else -> StartDestination.PLAYER
+        }
+        _state.update { it.copy(startDestination = it.startDestination ?: destination) }
+
+        if (channels.count() == 0 && !downloadFirstPlaylist()) return
+
+        val wantsFavorites = s.defaultLineup == LineupSetting.FAVORITES || s.simpleMode ||
+            destination == StartDestination.FAVORITES
+        if (wantsFavorites && favorites.observeFavorites(FavoriteGroup.DEFAULT_ID).first().isNotEmpty()) {
+            setLineupFilter(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID))
+        }
+
+        if (destination == StartDestination.HOME) {
+            _state.update { it.copy(startup = StartupState.Ready) }
+            return
+        }
+
+        val chosen = when (s.startupBehavior) {
+            StartupBehavior.SPECIFIC_CHANNEL, StartupBehavior.FAVORITE_CHANNEL ->
+                s.startupChannelKey?.let { channels.getChannelByKey(it) }
+            else -> null
+        }?.takeUnless { it.isBlocked }
+        val initial = chosen ?: history.lastWatched()?.takeUnless { it.isBlocked }
+
+        if (initial != null) {
+            _state.update { it.copy(startup = StartupState.Ready) }
+            tune(initial)
+        } else {
+            showHintOnFirstBanner = true
+            findFirstWorkingChannel()
+        }
+    }
+
+    /** Returns true when channels are now available. */
+    private suspend fun downloadFirstPlaylist(): Boolean {
+        _state.update { it.copy(startup = StartupState.LoadingChannels(null)) }
+        val progressJob = viewModelScope.launch {
+            playlists.refreshState.collect { rs ->
+                if (rs is RefreshState.Running && _state.value.startup is StartupState.LoadingChannels) {
+                    _state.update { it.copy(startup = StartupState.LoadingChannels(rs.progress)) }
+                }
+            }
+        }
+        val result = try {
+            playlists.refresh()
+        } finally {
+            progressJob.cancel()
+        }
+        if (channels.count() > 0) return true
+        val offline = !network.isOnline.value ||
+            (result is RefreshResult.Failed && result.reason == RefreshFailure.NO_NETWORK)
+        _state.update { it.copy(startup = if (offline) StartupState.NoInternet else StartupState.LoadFailed) }
+        return false
+    }
+
+    /** First launch: try a few ranked candidates until one actually plays. Never loops forever. */
+    private suspend fun findFirstWorkingChannel() {
+        val candidates = channels.firstLaunchCandidates(limit = FIRST_LAUNCH_ATTEMPTS)
+            .filterNot { it.isBlocked }
+            .take(FIRST_LAUNCH_ATTEMPTS)
+        if (candidates.isEmpty()) {
+            _state.update { it.copy(startup = StartupState.NoWorkingChannel) }
+            return
+        }
+        val perChannelTimeout = (settings.value.connectTimeoutSeconds + 4) * 2_000L
+        for ((i, candidate) in candidates.withIndex()) {
+            _state.update { it.copy(startup = StartupState.FindingChannel(i + 1, candidates.size)) }
+            tune(candidate, showBanner = false, fromStartup = true)
+            val outcome = withTimeoutOrNull(perChannelTimeout) {
+                playback.state.first { s -> s.channel?.id == candidate.id && (s is PlaybackState.Playing || s is PlaybackState.Failed) }
+            }
+            if (outcome is PlaybackState.Playing) {
+                _state.update { it.copy(startup = StartupState.Ready) }
+                showBanner(candidate)
+                return
+            }
+            if (outcome is PlaybackState.Failed && outcome.kind == FailureKind.NO_NETWORK || !network.isOnline.value) {
+                playback.stop()
+                _state.update { it.copy(startup = StartupState.NoInternet, channel = null) }
+                return
+            }
+        }
+        playback.stop()
+        _state.update { it.copy(startup = StartupState.NoWorkingChannel, channel = null, banner = null) }
+    }
+
+    /** Retry button on the start-up error screens. */
+    fun retryStartup() {
+        if (startupJob?.isActive == true) return
+        startupJob = viewModelScope.launch { runStartup() }
+    }
+
+    /** Cancel on the "Finding a channel…" screen: stop trying and show the channel list. */
+    fun cancelStartupSearch() {
+        startupJob?.cancel()
+        startJob?.cancel()
+        playback.stop()
+        _state.update { it.copy(startup = StartupState.Ready, banner = null) }
+        _events.trySend(WatchEvent.OpenChannelList)
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Tuning and zapping
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /**
+     * Tune to [channel]. The banner and state update immediately; the stream starts immediately for a single
+     * change, or after a short settle delay during rapid zapping (latest request wins).
+     * [fromFilter] makes Up/Down follow the list the channel was picked from.
+     */
+    fun tune(channel: Channel, fromFilter: ChannelFilter? = null, showBanner: Boolean = true, fromStartup: Boolean = false) {
+        if (channel.isBlocked) return
+        if (!fromStartup && _state.value.startup !is StartupState.Ready) {
+            // The user picked a channel while start-up was still searching: their choice wins.
+            startupJob?.cancel()
+            _state.update { it.copy(startup = StartupState.Ready) }
+        }
+        val s = settings.value
+        if (!unlockedThisSession && ParentalPin.isRestricted(channel, s)) {
+            _state.update { it.copy(pinRequestFor = channel) }
+            return
+        }
+        if (fromFilter != null && fromFilter != lineupFilter.value) setLineupFilter(fromFilter)
+
+        val current = _state.value.channel
+        if (current != null && current.id != channel.id) previousChannel = current
+        _state.update { it.copy(channel = channel, numberEntry = null) }
+        currentChannelId.value = channel.id
+        stoppedForBackground = false
+        if (showBanner) showBanner(channel)
+
+        val t = now()
+        val last = lastTuneAt
+        val rapid = !fromStartup && last != null && t - last < RAPID_ZAP_WINDOW_MS
+        lastTuneAt = t
+        startJob?.cancel()
+        if (rapid) playback.stop() // never let the old channel keep talking under the new banner
+        startJob = viewModelScope.launch {
+            if (rapid) delay(ZAP_SETTLE_MS)
+            val streams = channels.getStreams(channel.id)
+            if (streams.isEmpty()) {
+                playback.stop()
+                _events.trySend(WatchEvent.Message(R.string.playback_error_generic))
+                return@launch
+            }
+            playback.play(PlayRequest(channel, streams))
+        }
+    }
+
+    fun tuneById(channelId: Long, fromFilter: ChannelFilter? = null) {
+        viewModelScope.launch { channels.getChannel(channelId)?.let { tune(it, fromFilter) } }
+    }
+
+    fun zapNext() = zap(+1)
+
+    fun zapPrevious() = zap(-1)
+
+    private fun zap(direction: Int) {
+        if (_state.value.startup !is StartupState.Ready) return
+        val current = _state.value.channel
+        val target = Lineups.neighbor(lineup.value, current?.id, current?.number, direction) ?: return
+        if (target.id == current?.id && lineup.value.size == 1) return
+        tune(target)
+    }
+
+    /** Jump back to the channel watched before the current one. */
+    fun previousChannel() {
+        val prev = previousChannel
+        if (prev != null) {
+            tune(prev)
+            return
+        }
+        val currentId = _state.value.channel?.id ?: return
+        viewModelScope.launch { history.previousWatched(currentId)?.let { tune(it) } }
+    }
+
+    fun retry() {
+        val channel = _state.value.channel ?: return
+        if (playback.state.value is PlaybackState.Idle) tune(channel, showBanner = false) else playback.retry()
+    }
+
+    fun togglePause() {
+        when (val s = playback.state.value) {
+            is PlaybackState.Playing -> if (s.isPaused) playback.resume() else playback.pause()
+            else -> Unit
+        }
+    }
+
+    fun setLineupFilter(filter: ChannelFilter) {
+        lineupFilter.value = filter
+        _state.update { it.copy(lineupFilter = filter) }
+    }
+
+    private fun lineupFlow(filter: ChannelFilter, sort: SortMode): Flow<List<Channel>> = when (filter) {
+        is ChannelFilter.Favorites -> favorites.observeFavorites(filter.groupId).map { list -> list.filterNot { it.isBlocked } }
+        ChannelFilter.Recent -> history.observeRecent(50).map { list -> list.filterNot { it.isBlocked } }
+        else -> channels.observeLineup(filter, sort)
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Numeric entry
+    // ---------------------------------------------------------------------------------------------------------------
+
+    fun onDigit(digit: Int) {
+        if (!settings.value.numericEntryEnabled || digit !in 0..9) return
+        val entry = Lineups.appendDigit(_state.value.numberEntry, digit)
+        _state.update { it.copy(numberEntry = entry) }
+        numberJob?.cancel()
+        if (entry.length >= Lineups.MAX_NUMBER_DIGITS) {
+            commitNumberEntry()
+        } else {
+            val timeout = if (settings.value.simpleMode) NUMBER_TIMEOUT_SIMPLE_MS else NUMBER_TIMEOUT_MS
+            numberJob = viewModelScope.launch {
+                delay(timeout)
+                commitNumberEntry()
+            }
+        }
+    }
+
+    /** OK pressed while digits are shown, or the entry timed out. */
+    fun commitNumberEntry() {
+        numberJob?.cancel()
+        val number = _state.value.numberEntry?.toIntOrNull()
+        _state.update { it.copy(numberEntry = null) }
+        if (number == null || number <= 0) return
+        viewModelScope.launch {
+            val channel = channels.getChannelByNumber(number)?.takeUnless { it.isBlocked }
+            if (channel == null) {
+                _events.send(WatchEvent.Message(R.string.number_entry_not_found, listOf(number)))
+            } else {
+                tune(channel)
+            }
+        }
+    }
+
+    fun cancelNumberEntry() {
+        numberJob?.cancel()
+        _state.update { it.copy(numberEntry = null) }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Banner
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /** Show the info banner for the current channel again (Info key / tap). */
+    fun showInfo() {
+        _state.value.channel?.let { showBanner(it) }
+    }
+
+    fun dismissBanner() {
+        bannerJob?.cancel()
+        _state.update { it.copy(banner = null) }
+    }
+
+    private fun showBanner(channel: Channel) {
+        val hint = showHintOnFirstBanner
+        showHintOnFirstBanner = false
+        _state.update { it.copy(banner = ChannelBanner(channel, hint, now())) }
+        bannerJob?.cancel()
+        val s = settings.value
+        var seconds = s.infoOverlaySeconds.coerceIn(2, 30)
+        if (s.simpleMode) seconds = maxOf(seconds, 8)
+        if (hint) seconds = maxOf(seconds, 8)
+        bannerJob = viewModelScope.launch {
+            delay(seconds * 1_000L)
+            _state.update { if (it.banner?.channel?.id == channel.id) it.copy(banner = null) else it }
+        }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Favorites, picture, tracks, sleep timer, parental lock
+    // ---------------------------------------------------------------------------------------------------------------
+
+    fun toggleFavorite(channel: Channel? = _state.value.channel) {
+        val target = channel ?: return
+        viewModelScope.launch {
+            val nowFavorite = favorites.toggleFavorite(target.id)
+            _events.send(WatchEvent.Message(if (nowFavorite) R.string.favorite_added else R.string.favorite_removed))
+        }
+    }
+
+    fun setAspectMode(mode: AspectMode) {
+        viewModelScope.launch { settingsRepo.update { it.copy(aspectMode = mode) } }
+    }
+
+    fun cycleAspectMode() {
+        val modes = AspectMode.entries
+        val next = modes[(modes.indexOf(settings.value.aspectMode) + 1) % modes.size]
+        setAspectMode(next)
+    }
+
+    fun selectAudioTrack(id: String?) = playback.selectAudioTrack(id)
+
+    fun selectSubtitleTrack(id: String?) = playback.selectSubtitleTrack(id)
+
+    /** [minutes] null or 0 turns the timer off. */
+    fun setSleepTimer(minutes: Int?) {
+        sleepJob?.cancel()
+        if (minutes == null || minutes <= 0) {
+            _state.update { it.copy(sleepTimerEndsAt = null) }
+            return
+        }
+        val endsAt = now() + minutes * 60_000L
+        _state.update { it.copy(sleepTimerEndsAt = endsAt) }
+        sleepJob = viewModelScope.launch {
+            delay(minutes * 60_000L)
+            playback.stop()
+            _state.update { it.copy(sleepTimerEndsAt = null) }
+            _events.send(WatchEvent.SleepTimerEnded)
+        }
+    }
+
+    /** Returns false for a wrong PIN. On success the pending channel is tuned and the lock stays open this session. */
+    fun submitPin(pin: String): Boolean {
+        val pending = _state.value.pinRequestFor ?: return true
+        if (!ParentalPin.verify(pin, settings.value.parentalPinHash)) return false
+        unlockedThisSession = true
+        _state.update { it.copy(pinRequestFor = null) }
+        tune(pending)
+        return true
+    }
+
+    fun cancelPinRequest() {
+        _state.update { it.copy(pinRequestFor = null) }
+    }
+
+    // ---------------------------------------------------------------------------------------------------------------
+    // Lifecycle and recovery
+    // ---------------------------------------------------------------------------------------------------------------
+
+    /** Activity stopped (not in picture-in-picture): stop the stream so no audio keeps playing in the background. */
+    fun onBackground() {
+        if (playback.state.value !is PlaybackState.Idle) {
+            stoppedForBackground = true
+            startJob?.cancel()
+            playback.stop()
+        }
+    }
+
+    /** Activity visible again: resume the channel that was playing. */
+    fun onForeground() {
+        if (!stoppedForBackground) return
+        stoppedForBackground = false
+        val channel = _state.value.channel ?: return
+        if (_state.value.startup is StartupState.Ready) tune(channel, showBanner = false)
+    }
+
+    private fun observeNetwork() {
+        viewModelScope.launch {
+            network.isOnline.drop(1).collect { online ->
+                if (!online) return@collect
+                when (_state.value.startup) {
+                    StartupState.NoInternet -> retryStartup()
+                    StartupState.Ready -> {
+                        val ps = playback.state.value
+                        if (ps is PlaybackState.Failed && ps.kind in RECOVERABLE_ON_RECONNECT && ps.channel.id == _state.value.channel?.id) {
+                            playback.retry()
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    /** Records history after a channel has really played for a few seconds. */
+    private fun observePlaybackOutcomes() {
+        viewModelScope.launch {
+            playback.state
+                .map { s -> (s as? PlaybackState.Playing)?.channel?.id }
+                .distinctUntilChanged()
+                .collect { playingId ->
+                    historyJob?.cancel()
+                    if (playingId != null && playingId == _state.value.channel?.id) {
+                        historyJob = viewModelScope.launch {
+                            delay(HISTORY_AFTER_MS)
+                            if (_state.value.channel?.id == playingId) history.recordWatched(playingId)
+                        }
+                    }
+                }
+        }
+    }
+
+    /** Keeps the tuned channel snapshot fresh (favorite flag, name, number changes). */
+    private fun observeCurrentChannel() {
+        viewModelScope.launch {
+            currentChannelId
+                .flatMapLatest { id -> if (id == null) emptyFlow() else channels.observeChannel(id) }
+                .filter { it != null }
+                .collect { fresh ->
+                    _state.update { st ->
+                        if (st.channel?.id == fresh!!.id) {
+                            st.copy(channel = fresh, banner = st.banner?.let { b -> if (b.channel.id == fresh.id) b.copy(channel = fresh) else b })
+                        } else st
+                    }
+                }
+        }
+    }
+
+    private fun observeSettingsForPlayback() {
+        viewModelScope.launch {
+            settings.map { it.toPlaybackConfig() }.distinctUntilChanged().collect { playback.updateConfig(it) }
+        }
+    }
+
+    /** Now-playing titles for list rows; pass only the ids currently on screen. */
+    fun nowPlaying(channelIds: Collection<Long>): Flow<Map<Long, Program>> =
+        if (channelIds.isEmpty() || !settings.value.epgEnabled) flowOf(emptyMap()) else epg.observeNowPlaying(channelIds)
+
+    override fun onCleared() {
+        playback.setChannelSkipHandler(null)
+        super.onCleared()
+    }
+
+    private fun <T> Flow<T>.stateInLazily(initial: T): StateFlow<T> =
+        stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
+
+    companion object {
+        const val FIRST_LAUNCH_ATTEMPTS = 6
+        const val RAPID_ZAP_WINDOW_MS = 450L
+        const val ZAP_SETTLE_MS = 300L
+        const val NUMBER_TIMEOUT_MS = 1_600L
+        const val NUMBER_TIMEOUT_SIMPLE_MS = 2_800L
+        const val HISTORY_AFTER_MS = 4_000L
+        private val RECOVERABLE_ON_RECONNECT = setOf(FailureKind.NO_NETWORK, FailureKind.TIMEOUT, FailureKind.SERVER_ERROR, FailureKind.UNKNOWN)
+
+        fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
+            initializer {
+                WatchViewModel(
+                    channels = graph.channels,
+                    playlists = graph.playlists,
+                    epg = graph.epg,
+                    favorites = graph.favorites,
+                    history = graph.history,
+                    settingsRepo = graph.settings,
+                    network = graph.network,
+                    playback = graph.playback,
+                )
+            }
+        }
+    }
+}
+
+fun AppSettings.toPlaybackConfig() = PlaybackConfig(
+    connectTimeoutSeconds = connectTimeoutSeconds,
+    maxAutoRetries = maxAutoRetries,
+    bufferProfile = bufferProfile,
+    decoderMode = decoderMode,
+    preferredAudioLanguage = preferredAudioLanguage,
+    subtitlesEnabled = subtitlesEnabled,
+    preferredSubtitleLanguage = preferredSubtitleLanguage,
+)

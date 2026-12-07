@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings labels shared by the TV and mobile settings screens. -->
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_general">General</string>
+    <string name="settings_section_playback">Playback</string>
+    <string name="settings_section_channels">Channels</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_section_accessibility">Accessibility</string>
+    <string name="settings_section_remote">Remote control</string>
+    <string name="settings_section_gestures">Touch gestures</string>
+    <string name="settings_section_guide">Program guide</string>
+    <string name="settings_section_parental">Parental controls</string>
+    <string name="settings_section_advanced">Advanced</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_on">On</string>
+    <string name="settings_off">Off</string>
+    <string name="settings_system_default">System default</string>
+
+    <!-- General -->
+    <string name="settings_app_language">App language</string>
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_bengali" translatable="false">বাংলা</string>
+    <string name="settings_preferred_country">Preferred country</string>
+    <string name="settings_preferred_country_summary">Shown first. All countries stay available.</string>
+    <string name="settings_preferred_language">Preferred channel language</string>
+    <string name="settings_none">None</string>
+    <string name="settings_startup">When TellyBari opens</string>
+    <string name="startup_resume_last">Play the last channel</string>
+    <string name="startup_specific_channel">Play a chosen channel</string>
+    <string name="startup_favorite_channel">Play a chosen favorite</string>
+    <string name="startup_channel_list">Show the channel list</string>
+    <string name="startup_favorites">Show favorites</string>
+    <string name="startup_home">Show the home screen</string>
+    <string name="settings_startup_channel">Channel to play at start</string>
+    <string name="settings_default_lineup">Up/Down changes channels in</string>
+    <string name="lineup_all">All channels</string>
+    <string name="lineup_favorites">Favorites only</string>
+
+    <!-- Playback -->
+    <string name="settings_buffer">Buffering</string>
+    <string name="buffer_fast_start">Fast start</string>
+    <string name="buffer_balanced">Balanced (recommended)</string>
+    <string name="buffer_stable">Stable (slow connections)</string>
+    <string name="settings_buffer_restart_note">Takes effect the next time TellyBari starts.</string>
+    <string name="settings_timeout">Give up on a channel after</string>
+    <string name="seconds_value">%1$d seconds</string>
+    <string name="settings_retries">Automatic retries</string>
+    <string name="settings_aspect">Picture size</string>
+    <string name="settings_audio_language">Preferred audio language</string>
+    <string name="settings_subtitles">Subtitles</string>
+    <string name="settings_subtitle_language">Preferred subtitle language</string>
+    <string name="settings_decoder">Video decoding</string>
+    <string name="decoder_hardware">Hardware (recommended)</string>
+    <string name="decoder_fallback">Hardware, with fallback</string>
+    <string name="settings_info_duration">Show channel info for</string>
+
+    <!-- Channels -->
+    <string name="settings_refresh_now">Update channel list now</string>
+    <string name="settings_refresh_running">Updating…</string>
+    <string name="settings_refresh_last">Last updated %1$s</string>
+    <string name="settings_refresh_never">Not updated yet</string>
+    <string name="settings_refresh_failed">Last update failed. The previous list is still in use.</string>
+    <string name="settings_refresh_up_to_date">The channel list is up to date.</string>
+    <string name="settings_refresh_interval">Update automatically</string>
+    <string name="refresh_every_hours">Every %1$d hours</string>
+    <string name="refresh_daily">Daily</string>
+    <string name="refresh_weekly">Weekly</string>
+    <string name="settings_sort">Sort channels by</string>
+    <string name="sort_number">Channel number</string>
+    <string name="sort_name">Name</string>
+    <string name="sort_playlist">Original order</string>
+    <string name="settings_hidden_channels">Hidden channels</string>
+    <string name="settings_blocked_channels">Blocked channels</string>
+    <string name="settings_hide_unavailable">Hide channels that are not working</string>
+    <string name="settings_hide_unavailable_summary">They come back automatically when they work again.</string>
+    <string name="settings_favorite_groups">Favorite groups</string>
+    <string name="settings_new_group">New group</string>
+    <string name="settings_group_name">Group name</string>
+    <string name="settings_custom_number">Channel number</string>
+    <string name="settings_custom_number_taken">That number is already used by another channel.</string>
+    <string name="settings_custom_number_reset">Use automatic number</string>
+    <string name="settings_none_hidden">No hidden channels</string>
+    <string name="settings_none_blocked">No blocked channels</string>
+
+    <!-- Appearance -->
+    <string name="settings_theme">Theme</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_true_black">True black (OLED)</string>
+    <string name="settings_text_size">Text size</string>
+    <string name="text_default">Default</string>
+    <string name="text_large">Large</string>
+    <string name="text_extra_large">Extra large</string>
+    <string name="settings_sidebar_width">Channel list width</string>
+    <string name="width_compact">Narrow</string>
+    <string name="width_standard">Standard</string>
+    <string name="width_wide">Wide</string>
+    <string name="settings_motion">Animations</string>
+    <string name="motion_system">Follow system</string>
+    <string name="motion_full">Full</string>
+    <string name="motion_reduced">Reduced</string>
+    <string name="settings_density">Layout density</string>
+    <string name="density_comfortable">Comfortable</string>
+    <string name="density_compact">Compact</string>
+
+    <!-- Accessibility -->
+    <string name="settings_simple_mode">Simple Mode</string>
+    <string name="settings_simple_mode_summary">Bigger text, high contrast, fewer menus and favorites first.</string>
+    <string name="settings_high_contrast">High contrast</string>
+    <string name="settings_reduced_motion">Reduce motion</string>
+    <string name="settings_large_text">Large text</string>
+    <string name="settings_longer_overlay">Show channel info longer</string>
+    <string name="settings_confirm_exit">Ask before exiting</string>
+    <string name="settings_hide_technical">Hide technical settings</string>
+
+    <!-- Remote -->
+    <string name="settings_invert_channel_keys">Swap Up and Down</string>
+    <string name="settings_invert_channel_keys_summary">Up goes to the previous channel instead of the next one.</string>
+    <string name="settings_numeric_entry">Number buttons choose channels</string>
+    <string name="settings_left_button">Left button</string>
+    <string name="settings_right_button">Right button</string>
+    <string name="settings_menu_button">Menu button</string>
+    <string name="settings_long_ok">Press and hold OK</string>
+    <string name="settings_back_button">Back button while watching</string>
+    <string name="remote_action_none">Do nothing</string>
+    <string name="remote_action_channel_list">Open channel list</string>
+    <string name="remote_action_quick_actions">Open options</string>
+    <string name="remote_action_controls">Show controls</string>
+    <string name="remote_action_guide">Open program guide</string>
+    <string name="remote_action_settings">Open settings</string>
+    <string name="remote_action_favorite">Add or remove favorite</string>
+    <string name="remote_action_previous">Go to last channel</string>
+    <string name="back_press_twice">Press twice to exit</string>
+    <string name="back_confirm">Ask before exiting</string>
+    <string name="back_exit">Exit immediately</string>
+
+    <!-- Gestures -->
+    <string name="settings_gestures">Gestures</string>
+    <string name="settings_swipe_zap">Swipe up/down to change channel</string>
+    <string name="settings_brightness_volume">Swipe on the edges for brightness and volume</string>
+    <string name="settings_double_tap_favorite">Double tap to add to favorites</string>
+    <string name="settings_auto_pip">Picture-in-picture when leaving the app</string>
+
+    <!-- Guide -->
+    <string name="settings_epg_enabled">Program guide</string>
+    <string name="settings_epg_refresh_now">Update program guide now</string>
+    <string name="settings_epg_sources">Guide sources</string>
+    <string name="settings_epg_source_playlist">From the channel list</string>
+    <string name="settings_timezone">Time zone</string>
+    <string name="settings_timezone_device">Device time zone</string>
+
+    <!-- Parental -->
+    <string name="settings_parental_pin">PIN lock</string>
+    <string name="settings_parental_set_pin">Set a PIN</string>
+    <string name="settings_parental_change_pin">Change PIN</string>
+    <string name="settings_parental_remove_pin">Turn off PIN lock</string>
+    <string name="settings_parental_categories">Locked categories</string>
+    <string name="pin_enter">Enter PIN</string>
+    <string name="pin_new">Choose a 4-digit PIN</string>
+    <string name="pin_confirm">Enter the PIN again</string>
+    <string name="pin_wrong">Wrong PIN</string>
+    <string name="pin_mismatch">The PINs do not match</string>
+    <string name="pin_locked_channel">This channel is locked</string>
+
+    <!-- Advanced -->
+    <string name="settings_playlists">Channel lists (M3U)</string>
+    <string name="settings_playlist_builtin">IPTV-org (built in)</string>
+    <string name="settings_add_playlist">Add channel list</string>
+    <string name="settings_playlist_name">Name</string>
+    <string name="settings_playlist_url">Web address (http or https)</string>
+    <string name="settings_invalid_url">Enter a web address starting with http:// or https://</string>
+    <string name="settings_add_epg">Add guide source (XMLTV)</string>
+    <string name="settings_diagnostics_overlay">Show playback details on screen</string>
+    <string name="settings_background_validation">Check channels in the background</string>
+    <string name="settings_background_validation_summary">Occasionally checks a few channels so broken ones can be hidden. Uses a little data.</string>
+    <string name="settings_backup">Back up favorites and settings</string>
+    <string name="settings_restore">Restore from backup</string>
+    <string name="settings_backup_done">Backup saved</string>
+    <string name="settings_restore_done">Backup restored</string>
+    <string name="settings_restore_failed">This file is not a valid TellyBari backup. Nothing was changed.</string>
+    <string name="settings_clear_cache">Clear image cache</string>
+    <string name="settings_cache_cleared">Image cache cleared</string>
+    <string name="settings_restore_defaults">Restore default settings</string>
+    <string name="settings_restore_defaults_confirm">Reset all settings to their defaults? Favorites and channels are kept.</string>
+    <string name="settings_restore_defaults_done">Settings restored to defaults</string>
+
+    <!-- About -->
+    <string name="about_version">Version %1$s</string>
+    <string name="about_developer">Developer: riyadm</string>
+    <string name="about_license">Free and open-source software, licensed under the GNU General Public License v3.0.</string>
+    <string name="about_iptv_org">Channels are provided by the IPTV-org project (iptv-org.github.io). TellyBari is an independent player and is not affiliated with IPTV-org. TellyBari does not host or control any channel.</string>
+    <string name="about_privacy">No ads, no tracking, no accounts. Your favorites and settings stay on this device. Watching a channel connects this device directly to that channel\'s provider, which can see your IP address.</string>
+    <string name="about_third_party">Open-source libraries</string>
+    <string name="about_project">Project information</string>
+    <string name="about_privacy_title">Privacy</string>
+</resources>
