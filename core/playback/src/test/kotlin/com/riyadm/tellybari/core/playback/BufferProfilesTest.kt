@@ -24,6 +24,21 @@ class BufferProfilesTest {
     }
 
     @Test
+    fun `low-RAM devices cap the buffer memory and keep the durations`() {
+        val mb = 1024 * 1024
+        assertEquals(12 * mb, BufferProfiles.valuesFor(BufferProfile.FAST_START, lowRam = true).targetBufferBytes)
+        assertEquals(16 * mb, BufferProfiles.valuesFor(BufferProfile.BALANCED, lowRam = true).targetBufferBytes)
+        assertEquals(24 * mb, BufferProfiles.valuesFor(BufferProfile.STABLE, lowRam = true).targetBufferBytes)
+        for (profile in BufferProfile.entries) {
+            val normal = BufferProfiles.valuesFor(profile)
+            assertEquals(normal, BufferProfiles.valuesFor(profile, lowRam = false))
+            assertEquals(normal.copy(targetBufferBytes = BufferProfiles.valuesFor(profile, lowRam = true).targetBufferBytes),
+                BufferProfiles.valuesFor(profile, lowRam = true))
+            assertTrue(BufferProfiles.valuesFor(profile, lowRam = true).targetBufferBytes < normal.targetBufferBytes)
+        }
+    }
+
+    @Test
     fun `profiles are ordered from fastest start to most buffer`() {
         val (fast, balanced, stable) = BufferProfile.entries.map(BufferProfiles::valuesFor)
         assertTrue(fast.bufferForPlaybackMs < balanced.bufferForPlaybackMs && balanced.bufferForPlaybackMs < stable.bufferForPlaybackMs)

@@ -39,6 +39,22 @@ internal data class BufferValues(
 internal object BufferProfiles {
     private const val MB = 1024 * 1024
 
+    /**
+     * Memory caps on low-RAM devices ([DeviceMemory]): buffered media lives in the Java heap, and on a 1 GB box a
+     * 40 MiB buffer is a large share of what the app may use. At 8 Mbit/s 16 MiB still holds ~16 s of video.
+     */
+    private val lowRamTargetBytes = mapOf(
+        BufferProfile.FAST_START to 12 * MB,
+        BufferProfile.BALANCED to 16 * MB,
+        BufferProfile.STABLE to 24 * MB,
+    )
+
+    fun valuesFor(profile: BufferProfile, lowRam: Boolean): BufferValues {
+        val values = valuesFor(profile)
+        if (!lowRam) return values
+        return values.copy(targetBufferBytes = minOf(values.targetBufferBytes, lowRamTargetBytes.getValue(profile)))
+    }
+
     fun valuesFor(profile: BufferProfile): BufferValues = when (profile) {
         BufferProfile.FAST_START -> BufferValues(
             minBufferMs = 8_000,
@@ -64,8 +80,8 @@ internal object BufferProfiles {
     }
 
     @OptIn(UnstableApi::class)
-    fun createLoadControl(profile: BufferProfile, allocator: DefaultAllocator): DefaultLoadControl {
-        val v = valuesFor(profile)
+    fun createLoadControl(profile: BufferProfile, allocator: DefaultAllocator, lowRam: Boolean = false): DefaultLoadControl {
+        val v = valuesFor(profile, lowRam)
         return DefaultLoadControl.Builder()
             .setAllocator(allocator)
             .setBufferDurationsMs(v.minBufferMs, v.maxBufferMs, v.bufferForPlaybackMs, v.bufferForPlaybackAfterRebufferMs)
@@ -88,7 +104,11 @@ internal object BufferProfiles {
  * All LoadControl callbacks run on the playback thread; [requestProfile] may be called from any thread.
  */
 @OptIn(UnstableApi::class)
-internal class SwitchableLoadControl(initial: BufferProfile) : LoadControl {
+internal class SwitchableLoadControl(
+    initial: BufferProfile,
+    /** Low-RAM device: every profile gets the smaller memory cap from [BufferProfiles.valuesFor]. */
+    private val lowRam: Boolean = false,
+) : LoadControl {
     private val allocator = DefaultAllocator(/* trimOnReset = */ true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
     private val delegates = EnumMap<BufferProfile, DefaultLoadControl>(BufferProfile::class.java)
 
@@ -107,7 +127,7 @@ internal class SwitchableLoadControl(initial: BufferProfile) : LoadControl {
     }
 
     private fun delegateFor(profile: BufferProfile): DefaultLoadControl =
-        delegates.getOrPut(profile) { BufferProfiles.createLoadControl(profile, allocator) }
+        delegates.getOrPut(profile) { BufferProfiles.createLoadControl(profile, allocator, lowRam) }
 
     override fun onPrepared(playerId: PlayerId) {
         val wanted = requested
