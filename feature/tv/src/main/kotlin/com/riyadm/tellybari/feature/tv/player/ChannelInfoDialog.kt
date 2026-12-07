@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -31,6 +32,7 @@ import com.riyadm.tellybari.core.designsystem.component.TellyBadgeTone
 import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
+import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
@@ -208,7 +210,14 @@ private fun GroupsDialog(groups: List<FavoriteGroup>, memberOf: Set<Long>, onSet
     var members by remember(memberOf) { mutableStateOf(memberOf) }
     val favoritesLabel = stringResource(R.string.filter_favorites)
     TvDialog(title = stringResource(TvR.string.tv_favorite_groups_action), onDismiss = onDone, initialFocus = first) {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+        val groupsState = rememberLazyListState()
+        LazyColumn(
+            state = groupsState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp)
+                .scrollEdgeFade(groupsState, Telly.colors.surface, Telly.spacing.listEdgeFade),
+        ) {
             items(groups.sortedBy { it.position }, key = { it.id }) { g ->
                 val member = g.id in members
                 TellyListItem(

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.ScrimEdge
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.VideoScrim
+import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.AspectMode
@@ -304,10 +305,20 @@ private fun RootPage(
     // the top of the list whenever the row fits on the first screen.
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (targetIndex <= TOP_ROWS) 0 else targetIndex - 2)
     PanelTitle(stringResource(R.string.quick_actions_title), data.channel?.name)
+    // The panel only has a top safe inset: the last row (and its focus ring) must end above the overscan area.
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(vertical = Telly.spacing.sm, horizontal = Telly.spacing.xs),
-        modifier = Modifier.fillMaxSize().focusRequester(rootGroup).focusRestorer(),
+        contentPadding = PaddingValues(
+            start = Telly.spacing.xs,
+            end = Telly.spacing.xs,
+            top = Telly.spacing.sm,
+            bottom = Telly.spacing.sm + Telly.spacing.tvSafeVertical,
+        ),
+        modifier = Modifier
+            .fillMaxSize()
+            .scrollEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade)
+            .focusRequester(rootGroup)
+            .focusRestorer(),
     ) {
         items(all, key = { it.key }) { item ->
             TellyListItem(
@@ -356,7 +367,17 @@ private fun ChoicePage(title: String, options: List<Choice>, onChoose: (String?)
     val requester = remember { FocusRequester() }
     val initial = options.indexOfFirst { it.selected }.coerceAtLeast(0)
     PanelTitle(title, subtitle)
-    LazyColumn(contentPadding = PaddingValues(vertical = Telly.spacing.sm, horizontal = Telly.spacing.xs), modifier = Modifier.fillMaxSize()) {
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (initial - 3).coerceAtLeast(0))
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(
+            start = Telly.spacing.xs,
+            end = Telly.spacing.xs,
+            top = Telly.spacing.sm,
+            bottom = Telly.spacing.sm + Telly.spacing.tvSafeVertical,
+        ),
+        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade),
+    ) {
         items(options.size) { i ->
             val o = options[i]
             TellyListItem(
@@ -376,7 +397,7 @@ private fun PanelTitle(title: String, subtitle: String?) {
     Column(Modifier.fillMaxWidth().padding(start = Telly.spacing.md, bottom = Telly.spacing.sm)) {
         Text(text = title, style = Telly.type.headline, color = c.textPrimary, modifier = Modifier.semantics { heading() })
         if (subtitle != null) {
-            Text(text = subtitle, style = Telly.type.caption, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(text = subtitle, style = Telly.type.caption, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

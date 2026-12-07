@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
+import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.ui.R
@@ -63,17 +65,29 @@ fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> U
                     style = Telly.type.body,
                     color = Telly.colors.textSecondary,
                 )
-                else -> LazyColumn(
-                    contentPadding = PaddingValues(Telly.spacing.listFocusPadding),
-                    modifier = Modifier.fillMaxSize().widthIn(max = 900.dp),
-                ) {
-                    itemsIndexed(state.results, key = { _, c -> c.id }) { i, ch ->
-                        TvChannelRow(
-                            channel = ch,
-                            onClick = { onTune(ch) },
-                            isPlaying = ch.id == playing.channel?.id,
-                            modifier = if (i == 0) Modifier.focusRequester(firstResult) else Modifier,
-                        )
+                else -> {
+                    val resultsState = rememberLazyListState()
+                    LazyColumn(
+                        state = resultsState,
+                        contentPadding = PaddingValues(
+                            start = Telly.spacing.listFocusPadding,
+                            end = Telly.spacing.listFocusPadding,
+                            top = Telly.spacing.listFocusPadding,
+                            bottom = Telly.spacing.listFocusPadding + Telly.spacing.tvSafeVertical,
+                        ),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .widthIn(max = 900.dp)
+                            .scrollEdgeFade(resultsState, Telly.colors.background, Telly.spacing.listEdgeFade),
+                    ) {
+                        itemsIndexed(state.results, key = { _, c -> c.id }) { i, ch ->
+                            TvChannelRow(
+                                channel = ch,
+                                onClick = { onTune(ch) },
+                                isPlaying = ch.id == playing.channel?.id,
+                                modifier = if (i == 0) Modifier.focusRequester(firstResult) else Modifier,
+                            )
+                        }
                     }
                 }
             }
