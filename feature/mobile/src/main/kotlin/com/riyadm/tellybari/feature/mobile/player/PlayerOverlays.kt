@@ -129,12 +129,33 @@ fun PlaybackStatus(playback: PlaybackState, channel: Channel?, compact: Boolean,
 }
 
 /**
- * Channel banner after a channel change: number, logo, name, LIVE while the channel plays, now/next (or
- * "unavailable"), first-run hint.
+ * Channel banner after a channel change: number, logo, name (up to two lines), LIVE while the channel plays, now/next
+ * (or "unavailable"), first-run hint. With [hintOnly] (the channel card under the video already shows the channel)
+ * only the first-run hint is shown.
  */
 @Composable
-fun ChannelBannerOverlay(banner: ChannelBanner, nowNext: NowNext, playback: PlaybackState, settings: AppSettings, fullscreen: Boolean) {
+fun ChannelBannerOverlay(
+    banner: ChannelBanner,
+    nowNext: NowNext,
+    playback: PlaybackState,
+    settings: AppSettings,
+    fullscreen: Boolean,
+    hintOnly: Boolean = false,
+) {
     val c = Telly.colors
+    if (hintOnly) {
+        if (banner.showHint) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .videoScrim(ScrimEdge.Bottom, c.scrimStrong)
+                    .padding(start = Telly.spacing.lg, end = Telly.spacing.lg, top = Telly.spacing.xl, bottom = Telly.spacing.sm),
+            ) {
+                Text(text = stringResource(UiR.string.hint_touch), style = Telly.type.bodyStrong, color = c.accentBright, maxLines = 3)
+            }
+        }
+        return
+    }
     val channel = banner.channel
     val playing = isPlaying(channel, playback)
     val fmt = rememberTimeFormatter(settings.guideZone())
@@ -178,7 +199,8 @@ fun ChannelBannerOverlay(banner: ChannelBanner, nowNext: NowNext, playback: Play
                         text = channel.name,
                         style = if (fullscreen) Telly.type.headline else Telly.type.title,
                         color = c.textPrimary,
-                        maxLines = 1,
+                        // Two lines: with large text one line cut even short names ("Demo Ne…").
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )

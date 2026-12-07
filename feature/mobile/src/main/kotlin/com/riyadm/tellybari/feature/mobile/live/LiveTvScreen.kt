@@ -20,8 +20,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -57,9 +65,20 @@ import com.riyadm.tellybari.feature.mobile.layout.PlayerMode
  * channel information becomes the first item of the list (it scrolls, nothing is squeezed or cut), and Previous /
  * Next are pinned at the bottom, where they never move. The list then opens at the top, on the information.
  * Nothing tuned (start-up set to "home screen"): the home sections.
+ *
+ * [onChannelInfoHidden] is told whether the channel information has been scrolled out of view (stacked card only), so
+ * the player shows the channel banner on the video only then (otherwise the card already says the same).
  */
 @Composable
-fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: MobileGeometry, nav: MobileNav) {
+fun LiveTvScreen(
+    vm: WatchViewModel,
+    settingsVm: SettingsViewModel,
+    geometry: MobileGeometry,
+    nav: MobileNav,
+    onChannelInfoHidden: (Boolean) -> Unit = {},
+) {
+    val reportHidden by rememberUpdatedState(onChannelInfoHidden)
+    DisposableEffect(Unit) { onDispose { reportHidden(false) } }
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val channel = state.channel
@@ -92,6 +111,9 @@ fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: Mo
                 Column(Modifier.fillMaxSize()) {
                     if (!stacked) Card(vm, channel, nav, Modifier.heightIn(max = cardMax))
                     val actionsScroll = rememberScrollState()
+                    var infoHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
+                    val infoHidden by remember(stacked) { derivedStateOf { stacked && actionsScroll.value >= infoHeight } }
+                    LaunchedEffect(infoHidden) { reportHidden(infoHidden) }
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -100,7 +122,7 @@ fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: Mo
                             .verticalScroll(actionsScroll)
                             .padding(bottom = if (stacked) 0.dp else pad.bottom.dp),
                     ) {
-                        if (stacked) CardInfo(vm, channel)
+                        if (stacked) CardInfo(vm, channel, Modifier.onSizeChanged { infoHeight = it.height })
                         Actions(vm, settingsVm, channel, nav)
                     }
                     if (stacked) {
@@ -149,6 +171,7 @@ fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: Mo
                     contentPadding = PaddingValues(start = pad.left.dp, end = pad.right.dp, bottom = pad.bottom.dp + Telly.spacing.lg),
                     actions = { Actions(vm, settingsVm, channel, nav) },
                     info = if (stacked) ({ CardInfo(vm, channel) }) else null,
+                    onInfoHidden = { reportHidden(it) },
                     modifier = Modifier.weight(1f),
                 )
                 if (stacked) {
@@ -203,7 +226,7 @@ private fun Card(vm: WatchViewModel, channel: Channel, nav: MobileNav, modifier:
 
 /** Stacked card, part 1: the channel information (with "Showing: …"), scrolling with the list. */
 @Composable
-private fun CardInfo(vm: WatchViewModel, channel: Channel) {
+private fun CardInfo(vm: WatchViewModel, channel: Channel, modifier: Modifier = Modifier) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
     val nowNext by vm.nowNext.collectAsStateWithLifecycle()
@@ -214,6 +237,7 @@ private fun CardInfo(vm: WatchViewModel, channel: Channel) {
         settings = settings,
         onToggleFavorite = { vm.toggleFavorite(channel) },
         filterLabel = lineupFilterLabel(vm),
+        modifier = modifier,
     )
 }
 
@@ -250,6 +274,9 @@ private fun Actions(vm: WatchViewModel, settingsVm: SettingsViewModel, channel: 
 /**
  * The shared lineup (what next/previous goes through) with its filter chips, optionally preceded by [actions].
  * Opens scrolled to the playing channel and keeps it visible after every channel change or filter change.
+ *
+ * With [info] (stacked card) the channel information is the first item; [onInfoHidden] is told when it has scrolled
+ * out of view.
  */
 @Composable
 private fun LineupList(
@@ -259,6 +286,7 @@ private fun LineupList(
     actions: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
     info: (@Composable () -> Unit)? = null,
+    onInfoHidden: (Boolean) -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -280,6 +308,9 @@ private fun LineupList(
     KeepItemVisible(listState, trigger = currentId to filter, hold = { holdAtTop && listState.firstVisibleItemIndex == 0 }) {
         lineup.indexOfFirst { it.id == currentId }.takeIf { it >= 0 }?.plus(headerCount)
     }
+    val infoHidden by remember(holdAtTop) { derivedStateOf { holdAtTop && listState.firstVisibleItemIndex > 0 } }
+    val currentOnInfoHidden by rememberUpdatedState(onInfoHidden)
+    LaunchedEffect(infoHidden) { currentOnInfoHidden(infoHidden) }
     ChannelRowsFitting(trailing = FavoriteToggleWidth, modifier = modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,

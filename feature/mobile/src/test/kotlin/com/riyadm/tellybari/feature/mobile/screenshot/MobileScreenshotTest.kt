@@ -39,6 +39,8 @@ class MobileScreenshotTest : ScreenshotHarness() {
     @Test
     fun liveTv_phone() {
         launch(graph())
+        // The card shows the channel, so the banner on the video does not repeat it; LIVE (playing) is on the card.
+        liveBadges().assertCountEquals(1)
         capture("live_tv_phone")
     }
 
