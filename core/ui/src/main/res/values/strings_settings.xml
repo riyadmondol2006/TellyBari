@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Settings labels shared by the TV and mobile settings screens. -->
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="settings_title">Settings</string>
     <string name="settings_section_general">General</string>
     <string name="settings_section_playback">Playback</string>
@@ -44,7 +44,8 @@
     <string name="buffer_stable">Stable (slow connections)</string>
     <string name="settings_buffer_restart_note">Takes effect the next time TellyBari starts.</string>
     <string name="settings_timeout">Give up on a channel after</string>
-    <string name="seconds_value">%1$d seconds</string>
+    <!-- Values offered are always >= 3, so the plural form is always right in English. -->
+    <string name="seconds_value" tools:ignore="PluralsCandidate">%1$d seconds</string>
     <string name="settings_retries">Automatic retries</string>
     <string name="settings_aspect">Picture size</string>
     <string name="settings_audio_language">Preferred audio language</string>
@@ -63,7 +64,7 @@
     <string name="settings_refresh_failed">Last update failed. The previous list is still in use.</string>
     <string name="settings_refresh_up_to_date">The channel list is up to date.</string>
     <string name="settings_refresh_interval">Update automatically</string>
-    <string name="refresh_every_hours">Every %1$d hours</string>
+    <string name="refresh_every_hours" tools:ignore="PluralsCandidate">Every %1$d hours</string>
     <string name="refresh_daily">Daily</string>
     <string name="refresh_weekly">Weekly</string>
     <string name="settings_sort">Sort channels by</string>

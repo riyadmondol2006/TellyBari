@@ -4,8 +4,8 @@
   plain HTTP (documented in SECURITY.md). TLS is never weakened: HTTPS connections use the system trust store
   only, and user-installed CAs are not trusted. Playlist/EPG metadata always prefers HTTPS.
 -->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="true">
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config cleartextTrafficPermitted="true" tools:ignore="InsecureBaseConfiguration">
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

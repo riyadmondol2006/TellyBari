@@ -75,6 +75,11 @@ android {
         checkReleaseBuilds = true
     }
 
+    // In-app language switching needs all languages in the base module.
+    bundle {
+        language { enableSplit = false }
+    }
+
     // Reproducible builds for F-Droid: no dependency metadata blob signed by Google.
     dependenciesInfo {
         includeInApk = false

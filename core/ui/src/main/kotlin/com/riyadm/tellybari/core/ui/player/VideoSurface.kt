@@ -14,7 +14,9 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.annotation.OptIn
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import com.riyadm.tellybari.core.model.AspectMode
@@ -33,6 +35,7 @@ private const val ZOOM_FACTOR = 1.25f
  * [AspectMode]: FIT = whole picture (letterbox), FILL = fill screen keeping proportions (crops edges),
  * STRETCH = fill screen ignoring proportions, ZOOM = FILL plus extra magnification for window-boxed content.
  */
+@OptIn(UnstableApi::class)
 @Composable
 fun VideoSurface(
     player: Player,

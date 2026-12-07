@@ -14,6 +14,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.core.content.edit
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -140,7 +141,7 @@ private object LegacyLocale {
     fun store(context: Context, tag: String?): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getString(KEY, null) == tag) return false
-        prefs.edit().apply { if (tag == null) remove(KEY) else putString(KEY, tag) }.apply()
+        prefs.edit { if (tag == null) remove(KEY) else putString(KEY, tag) }
         return true
     }
 }

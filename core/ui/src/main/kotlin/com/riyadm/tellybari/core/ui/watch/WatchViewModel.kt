@@ -618,7 +618,6 @@ class WatchViewModel(
 
     override fun onCleared() {
         playback.setChannelSkipHandler(null)
-        super.onCleared()
     }
 
     private fun <T> Flow<T>.stateInLazily(initial: T): StateFlow<T> =

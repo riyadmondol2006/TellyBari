@@ -105,7 +105,7 @@ object Labels {
 @Composable
 @ReadOnlyComposable
 fun currentLocale(): Locale =
-    ConfigurationCompat.getLocales(LocalConfiguration.current).get(0) ?: Locale.getDefault()
+    ConfigurationCompat.getLocales(LocalConfiguration.current).get(0) ?: Locale.ROOT
 
 @Composable
 @ReadOnlyComposable
