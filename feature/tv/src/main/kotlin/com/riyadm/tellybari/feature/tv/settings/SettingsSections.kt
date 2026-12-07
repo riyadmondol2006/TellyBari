@@ -375,6 +375,8 @@ private fun playbackItems(env: SettingsEnv): List<SettingItem> {
                 s.skipFailedWhenZapping || s.simpleMode,
                 summary = stringResource(TvR.string.tv_skip_failed_summary),
                 includedBy = if (s.simpleMode) stringResource(R.string.included_in_simple_mode) else null,
+                // Read in full, also with "Included in Simple Mode" in front (TV review 4, L7).
+                summaryLines = LONG_SUMMARY_LINES,
             ) { on -> vm.update { it.copy(skipFailedWhenZapping = on) } },
         )
         val durations = listOf(3, 5, 8, 10, 15)
@@ -888,3 +890,4 @@ fun settingsCategoryLabel(id: String): String = categoryLabel(id)
 
 /** What Simple Mode does is read in full (it explains how channel changes behave), also in its larger type. */
 private const val SIMPLE_MODE_SUMMARY_LINES = 5
+private const val LONG_SUMMARY_LINES = 4

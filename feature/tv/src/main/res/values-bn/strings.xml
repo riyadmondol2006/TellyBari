@@ -62,7 +62,7 @@
     <string name="tv_favorite_removed_from_list">প্রিয় তালিকা থেকে সরানো হয়েছে। ফিরিয়ে আনতে সব চ্যানেলে খুঁজে OK চেপে ধরুন।</string>
 
     <!-- Settings -->
-    <string name="tv_skip_failed_summary">▲ ▼ বা CH+ / CH− দিয়ে বদলালে, যে চ্যানেল চলে না সেটি কয়েক সেকেন্ড পরে বাদ যায়। নিজে বেছে নেওয়া চ্যানেল থেকে যায়।</string>
+    <string name="tv_skip_failed_summary">▲ ▼ বা CH+ / CH− দিয়ে বদলালে, যে চ্যানেল চলে না তা কয়েক সেকেন্ড পরে বাদ যায়। নিজে বাছা চ্যানেল থাকে।</string>
     <string name="tv_language_changed">ভাষা বদলানো হয়েছে</string>
     <string name="tv_pin_purpose">লক করা চ্যানেল ও অভিভাবক নিয়ন্ত্রণের জন্য</string>
 
