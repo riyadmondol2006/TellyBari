@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
@@ -51,7 +53,8 @@ enum class ChannelLogoPlate { Dark, Light }
 /**
  * A channel logo in a fixed-size plate, so rows never jump while images load.
  *
- * - The image is contain-fitted with padding; while it loads only the plate is shown (no flashing placeholder).
+ * - The image is contain-fitted with padding; while it loads only the plate is shown, and the monogram appears if
+ *   loading takes longer than ~1 s.
  * - Missing, non-http(s) or broken logos fall back to a monogram: up to two initials (grapheme-cluster aware, so
  *   Bengali conjuncts and vowel signs stay intact) on a tint chosen deterministically from the name.
  *
@@ -94,6 +97,15 @@ fun ChannelLogo(
         if (safeUrl == null || failed) {
             Monogram(name = name, size = size)
         } else {
+            // Slow hosts: show the monogram after a short wait so the plate never sits empty; the logo replaces it
+            // when it arrives. Cached logos load well within the wait, so normally nothing flashes.
+            var loaded by remember(safeUrl) { mutableStateOf(false) }
+            var slow by remember(safeUrl) { mutableStateOf(false) }
+            LaunchedEffect(safeUrl) {
+                delay(SLOW_LOGO_MILLIS)
+                slow = true
+            }
+            if (slow && !loaded) Monogram(name = name, size = size)
             val context = LocalPlatformContext.current
             val motion = Telly.motion
             val request = remember(safeUrl, context, motion.reduced) {
@@ -106,6 +118,7 @@ fun ChannelLogo(
                 model = request,
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
+                onSuccess = { loaded = true },
                 onError = { failed = true },
                 modifier = Modifier
                     .fillMaxSize()
@@ -114,6 +127,8 @@ fun ChannelLogo(
         }
     }
 }
+
+private const val SLOW_LOGO_MILLIS = 1_200L
 
 /** Near-white plate for [ChannelLogoPlate.Light] (Fog200-ish, softer than pure white on a dark UI). */
 private val LightPlate = Color(0xFFE3E9E8)
