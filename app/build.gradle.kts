@@ -121,6 +121,8 @@ android {
     lint {
         abortOnError = false
         checkReleaseBuilds = true
+        // English is the only required language; translations may be partial (AGENTS.md).
+        informational += "MissingTranslation"
     }
 
     // In-app language switching needs all languages in the base module.

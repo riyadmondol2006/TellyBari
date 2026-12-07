@@ -8,7 +8,8 @@ Thanks for helping! TellyBari is GPL-3.0 and welcomes issues, translations and p
 3. Test before sending changes: `./gradlew test lintDebug` (and instrumentation tests where relevant).
 4. Keep pull requests focused; one topic per PR, with a clear description and screenshots for UI changes
    (TV and phone).
-5. Strings go in `strings.xml` with a Bengali translation in `values-bn` (or ask for help translating).
+5. Strings go in `strings.xml` in English. Translations (Bengali in `values-bn`, or any other language) are welcome but
+   optional; a missing translation falls back to English.
 6. Do not add analytics, ads, tracking or proprietary SDKs. Do not add channel sources that bypass DRM,
    access control or geo-restrictions.
 
@@ -24,7 +25,8 @@ Release-note: Nothing is cut off at the bottom of the TV screen any more.
 Release-note-bn: টিভির পর্দার নিচে আর কিছু কাটা পড়ে না।
 ```
 
-Add them only for changes a viewer would notice. A release without any `Release-note:` trailer shows no "What's new"
+`Release-note-bn:` (Bengali) is optional; without it Bengali viewers see the English line. Add them only for changes a
+viewer would notice. A release without any `Release-note:` trailer shows no "What's new"
 section. The full list of commit subjects still goes on the GitHub release page.
 
 The popup shows at most 8 lines, newest commit first (and about 600 characters). When a push carries many notes, end it

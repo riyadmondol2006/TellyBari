@@ -35,7 +35,7 @@ tablets, Android TV and Google TV. Tagline: **Open the app. Watch TV.**
 :core:data            Room, DataStore, OkHttp, WorkManager. Implements every repository in :core:model.
 :core:playback        Media3/ExoPlayer engine implementing PlaybackController.
 :core:designsystem    Tokens (Tokens.kt, Type.kt), TellyBariTheme, shared components, original icons.
-:core:ui              Shared ViewModels/UI state for TV and mobile; shared strings (en + bn); AppGraph.
+:core:ui              Shared ViewModels/UI state for TV and mobile; shared strings (English; translations optional); AppGraph.
 :feature:tv           10-foot UI (Compose for TV).
 :feature:mobile       Phone/tablet UI (Material 3).
 ```
@@ -56,8 +56,9 @@ new method with default implementation where possible), and call it out explicit
 - Manual DI via `AppGraph` (no Hilt). Construct dependencies explicitly.
 - Compose: hoist state, keep composables stateless where practical, stable/immutable params, `key` in lazy lists.
 - All colours/sizes/durations from `Telly.*` tokens. No hard-coded colours in feature modules.
-- All user-visible strings in `strings.xml` with Bengali translations in `values-bn`. Shared strings live in
-  `:core:ui`; feature-specific strings in the feature module.
+- All user-visible strings in `strings.xml` in **English** (required). Translations — Bengali (`values-bn`) and any other
+  language — are welcome but optional: a missing translation falls back to English and never blocks a change. Shared
+  strings live in `:core:ui`; feature-specific strings in the feature module.
 - Accessibility: every interactive element has a content description or text; state is never conveyed by colour
   alone (use icon + label); min touch target 48dp on mobile.
 - Motion: 150–250 ms, `Telly.motion` durations (they collapse to 0 under reduced motion). No blur on TV.

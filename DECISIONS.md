@@ -222,3 +222,9 @@ visible row with only padding left (it looked disabled). Settings and Options us
 list state and opens at its top. Toasts are centred beside an open channel list or Options (`TvToastState.reservedStart
 / reservedEnd`). In Simple Mode the guide drops the two weekday buttons and its subtitle and keeps the summary to one
 line (naming the day when it is not today), so four rows fit at 1080p; the weekdays stay reachable with Later.
+
+### D37 — English is the only required language (2026-12-07, owner decision)
+Every user-visible string must exist in English. Bengali (and any other language) translations are welcome but
+optional: Android falls back to English for a missing string, lint reports `MissingTranslation` only as information,
+and update notes fall back to the English `Release-note:` lines. The existing Bengali translation stays.
+

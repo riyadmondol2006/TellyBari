@@ -45,6 +45,8 @@ subprojects {
             lint {
                 abortOnError = false
                 checkDependencies = false
+                // English is the only required language; translations may be partial (AGENTS.md).
+                informational += "MissingTranslation"
             }
         }
     }
