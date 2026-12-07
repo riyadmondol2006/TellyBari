@@ -9,6 +9,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -22,6 +23,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -37,6 +39,7 @@ import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.common.MobileListItem
+import com.riyadm.tellybari.feature.mobile.common.simpleModeLarger
 import com.riyadm.tellybari.feature.mobile.common.textScale
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -75,6 +78,7 @@ fun ChannelRow(
         else -> null
     }
     val actionsLabel = stringResource(R.string.mobile_channel_actions)
+    val rowText = channelRowText()
     val a11y = if (onLongClick != null) {
         Modifier.semantics {
             customActions = listOf(CustomAccessibilityAction(actionsLabel) { onLongClick(); true })
@@ -90,19 +94,40 @@ fun ChannelRow(
         // "Not working right now" must not be cut ("working ri…") in a narrow name column at large text.
         supportingMaxLines = if (textScale() >= 1.6f) 3 else 2,
         dimmed = notWorking,
+        headlineStyle = rowText.name,
+        supportingStyle = rowText.now,
+        minHeight = rowText.minHeight,
         onClick = onClick,
         onLongClick = onLongClick,
         nowPlaying = playing && !notWorking,
         modifier = modifier.then(a11y),
         leading = {
             ChannelNumberBadge(channel.number)
-            if (showLogo) ChannelLogo(url = channel.logoUrl, name = channel.name, size = LOGO_SIZE)
+            if (showLogo) ChannelLogo(url = channel.logoUrl, name = channel.name, size = rowText.logo)
         },
         trailing = {
             if (onToggleFavorite != null) FavoriteToggle(channel.isFavorite, onToggleFavorite)
             trailingExtra?.invoke(this)
         },
     )
+}
+
+/**
+ * Sizes of a channel row. Simple Mode ([simpleModeLarger]) makes the rows one step larger than the theme's Simple Mode
+ * size (review 5): the name in the title size instead of the list-row size, what is on now in the body size instead of
+ * the caption, a 52 dp logo instead of 44 dp and rows at least 72 dp tall instead of 56.
+ */
+@Immutable
+data class ChannelRowText(val name: TextStyle, val now: TextStyle, val logo: Dp, val minHeight: Dp)
+
+@Composable
+fun channelRowText(): ChannelRowText {
+    val t = Telly.type
+    return if (simpleModeLarger()) {
+        ChannelRowText(name = t.title, now = t.body, logo = 52.dp, minHeight = 72.dp)
+    } else {
+        ChannelRowText(name = t.rowTitle, now = t.caption, logo = LOGO_SIZE, minHeight = 56.dp)
+    }
 }
 
 /**
@@ -122,15 +147,16 @@ fun ChannelRowsFitting(trailing: Dp, modifier: Modifier = Modifier, content: @Co
     BoxWithConstraints(modifier) {
         val t = Telly.type
         val s = Telly.spacing
+        val rowText = channelRowText()
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
-        val (numberPx, wordPx) = remember(t, density) {
-            measurer.measure(NUMBER_SAMPLE, t.number).size.width to measurer.measure(LONG_WORD_SAMPLE, t.rowTitle).size.width
+        val (numberPx, wordPx) = remember(t, rowText, density) {
+            measurer.measure(NUMBER_SAMPLE, t.number).size.width to measurer.measure(LONG_WORD_SAMPLE, rowText.name).size.width
         }
         val number = with(density) { numberPx.toDp() }
         val word = with(density) { wordPx.toDp() }
         // List padding, row padding, number, logo, now-playing bars, trailing, and the gaps between them.
-        val withLogo = s.xs * 2 + s.lg * 2 + number + LOGO_SIZE + NOW_PLAYING_SIZE + trailing + s.md * 4
+        val withLogo = s.xs * 2 + s.lg * 2 + number + rowText.logo + NOW_PLAYING_SIZE + trailing + s.md * 4
         CompositionLocalProvider(LocalChannelRowLogo provides (maxWidth - withLogo >= word)) { content() }
     }
 }

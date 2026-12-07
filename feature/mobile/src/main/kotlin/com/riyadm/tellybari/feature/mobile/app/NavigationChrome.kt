@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -244,8 +245,29 @@ fun MobileRail(
 }
 
 /**
+ * How many lines the mini player gives the channel ("1  Demo News 24"): one when it fits on one line; otherwise two,
+ * and the line under it (programme, "Paused", "Connecting…") is left out, so the channel stays identifiable (review 5:
+ * "Demo New…" over "Cartoon Ti…" at system font size 2.0 on a small phone). A failed channel keeps its one line of
+ * status ("Not working right now", the skip countdown): that is what the viewer must know there.
+ */
+fun miniBarNameLines(nameFitsOneLine: Boolean, channelFailed: Boolean): Int = if (nameFitsOneLine || channelFailed) 1 else 2
+
+/**
+ * Height in dp of the mini player bar for the text as drawn: two lines (the channel over its status, or a channel
+ * name on two lines) plus padding. A two-line name is taller than name + status by the difference of the two line
+ * heights, so the bar is sized for the taller one: 72 dp either way at the default text size, about 5 dp more at
+ * system font size 2.0 (not a list row).
+ */
+fun miniBarHeightDp(rowTitleLine: Float, captionLine: Float): Float =
+    maxOf(MINI_BAR_MIN_HEIGHT, MINI_BAR_PADDING + rowTitleLine + maxOf(captionLine, rowTitleLine))
+
+private const val MINI_BAR_MIN_HEIGHT = 72f
+private const val MINI_BAR_PADDING = 28f
+
+/**
  * Mini player above the navigation on every tab except Live TV. The video thumbnail is the real player surface,
- * placed by MobileApp over the first [thumbEnd] of this bar. Tap = back to Live TV.
+ * placed by MobileApp over the first [thumbEnd] of this bar. Tap = back to Live TV. A channel name that does not fit on
+ * one line gets two ([miniBarNameLines]).
  */
 @Composable
 fun MiniPlayerBar(
@@ -263,6 +285,7 @@ fun MiniPlayerBar(
     val openLabel = stringResource(R.string.mobile_open_live_tv)
     val skipSeconds = rememberSecondsUntil(autoSkipAt)
     val paused = (playback as? PlaybackState.Playing)?.isPaused == true
+    val failed = playback is PlaybackState.Failed
     val status = when (playback) {
         is PlaybackState.Connecting -> stringResource(UiR.string.playback_connecting)
         is PlaybackState.Buffering -> stringResource(UiR.string.playback_buffering)
@@ -290,22 +313,32 @@ fun MiniPlayerBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Spacer(Modifier.width(thumbEnd + Telly.spacing.md))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = channel?.let { "${it.number}  ${it.name}" }.orEmpty(),
-                    style = Telly.type.rowTitle,
-                    color = c.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (status != null) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val name = channel?.let { "${it.number}  ${it.name}" }.orEmpty()
+                val nameStyle = Telly.type.rowTitle
+                val measurer = rememberTextMeasurer()
+                val maxPx = constraints.maxWidth.coerceAtLeast(1)
+                val fits = remember(name, nameStyle, maxPx) {
+                    !measurer.measure(name, nameStyle, maxLines = 1, constraints = Constraints(maxWidth = maxPx)).hasVisualOverflow
+                }
+                val nameLines = miniBarNameLines(fits, failed)
+                Column {
                     Text(
-                        text = status,
-                        style = Telly.type.caption,
-                        color = secondaryContentColor(),
-                        maxLines = 1,
+                        text = name,
+                        style = nameStyle,
+                        color = c.textPrimary,
+                        maxLines = nameLines,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (status != null && nameLines == 1) {
+                        Text(
+                            text = status,
+                            style = Telly.type.caption,
+                            color = secondaryContentColor(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             if (playback is PlaybackState.Playing) {

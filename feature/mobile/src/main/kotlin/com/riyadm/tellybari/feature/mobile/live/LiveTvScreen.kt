@@ -59,7 +59,7 @@ import com.riyadm.tellybari.feature.mobile.channels.ChannelRow
 import com.riyadm.tellybari.feature.mobile.channels.ChannelRowsFitting
 import com.riyadm.tellybari.feature.mobile.channels.FavoriteToggleWidth
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
-import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
+import com.riyadm.tellybari.feature.mobile.channels.LineupChoice
 import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
 import com.riyadm.tellybari.feature.mobile.common.KeepItemVisible
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
@@ -122,10 +122,10 @@ fun LiveTvScreen(
                     .fillMaxHeight()
                     .padding(top = player.bottom.dp, start = player.x.dp),
             ) {
-                val stacked = CardFit.stacked(rememberCardFitMetrics(maxWidth, settings), maxHeight.value, CardFit.SIDE_MAX_FRACTION)
+                val (text, stacked) = cardTextFor(maxWidth, settings, maxHeight.value, CardFit.SIDE_MAX_FRACTION)
                 val cardMax = maxHeight * CardFit.SIDE_MAX_FRACTION
                 Column(Modifier.fillMaxSize()) {
-                    if (!stacked) Card(vm, channel, nav, Modifier.heightIn(max = cardMax))
+                    if (!stacked) Card(vm, channel, nav, text, Modifier.heightIn(max = cardMax))
                     val actionsScroll = rememberScrollState()
                     var infoHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
                     val infoHidden by remember(stacked) { derivedStateOf { stacked && actionsScroll.value >= infoHeight } }
@@ -167,7 +167,7 @@ fun LiveTvScreen(
                 .fillMaxSize()
                 .padding(top = player.bottom.dp),
         ) {
-            val stacked = CardFit.stacked(rememberCardFitMetrics(maxWidth - (pad.left + pad.right).dp, settings), maxHeight.value)
+            val (text, stacked) = cardTextFor(maxWidth - (pad.left + pad.right).dp, settings, maxHeight.value)
             val cardMax = maxHeight * CardFit.MAX_FRACTION
             Column(Modifier.fillMaxSize()) {
                 if (!stacked) {
@@ -175,6 +175,7 @@ fun LiveTvScreen(
                         vm,
                         channel,
                         nav,
+                        text,
                         Modifier
                             .heightIn(max = cardMax)
                             .padding(start = pad.left.dp, end = pad.right.dp),
@@ -221,7 +222,7 @@ private fun lineupFilterLabel(vm: WatchViewModel): String? {
 
 /** The pinned card (information + buttons), used when it fits. */
 @Composable
-private fun Card(vm: WatchViewModel, channel: Channel, nav: MobileNav, modifier: Modifier) {
+private fun Card(vm: WatchViewModel, channel: Channel, nav: MobileNav, text: CardText, modifier: Modifier) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
     val nowNext by vm.nowNext.collectAsStateWithLifecycle()
@@ -236,6 +237,7 @@ private fun Card(vm: WatchViewModel, channel: Channel, nav: MobileNav, modifier:
         onRetry = vm::retry,
         onChannelList = { nav.selectTab(MobileTab.CHANNELS) },
         filterLabel = lineupFilterLabel(vm),
+        text = text,
         modifier = modifier,
     )
 }
@@ -292,8 +294,9 @@ private fun Actions(vm: WatchViewModel, settingsVm: SettingsViewModel, channel: 
  * Opens scrolled to the playing channel and keeps it visible after every channel change or filter change.
  *
  * With [info] (stacked card) the channel information is the first item; [onInfoHidden] is told when it has scrolled
- * out of view. While it fills the whole list (large text on a small phone: nothing else would be visible, and the
- * list would not look like it scrolls), a "Channel list ⌄" button under the list scrolls down to the playing channel.
+ * out of view. While no channel row is in view at the top of the list (large text: the information, the quick actions
+ * and the list choice fill it, and the list would not look like it has channels), a "Channel list ⌄" button under the
+ * list scrolls down to the playing channel.
  */
 @Composable
 private fun LineupList(
@@ -329,12 +332,15 @@ private fun LineupList(
     val currentOnInfoHidden by rememberUpdatedState(onInfoHidden)
     LaunchedEffect(infoHidden) { currentOnInfoHidden(infoHidden) }
     val peekPx = with(LocalDensity.current) { MIN_PEEK.roundToPx() }
-    // Nothing after the information is visible (less than [MIN_PEEK] of it, under the faded edge).
-    val infoFillsList by remember(holdAtTop, peekPx) {
+    // At the top of the list, no channel row is in view (less than [MIN_PEEK] of one, under the faded edge): the
+    // information alone, or with the quick actions and the list choice (Simple Mode's larger buttons at 1.5), fills it.
+    val infoFillsList by remember(holdAtTop, peekPx, headerCount) {
         derivedStateOf {
             val layout = listState.layoutInfo
-            val first = layout.visibleItemsInfo.firstOrNull()
-            holdAtTop && first != null && first.index == 0 && first.offset + first.size >= layout.viewportEndOffset - peekPx
+            val visible = layout.visibleItemsInfo
+            val firstRow = visible.firstOrNull { it.index >= headerCount }
+            holdAtTop && visible.firstOrNull()?.index == 0 &&
+                (firstRow == null || firstRow.offset >= layout.viewportEndOffset - peekPx)
         }
     }
     val scope = rememberCoroutineScope()
@@ -352,7 +358,7 @@ private fun LineupList(
                 if (info != null) item(key = "info", contentType = "info") { info() }
                 if (actions != null) item(key = "actions", contentType = "actions") { actions() }
                 item(key = "filters", contentType = "filters") {
-                    LineupFilterRow(
+                    LineupChoice(
                         filter = filter,
                         facets = FilterFacets(categories, countries, languages, groups),
                         onFilter = vm::setLineupFilter,

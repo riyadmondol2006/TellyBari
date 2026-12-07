@@ -57,7 +57,7 @@ import com.riyadm.tellybari.feature.mobile.channels.ChannelRow
 import com.riyadm.tellybari.feature.mobile.channels.ChannelRowsFitting
 import com.riyadm.tellybari.feature.mobile.channels.FavoriteToggleWidth
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
-import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
+import com.riyadm.tellybari.feature.mobile.channels.LineupChoice
 import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
 
 /**
@@ -148,7 +148,7 @@ private fun PanelContent(vm: WatchViewModel, modifier: Modifier, onClose: () -> 
                 Icon(TellyIcons.Close, contentDescription = stringResource(R.string.mobile_channel_list_close))
             }
         }
-        LineupFilterRow(
+        LineupChoice(
             filter = state.lineupFilter,
             facets = FilterFacets(categories, countries, languages, groups),
             onFilter = vm::setLineupFilter,

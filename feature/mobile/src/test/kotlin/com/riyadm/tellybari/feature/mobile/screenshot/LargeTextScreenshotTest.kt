@@ -470,6 +470,24 @@ class LargeTextScreenshotTest : ScreenshotHarness() {
         capture("guide_tablet_landscape_font20")
     }
 
+    /** The guide grid on a tablet (review 5: grid text in list sizes), at the default text size and at 2.0. */
+    @Config(qualifiers = TABLET_LANDSCAPE)
+    @Test
+    fun guideGrid_tabletLandscape() {
+        launch(graph())
+        openTab("Guide")
+        capture("guide_grid_tablet_landscape")
+    }
+
+    @Config(qualifiers = TABLET_LANDSCAPE)
+    @Test
+    fun guideGrid_tabletLandscape_font20() {
+        launch(graph(), fontScale = 2.0f)
+        openTab("Guide")
+        click("Grid")
+        capture("guide_grid_tablet_landscape_font20")
+    }
+
     // --- Phone held sideways (not Live TV, which is fullscreen video there) --------------------------------------------
 
     @Config(qualifiers = PHONE_LANDSCAPE)

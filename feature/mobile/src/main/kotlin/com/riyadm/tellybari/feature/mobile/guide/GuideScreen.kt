@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -57,8 +58,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -83,6 +86,7 @@ import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.channels.COMPACT_HEIGHT_DP
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
+import com.riyadm.tellybari.feature.mobile.channels.LineupChoice
 import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
 import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
@@ -91,6 +95,7 @@ import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.fadeHorizontalEdges
 import com.riyadm.tellybari.feature.mobile.common.TimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
+import com.riyadm.tellybari.feature.mobile.common.simpleModeLarger
 import com.riyadm.tellybari.feature.mobile.common.textScale
 import com.riyadm.tellybari.feature.mobile.common.windowHeightDp
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
@@ -180,9 +185,9 @@ fun GuideScreen(
     val gridScale = scale.coerceIn(1f, 1.6f)
     val slotWidth = (if (simple) 190.dp else 150.dp) * scale.coerceIn(1f, 1.4f)
     val pxPerMs = with(density) { slotWidth.toPx() } / GuideMath.SLOT_MS.toDouble()
-    val textRows = with(density) { Telly.type.label.lineHeight.toDp() + Telly.type.caption.lineHeight.toDp() * 2 }
-    val rowHeight = maxOf(if (simple) 88.dp else 72.dp, textRows + Telly.spacing.sm * 2 + 4.dp)
-    val channelColumn = (if (simple) 120.dp else 104.dp) * gridScale
+    val gridText = gridText(scale)
+    val rowHeight = maxOf(if (simple) 88.dp else 72.dp, gridText.rowHeight())
+    val channelColumn = (if (simple) 132.dp else 112.dp) * gridScale
     val now = rememberNow(30_000L)
 
     // Absolute time at the left edge of the timeline viewport.
@@ -235,7 +240,7 @@ fun GuideScreen(
                 }
             }
             val filters: @Composable (Modifier) -> Unit = { m ->
-                LineupFilterRow(
+                LineupChoice(
                     filter = g.filter,
                     facets = FilterFacets(categories, countries, languages, groups),
                     onFilter = guideVm::setFilter,
@@ -455,6 +460,7 @@ fun GuideScreen(
                         },
                 ) {
                     TimeRuler(
+                        style = gridText.time,
                         windowStart = g.windowStart,
                         windowEnd = g.windowEnd,
                         viewStart = { viewStartState.value },
@@ -479,6 +485,7 @@ fun GuideScreen(
                                 pxPerMs = pxPerMs,
                                 rowHeight = rowHeight,
                                 channelColumn = channelColumn,
+                                text = gridText,
                                 fmt = fmt,
                                 onChannel = { nav.watchFromGuide(channel, g.filter) },
                                 onChannelLong = { nav.openChannelActions(channel) },
@@ -511,8 +518,49 @@ fun GuideScreen(
     }
 }
 
+/**
+ * Text of the guide grid (review 5: titles in 13 sp and times in 12 sp were too small to read at the default size):
+ * programme titles in the list-row size (16 sp at the default text size), times and "Program information
+ * unavailable" in the body size (15 sp), channel names in the bold body size. With very large text
+ * ([GRID_LOGO_MAX_SCALE] and up) the channel column leaves out the logo and gives the name three lines instead.
+ */
+@Immutable
+private class GridText(val title: TextStyle, val time: TextStyle, val name: TextStyle, val badge: TextStyle, val showLogo: Boolean) {
+    val nameLines: Int get() = if (showLogo) 2 else 3
+
+    /** A row tall enough for the time line and two title lines, and for the channel column (logo and name). */
+    @Composable
+    fun rowHeight(): Dp {
+        val density = LocalDensity.current
+        val s = Telly.spacing
+        return with(density) {
+            val firstLine = maxOf(time.lineHeight.toDp(), badge.lineHeight.toDp() + s.xxs * 2)
+            val lane = firstLine + title.lineHeight.toDp() * 2 + s.xs * 2 + BLOCK_INSET * 2
+            val channel = (if (showLogo) GRID_LOGO + s.xxs else 0.dp) + name.lineHeight.toDp() * nameLines + s.xs * 2
+            maxOf(lane, channel) + s.xs
+        }
+    }
+}
+
+/** Simple Mode ([simpleModeLarger]): titles one step larger still (the title size). */
+@Composable
+private fun gridText(scale: Float): GridText {
+    val t = Telly.type
+    val title = if (simpleModeLarger()) t.title else t.rowTitle
+    return GridText(title = title, time = t.body, name = t.bodyStrong, badge = t.label, showLogo = scale < GRID_LOGO_MAX_SCALE)
+}
+
+/** From this text scale the guide grid's channel column shows the name without the logo. */
+private const val GRID_LOGO_MAX_SCALE = 1.5f
+
+private val GRID_LOGO = 32.dp
+
+/** The gap around each programme block. */
+private val BLOCK_INSET = 1.dp
+
 @Composable
 private fun TimeRuler(
+    style: TextStyle,
     windowStart: Long,
     windowEnd: Long,
     viewStart: () -> Double,
@@ -527,7 +575,7 @@ private fun TimeRuler(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(maxOf(32.dp, with(LocalDensity.current) { Telly.type.label.lineHeight.toDp() } + Telly.spacing.sm))
+            .height(maxOf(32.dp, with(LocalDensity.current) { style.lineHeight.toDp() } + Telly.spacing.sm))
             .background(c.surface),
     ) {
         Box(Modifier.width(channelColumn))
@@ -540,7 +588,7 @@ private fun TimeRuler(
             for (slot in slots) {
                 Text(
                     text = fmt.time(slot),
-                    style = Telly.type.label,
+                    style = style,
                     color = c.textSecondary,
                     maxLines = 1,
                     modifier = Modifier
@@ -562,8 +610,9 @@ private fun GuideRow(
     now: Long,
     viewStart: () -> Double,
     pxPerMs: Double,
-    rowHeight: androidx.compose.ui.unit.Dp,
-    channelColumn: androidx.compose.ui.unit.Dp,
+    rowHeight: Dp,
+    channelColumn: Dp,
+    text: GridText,
     fmt: TimeFormatter,
     onChannel: () -> Unit,
     onChannelLong: () -> Unit,
@@ -593,13 +642,17 @@ private fun GuideRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xs),
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                ChannelLogo(url = channel.logoUrl, name = channel.name, size = 32.dp)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Telly.spacing.xxs),
+                modifier = Modifier.weight(1f),
+            ) {
+                if (text.showLogo) ChannelLogo(url = channel.logoUrl, name = channel.name, size = GRID_LOGO)
                 Text(
                     "${channel.number} ${channel.name}",
-                    style = Telly.type.label,
+                    style = text.name,
                     color = if (playing) c.onSelected else c.textPrimary,
-                    maxLines = 2,
+                    maxLines = text.nameLines,
                     overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center,
                 )
@@ -615,9 +668,10 @@ private fun GuideRow(
                 if (loaded) {
                     Text(
                         stringResource(UiR.string.program_unavailable),
-                        style = Telly.type.caption,
+                        style = text.time,
                         color = c.textTertiary,
-                        maxLines = 2,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .align(Alignment.CenterStart)
                             .padding(horizontal = Telly.spacing.md),
@@ -630,6 +684,7 @@ private fun GuideRow(
                     val widthDp = with(density) { widthPx.toDp() }
                     ProgramBlock(
                         program = p,
+                        text = text,
                         live = p.isLiveAt(now),
                         past = p.endMillis <= now,
                         reminder = p.id in reminders,
@@ -654,6 +709,7 @@ private fun GuideRow(
 @Composable
 private fun ProgramBlock(
     program: Program,
+    text: GridText,
     live: Boolean,
     past: Boolean,
     reminder: Boolean,
@@ -672,7 +728,7 @@ private fun ProgramBlock(
     val description = program.title + ", " + fmt.time(program.startMillis) + " – " + fmt.time(program.endMillis)
     Box(
         modifier
-            .padding(1.dp)
+            .padding(BLOCK_INSET)
             .clipToBounds()
             .background(container, RoundedCornerShape(Telly.radius.xs))
             .combinedClickable(
@@ -697,14 +753,14 @@ private fun ProgramBlock(
                 }
                 Text(
                     fmt.time(program.startMillis),
-                    style = Telly.type.label,
+                    style = text.time,
                     color = if (past) c.textTertiary else c.textSecondary,
                     maxLines = 1,
                 )
             }
             Text(
                 program.title,
-                style = Telly.type.caption,
+                style = text.title,
                 color = content,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

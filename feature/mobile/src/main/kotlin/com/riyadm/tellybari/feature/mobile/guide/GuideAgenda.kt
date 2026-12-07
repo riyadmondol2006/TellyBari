@@ -55,6 +55,7 @@ import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
 import com.riyadm.tellybari.feature.mobile.common.KeepItemVisible
 import com.riyadm.tellybari.feature.mobile.common.TimeFormatter
+import com.riyadm.tellybari.feature.mobile.common.simpleModeLarger
 import com.riyadm.tellybari.feature.mobile.player.rememberNow
 import java.time.ZoneId
 
@@ -236,7 +237,7 @@ private fun AgendaChannelHeader(
                     ChannelNumberBadge(channel.number, emphasized = true)
                     Text(
                         channel.name,
-                        style = Telly.type.rowTitle,
+                        style = if (simpleModeLarger()) Telly.type.title else Telly.type.rowTitle,
                         color = LocalContentColor.current,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
@@ -267,6 +268,8 @@ private fun AgendaRow(program: Program, now: Long, reminder: Boolean, fmt: TimeF
     val live = program.isLiveAt(now)
     val past = program.endMillis <= now
     val details = stringResource(R.string.mobile_guide_details)
+    // Simple Mode: one step larger (review 5) — the title in the title size, the subtitle in the body size.
+    val larger = simpleModeLarger()
     TellyMobileSurface(
         onClick = onClick,
         variant = TellyFocusVariant.Row,
@@ -314,11 +317,17 @@ private fun AgendaRow(program: Program, now: Long, reminder: Boolean, fmt: TimeF
                 }
                 Text(
                     program.title,
-                    style = Telly.type.rowTitle,
+                    style = if (larger) Telly.type.title else Telly.type.rowTitle,
                     color = if (past) secondaryContentColor() else LocalContentColor.current,
                 )
                 program.subtitle?.let {
-                    Text(it, style = Telly.type.caption, color = secondaryContentColor(), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        it,
+                        style = if (larger) Telly.type.body else Telly.type.caption,
+                        color = secondaryContentColor(),
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
             // Visible action (the whole row opens the details sheet).

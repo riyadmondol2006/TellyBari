@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -42,8 +43,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
@@ -210,30 +214,32 @@ fun ChannelBannerOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (playing) LiveBadge()
-                            qualityOf(channel, playback)?.let { QualityBadge(it) }
+                            // No technical badges in Simple Mode ("1080p").
+                            if (!Telly.simpleMode) qualityOf(channel, playback)?.let { QualityBadge(it) }
                         }
                     }
                 }
                 if (!fullscreen && playing) LiveBadge()
             }
             if (program != null) {
-                Text(
-                    text = stringResource(UiR.string.program_now) + "  " + program.title + "   " +
-                        stringResource(UiR.string.program_time_range, fmt.time(program.startMillis), fmt.time(program.endMillis)),
+                // The time goes after the title only when both fit on the line: never "Cartoon Time 8:30 …".
+                val nowTitle = stringResource(UiR.string.program_now) + "  " + program.title
+                val range = stringResource(UiR.string.program_time_range, fmt.time(program.startMillis), fmt.time(program.endMillis))
+                OneLine(
+                    full = "$nowTitle   $range",
+                    short = nowTitle,
                     style = Telly.type.body,
                     color = c.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 if (fullscreen) {
                     ProgramProgressBar(progress = program.progressAt(now), modifier = Modifier.widthIn(max = 480.dp))
                     nowNext.next?.let { next ->
-                        Text(
-                            text = stringResource(UiR.string.program_next) + "  " + next.title + "   " + fmt.time(next.startMillis),
+                        val nextTitle = stringResource(UiR.string.program_next) + "  " + next.title
+                        OneLine(
+                            full = nextTitle + "   " + fmt.time(next.startMillis),
+                            short = nextTitle,
                             style = Telly.type.caption,
                             color = c.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -254,6 +260,28 @@ fun ChannelBannerOverlay(
                 )
             }
         }
+    }
+}
+
+/**
+ * One line of the banner: [full] when it fits on one line, otherwise [short] (cut with "…" only if even that is too
+ * long), so a trailing time is left out whole instead of being cut ("8:30 …").
+ */
+@Composable
+private fun OneLine(full: String, short: String, style: TextStyle, color: Color) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val measurer = rememberTextMeasurer()
+        val maxPx = constraints.maxWidth.coerceAtLeast(1)
+        val fits = remember(full, style, maxPx) {
+            measurer.measure(full, style, maxLines = 1, constraints = Constraints(maxWidth = maxPx)).hasVisualOverflow.not()
+        }
+        Text(
+            text = if (fits) full else short,
+            style = style,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
