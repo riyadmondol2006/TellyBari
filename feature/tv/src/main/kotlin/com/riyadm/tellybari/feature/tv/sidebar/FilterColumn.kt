@@ -43,6 +43,8 @@ private data class FilterEntry(
     val supporting: String? = null,
     val selected: Boolean? = null,
     val opensPage: Boolean = false,
+    /** A name that does not fit takes a second line ("Parliament & government", long country names). */
+    val wraps: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -124,6 +126,7 @@ internal fun FilterColumn(
                     supporting = e.supporting,
                     selected = e.selected,
                     onClick = e.onClick,
+                    headlineMaxLines = if (e.wraps) 2 else 1,
                     leading = e.icon?.let { icon -> { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) } },
                     trailing = if (e.opensPage) {
                         { Icon(TellyIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(22.dp)) }
@@ -196,6 +199,7 @@ private fun facetEntries(
                 icon = null,
                 supporting = latinPluralResource(R.plurals.channel_count, facet.count, facet.count),
                 selected = current == filter,
+                wraps = true,
                 onClick = { onSelect(filter) },
             ),
         )
