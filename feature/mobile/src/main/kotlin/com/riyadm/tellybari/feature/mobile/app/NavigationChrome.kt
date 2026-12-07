@@ -55,8 +55,10 @@ import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.common.latinStringResource
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
+import com.riyadm.tellybari.feature.mobile.layout.GeometryInput
 import com.riyadm.tellybari.feature.mobile.layout.MobileTab
 import com.riyadm.tellybari.feature.mobile.player.rememberSecondsUntil
+import kotlin.math.max
 import kotlin.math.min
 
 val MobileTab.icon: ImageVector
@@ -84,7 +86,7 @@ fun MobileTab.label(): String = stringResource(
  * (bold when selected). Selection = pill shape + weight + colour + selected/tab semantics, never colour alone.
  */
 @Composable
-private fun NavItem(tab: MobileTab, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun NavItem(tab: MobileTab, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, largeLabel: Boolean = false) {
     val c = Telly.colors
     val motion = Telly.motion
     val pill by animateColorAsState(
@@ -109,7 +111,8 @@ private fun NavItem(tab: MobileTab, selected: Boolean, onClick: () -> Unit, modi
             Icon(tab.icon, contentDescription = null, tint = content, modifier = Modifier.size(24.dp))
         }
         val label = tab.label()
-        val style = navLabelStyle(if (selected) Telly.type.label else Telly.type.label.copy(fontWeight = FontWeight.Medium))
+        val base = navLabelStyle(largeLabel)
+        val style = if (selected) base else base.copy(fontWeight = FontWeight.Medium)
         // One-word labels shrink a little to fit on one line rather than breaking inside the word; two-word
         // labels ("Live TV", Bengali) may use a second line at large text sizes (the bar is sized for it).
         Text(
@@ -134,11 +137,16 @@ private fun NavItem(tab: MobileTab, selected: Boolean, onClick: () -> Unit, modi
  */
 const val NAV_LABEL_MAX_SCALE = 1.3f
 
-/** [base] (the label style at the current text size) capped at [NAV_LABEL_MAX_SCALE] × the default label size. */
+/**
+ * The navigation label style at the current text size, capped at [NAV_LABEL_MAX_SCALE] × its default size: the
+ * label style in the bottom bar, the (larger) body size in a tablet's rail ([largeLabel]; review 4: the rail labels
+ * were the phone bar's 12 sp on a 1280 dp screen, "too small to read").
+ */
 @Composable
-private fun navLabelStyle(base: TextStyle): TextStyle {
+private fun navLabelStyle(largeLabel: Boolean = false): TextStyle {
+    val base = if (largeLabel) Telly.type.bodyStrong else Telly.type.label
     val density = LocalDensity.current
-    val default = TellyTypeScales.Mobile.label
+    val default = if (largeLabel) TellyTypeScales.Mobile.bodyStrong else TellyTypeScales.Mobile.label
     val maxSize = default.fontSize.value * NAV_LABEL_MAX_SCALE
     // Rendered sizes in dp (Android 14+ scales large text non-linearly, so compare what is actually drawn).
     if (with(density) { base.fontSize.toDp() }.value <= maxSize) return base
@@ -155,7 +163,7 @@ private fun navLabelStyle(base: TextStyle): TextStyle {
  */
 @Composable
 fun navLabelLines(itemWidth: Dp): Int {
-    val style = navLabelStyle(Telly.type.label)
+    val style = navLabelStyle()
     val labels = MobileTab.entries.map { it.label() }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
@@ -168,6 +176,29 @@ fun navLabelLines(itemWidth: Dp): Int {
         if (wraps) 2 else 1
     }
 }
+
+/**
+ * Width (dp) of the navigation rail: every label fits on one line at the rail's label size ([largeLabels] on tablets)
+ * when that takes at most [RAIL_MAX_WIDTH]; otherwise the longest word fits and two-word labels use a second line.
+ * Never narrower than [GeometryInput.DEFAULT_RAIL_WIDTH].
+ */
+@Composable
+fun navRailWidthDp(largeLabels: Boolean): Float {
+    val style = navLabelStyle(largeLabels)
+    val labels = MobileTab.entries.map { it.label().trim() }
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val inset = (Telly.spacing.xs + Telly.spacing.sm).value * 2
+    return remember(labels, style, density, inset) {
+        fun width(text: String) = with(density) { measurer.measure(text, style).size.width.toDp().value }
+        val whole = labels.maxOf { width(it) } + inset
+        val words = labels.flatMap { it.split(' ') }.maxOf { width(it) } + inset
+        max(GeometryInput.DEFAULT_RAIL_WIDTH, if (whole <= RAIL_MAX_WIDTH) whole else words)
+    }
+}
+
+/** The rail grows for its labels up to this width (dp); beyond it two-word labels wrap. */
+private const val RAIL_MAX_WIDTH = 160f
 
 /** Height in dp of one line of a navigation label (capped like [navLabelStyle]); used to size the bottom bar. */
 fun navLabelLineHeightDp(density: Density, label: TextStyle): Float =
@@ -189,9 +220,15 @@ fun MobileBottomBar(selected: MobileTab, onSelect: (MobileTab) -> Unit, padding:
     }
 }
 
-/** Tablet / landscape navigation. */
+/** Tablet / landscape navigation; [largeLabels] on tablets (see [navLabelStyle]). */
 @Composable
-fun MobileRail(selected: MobileTab, onSelect: (MobileTab) -> Unit, padding: EdgesDp, modifier: Modifier = Modifier) {
+fun MobileRail(
+    selected: MobileTab,
+    onSelect: (MobileTab) -> Unit,
+    padding: EdgesDp,
+    modifier: Modifier = Modifier,
+    largeLabels: Boolean = false,
+) {
     Column(
         modifier = modifier
             .background(Telly.colors.surface)
@@ -201,7 +238,7 @@ fun MobileRail(selected: MobileTab, onSelect: (MobileTab) -> Unit, padding: Edge
         verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs, Alignment.CenterVertically),
     ) {
         for (tab in MobileTab.entries) {
-            NavItem(tab, tab == selected, { onSelect(tab) }, Modifier.fillMaxWidth().heightIn(min = 64.dp))
+            NavItem(tab, tab == selected, { onSelect(tab) }, Modifier.fillMaxWidth().heightIn(min = 64.dp), largeLabel = largeLabels)
         }
     }
 }

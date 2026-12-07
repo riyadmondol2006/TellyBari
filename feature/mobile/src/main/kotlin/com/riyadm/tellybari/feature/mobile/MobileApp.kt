@@ -67,6 +67,7 @@ import com.riyadm.tellybari.feature.mobile.app.OrientationLock
 import com.riyadm.tellybari.feature.mobile.app.StartupScreen
 import com.riyadm.tellybari.feature.mobile.app.navLabelLineHeightDp
 import com.riyadm.tellybari.feature.mobile.app.navLabelLines
+import com.riyadm.tellybari.feature.mobile.app.navRailWidthDp
 import com.riyadm.tellybari.feature.mobile.app.rememberMobileAppState
 import com.riyadm.tellybari.feature.mobile.channels.ChannelActionsSheet
 import com.riyadm.tellybari.feature.mobile.channels.ChannelsScreen
@@ -200,7 +201,9 @@ fun MobileApp() {
             val bottomBarHeight = max(80f, 60f + navLabelLines * navLabelLineHeightDp(density, type.label))
             // Two lines as they are drawn (Android 14+ scales large text non-linearly, so not lineHeight × fontScale).
             val miniBarHeight = max(72f, 28f + with(density) { (type.rowTitle.lineHeight.toDp() + type.caption.lineHeight.toDp()).value })
-            val g = remember(w, h, insets, app.tab, fullscreen, hasChannel, bottomBarHeight, miniBarHeight) {
+            // Tablets get larger rail labels; the rail is as wide as its longest label word.
+            val railWidth = navRailWidthDp(largeLabels = tablet)
+            val g = remember(w, h, insets, app.tab, fullscreen, hasChannel, bottomBarHeight, railWidth, miniBarHeight) {
                 MobileGeometry.compute(
                     GeometryInput(
                         width = w,
@@ -210,6 +213,7 @@ fun MobileApp() {
                         fullscreen = fullscreen,
                         hasChannel = hasChannel,
                         bottomBarHeight = bottomBarHeight,
+                        railWidth = railWidth,
                         miniBarHeight = miniBarHeight,
                     ),
                 )
@@ -355,7 +359,7 @@ fun MobileApp() {
 
             // --- chrome and content ----------------------------------------------------------------------------------
             g.railRect?.let { rect ->
-                MobileRail(app.tab, app::selectTab, g.chromePadding, Modifier.place(rect))
+                MobileRail(app.tab, app::selectTab, g.chromePadding, Modifier.place(rect), largeLabels = tablet)
             }
             Box(Modifier.place(g.contentRect)) {
                 if (!fullscreen) {
