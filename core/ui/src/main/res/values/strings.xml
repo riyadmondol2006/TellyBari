@@ -260,4 +260,10 @@
     <string name="settings_check_updates">Check for updates</string>
     <string name="settings_auto_update">Check for updates automatically</string>
     <string name="settings_auto_update_summary">Once a day, from the TellyBari page on GitHub</string>
+
+    <!-- TV review 3: Up/Down leave a list that cannot be used for changing channels -->
+    <string name="zap_all_favorites_not_playing">Your favorites are not playing — changing through all channels</string>
+    <string name="zap_all_too_few_favorites">Not enough favorites to change between — changing through all channels</string>
+    <string name="zap_all_list_not_playing">The channels in this list are not playing — changing through all channels</string>
+    <string name="zap_all_too_few_in_list">Not enough channels in this list — changing through all channels</string>
 </resources>

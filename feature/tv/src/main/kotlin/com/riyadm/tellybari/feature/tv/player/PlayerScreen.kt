@@ -125,13 +125,16 @@ fun PlayerScreen(
     val nowMillis by rememberNowMillis()
     val times = rememberTimeFormat(settings.displayZone())
     val favoriteGroups by vm.favoriteGroups.collectAsStateWithLifecycle()
-    val lineupChip = state.lineupFilter.takeIf { it != ChannelFilter.All }?.let { f ->
+    // While Up/Down go through all channels (the list has too few channels or none that works) no list is named.
+    val lineupChip = state.lineupFilter.takeIf { it != ChannelFilter.All && !state.zapsThroughAllChannels }?.let { f ->
         val groupName = (f as? ChannelFilter.Favorites)?.let { g ->
             favoriteGroups.firstOrNull { it.id == g.groupId && it.id != FavoriteGroup.DEFAULT_ID }?.name
         }
         val label = filterLabel(f, groupName)
         stringResource(R.string.lineup_chip_label, if (f is ChannelFilter.Favorites) "★ $label" else label)
     }
+    // Never offer Up/Down when there is no other channel to go to.
+    val zapHintOrNull = zapHint().takeIf { state.canChangeChannel }
     val autoSkipSeconds = rememberAutoSkipSeconds(state.autoSkipAt)
     val mapper = remember { TvKeyMapper() }
     val rootFocus = remember { FocusRequester() }
@@ -355,7 +358,7 @@ fun PlayerScreen(
                 nowMillis = nowMillis,
                 times = times,
                 lineupLabel = lineupChip,
-                remoteHints = listOfNotNull(zapHint(), leftKeyHint(settings), rightKeyHint(settings)),
+                remoteHints = listOfNotNull(zapHintOrNull, leftKeyHint(settings), rightKeyHint(settings)),
                 simpleModeTipKey = simpleModeTip,
             )
         }
@@ -381,7 +384,7 @@ fun PlayerScreen(
                 hints = listOfNotNull(
                     // While digits are typed OK means "go to that number" (said next to the digits).
                     retryHint().takeIf { state.numberEntry == null },
-                    zapHint(),
+                    zapHintOrNull,
                     leftKeyHint(settings),
                     rightKeyHint(settings),
                 ),
@@ -390,7 +393,7 @@ fun PlayerScreen(
         } else if (failureDismissed && noOverlay && channel != null && fullscreenish) {
             FailedChannelStrip(
                 channel,
-                hints = listOfNotNull(retryHint().takeIf { state.numberEntry == null }, zapHint(), leftKeyHint(settings)),
+                hints = listOfNotNull(retryHint().takeIf { state.numberEntry == null }, zapHintOrNull, leftKeyHint(settings)),
             )
         } else if (nothingPlaying && player.overlay == PlayerOverlay.NONE && player.dialog == null && active) {
             NothingPlayingPanel(onBrowse = { player.open(PlayerOverlay.SIDEBAR) }, onHome = { nav.push(TvRoute.Home) })
@@ -436,6 +439,7 @@ fun PlayerScreen(
                 buttonsGroup = overlayGroup,
                 onRetry = vm::retry,
                 legend = controlsLegend(),
+                canChangeChannel = state.canChangeChannel,
             )
         }
 

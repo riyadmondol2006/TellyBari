@@ -106,7 +106,7 @@
 
     <!-- Accessibility -->
     <string name="settings_simple_mode">Simple Mode</string>
-    <string name="settings_simple_mode_summary">Bigger text, high contrast, fewer menus and favorites first.</string>
+    <string name="settings_simple_mode_summary">Bigger text, high contrast and fewer menus. Up and Down go through your favorites when two or more of them work, otherwise through all channels. A channel that doesn\'t work is skipped.</string>
     <string name="settings_high_contrast">High contrast</string>
     <string name="settings_reduced_motion">Reduce motion</string>
     <string name="settings_large_text">Large text</string>

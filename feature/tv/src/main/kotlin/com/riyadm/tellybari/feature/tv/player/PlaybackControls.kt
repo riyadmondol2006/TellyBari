@@ -82,6 +82,8 @@ fun PlaybackControls(
     buttonsGroup: FocusRequester = remember { FocusRequester() },
     onRetry: () -> Unit = {},
     legend: List<KeyHint> = emptyList(),
+    /** False when there is no other channel: Previous / Next would do nothing, so they are left out. */
+    canChangeChannel: Boolean = true,
 ) {
     val c = Telly.colors
     val playing = (playback as? PlaybackState.Playing)?.takeIf { it.channel.id == channel.id }
@@ -109,9 +111,10 @@ fun PlaybackControls(
         ),
         ControlButton(KEY_INFO, TellyIcons.Info, stringResource(R.string.quick_channel_info), onInfo),
         ControlButton(KEY_GUIDE, TellyIcons.Guide, stringResource(R.string.quick_guide), onGuide),
-    )
-    val requesters = remember { buttons.associate { it.key to FocusRequester() } }
-    val focusedKey = remember { androidx.compose.runtime.mutableStateOf(initialButton ?: KEY_PLAY) }
+    ).filter { canChangeChannel || (it.key != KEY_PREVIOUS && it.key != KEY_NEXT) }
+    val requesters = remember { ALL_KEYS.associateWith { FocusRequester() } }
+    val startKey = initialButton?.takeIf { k -> buttons.any { it.key == k } } ?: KEY_PLAY
+    val focusedKey = remember { androidx.compose.runtime.mutableStateOf(startKey) }
 
     val hideAfter = Telly.timeouts.controlsHideMs
     LaunchedEffect(activityToken, hideAfter) {
@@ -207,7 +210,7 @@ fun PlaybackControls(
             if (legend.isNotEmpty()) KeyHintRow(legend, style = Telly.type.label)
         }
     }
-    FocusOnShow(requesters[initialButton] ?: requesters.getValue(KEY_PLAY), refocusToken)
+    FocusOnShow(requesters.getValue(startKey), refocusToken)
 }
 
 private data class ControlButton(
@@ -226,3 +229,4 @@ const val KEY_NEXT = "next"
 const val KEY_FAVORITE = "favorite"
 const val KEY_INFO = "info"
 const val KEY_GUIDE = "guide"
+private val ALL_KEYS = listOf(KEY_PREVIOUS, KEY_PLAY, KEY_NEXT, KEY_FAVORITE, KEY_INFO, KEY_GUIDE)
