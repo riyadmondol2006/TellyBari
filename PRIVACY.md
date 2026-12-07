@@ -30,6 +30,8 @@ TellyBari cannot prevent that and does not hide it.
 - `INTERNET`, `ACCESS_NETWORK_STATE` — download lists and streams, notice when the connection returns.
 - `POST_NOTIFICATIONS` — only for program reminders you set; asked the first time you set one.
 - `WAKE_LOCK` — keeps Wi-Fi/CPU awake only while a stream is playing (and for scheduled refresh work).
+- `RECEIVE_BOOT_COMPLETED`, `FOREGROUND_SERVICE` — added by Android's WorkManager library so the daily channel-list
+  and guide refresh survive a reboot. No prompt; TellyBari runs no foreground service of its own.
 
 ## Backup files
 A backup file contains your favorites, settings, the addresses of channel lists and guides you added (which may
