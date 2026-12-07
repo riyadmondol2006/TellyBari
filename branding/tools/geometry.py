@@ -137,3 +137,18 @@ def text_glyphs(fontfile: str, text: str, size: float, x: float = 0, y: float = 
     metrics = dict(cap=os2.sCapHeight * s, xheight=os2.sxHeight * s, ascender=tt["hhea"].ascent * s,
                    descender=-tt["hhea"].descent * s)
     return glyphs, advance, metrics
+
+
+def kt_string(s: str, indent: str, width: int = 96) -> str:
+    """Kotlin string literal, split into `"..." +` chunks at spaces/commands so lines stay under 140 columns."""
+    import re as _re
+    tokens = _re.findall(r"[A-Za-z]?[^A-Za-z]*", s)
+    chunks, cur = [], ""
+    for t in tokens:
+        if cur and len(cur) + len(t) > width:
+            chunks.append(cur)
+            cur = ""
+        cur += t
+    if cur:
+        chunks.append(cur)
+    return (" +\n" + indent).join(f'"{c}"' for c in chunks)

@@ -22,7 +22,7 @@ import cairosvg
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from geometry import Xf, circle, fmt, play_triangle, rounded_polygon, rounded_rect, text_glyphs  # noqa: E402
+from geometry import Xf, fmt, kt_string, play_triangle, rounded_polygon, rounded_rect, text_glyphs  # noqa: E402
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 LOGO = os.path.join(ROOT, "branding", "logo")
@@ -451,7 +451,7 @@ def write_kotlin_brand():
 package com.riyadm.tellybari.core.designsystem.brand
 
 /**
- * Path data for the TellyBari mark and wordmark. Same geometry as branding/logo/*.svg and the launcher icon.
+ * Path data for the TellyBari mark and wordmark. Same geometry as the SVG masters in branding/logo and the launcher icon.
  * Consumed by [TellyBariLogo], [TellyBariWordmark] and [TellyBariLockup].
  */
 internal object TellyBrandPaths {{
@@ -460,9 +460,9 @@ internal object TellyBrandPaths {{
     const val MARK_HEIGHT = {fmt(MARK_H)}f
 
     /** House-shaped TV bezel with the screen cut out (use even-odd fill). */
-    const val BEZEL = "{house} {screen}"
-    const val SCREEN = "{screen}"
-    const val PLAY = "{play}"
+    const val BEZEL = {kt_string(f"{house} {screen}", " " * 8)}
+    const val SCREEN = {kt_string(f"{screen}", " " * 8)}
+    const val PLAY = {kt_string(f"{play}", " " * 8)}
 
     /** Bezel gradient runs top-left -> bottom-right across the mark's bounding box. */
     const val BEZEL_GRADIENT_START_X = {fmt(x0)}f
@@ -482,10 +482,10 @@ internal object TellyBrandPaths {{
     /** Baseline y within the wordmark viewport. */
     const val WORDMARK_BASELINE = {fmt(-by0)}f
     const val WORDMARK_CAP_HEIGHT = {fmt(cap)}f
-    const val WORDMARK_LETTERS = "{letters}"
+    const val WORDMARK_LETTERS = {kt_string(f"{letters}", " " * 8)}
 
     /** The dot of the "i", drawn as a small play symbol in the accent colour. */
-    const val WORDMARK_DOT = "{dot}"
+    const val WORDMARK_DOT = {kt_string(f"{dot}", " " * 8)}
 }}
 '''
     write(KT_BRAND, kt)
