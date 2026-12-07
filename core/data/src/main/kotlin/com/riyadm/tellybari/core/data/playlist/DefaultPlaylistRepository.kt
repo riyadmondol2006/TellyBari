@@ -17,6 +17,7 @@ import com.riyadm.tellybari.core.model.RefreshResult
 import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.model.SettingsRepository
 import com.riyadm.tellybari.core.parsing.AssembledPlaylist
+import com.riyadm.tellybari.core.parsing.Countries
 import com.riyadm.tellybari.core.parsing.M3uLimits
 import com.riyadm.tellybari.core.parsing.M3uParseResult
 import com.riyadm.tellybari.core.parsing.M3uParser
@@ -55,9 +56,15 @@ class DefaultPlaylistRepository(
     private val languageEnricher: LanguageEnricher? = null,
     /** Called (in [appScope]) after a refresh stored new data, e.g. to refresh the guide. */
     private val onPlaylistsUpdated: suspend () -> Unit = {},
+    private val deviceCountry: () -> String? = { java.util.Locale.getDefault().country },
 ) : PlaylistRepository {
 
-    private val merger = PlaylistMerger(db)
+    private val merger = PlaylistMerger(
+        db,
+        homeCountry = {
+            Countries.normalize(settings.settings.value.preferredCountry) ?: Countries.normalize(deviceCountry())
+        },
+    )
     private val singleFlight = SingleFlight<RefreshResult>(appScope)
     private val _refreshState = MutableStateFlow<RefreshState>(RefreshState.Idle)
     override val refreshState: StateFlow<RefreshState> = _refreshState.asStateFlow()

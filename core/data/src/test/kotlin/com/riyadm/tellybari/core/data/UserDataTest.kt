@@ -261,4 +261,36 @@ class UserDataTest {
         assertEquals(setOf("news"), s.restrictedCategories)
         assertTrue("blocked channel stays blocked", env.channels.getChannelByKey("b.us")!!.isBlocked)
     }
+
+    @Test
+    fun firstImportNumbersHomeCountryChannelsFirst_andNumbersStayStable() = runBlocking {
+        val local = TestEnv()
+        try {
+            local.numberingCountry = "BD"
+            local.server.enqueue(
+                ok(
+                    m3u(
+                        listOf(
+                            E("Alpha.us@SD", "Alpha", "https://s.example/a.m3u8"),
+                            E("Bangla.bd@SD", "Bangla TV", "https://s.example/b.m3u8"),
+                            E("Charlie.us@SD", "Charlie", "https://s.example/c.m3u8"),
+                            E("Dhaka.bd@SD", "Dhaka News", "https://s.example/d.m3u8"),
+                        ),
+                    ),
+                ),
+            )
+            local.playlists.refresh()
+            val numbers = listOf("bangla.bd", "dhaka.bd", "alpha.us", "charlie.us").map { local.channels.getChannelByKey(it)!!.number }
+            assertEquals(listOf(1, 2, 3, 4), numbers)
+
+            // Changing the region later never renumbers existing channels.
+            local.numberingCountry = "US"
+            local.server.enqueue(ok(m3u(listOf(E("Alpha.us@SD", "Alpha", "https://s.example/a.m3u8"), E("Bangla.bd@SD", "Bangla TV", "https://s.example/b.m3u8")))))
+            local.playlists.refresh(force = true)
+            assertEquals(1, local.channels.getChannelByKey("bangla.bd")!!.number)
+            assertEquals(3, local.channels.getChannelByKey("alpha.us")!!.number)
+        } finally {
+            local.close()
+        }
+    }
 }

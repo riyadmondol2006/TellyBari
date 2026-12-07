@@ -44,6 +44,12 @@ data class MergeStats(
 class PlaylistMerger(
     private val db: TellyBariDatabase,
     private val purgeAfterMillis: Long = DEFAULT_PURGE_AFTER_MILLIS,
+    /**
+     * The viewer's country (preferred country setting, else device region). New channels from this country get the
+     * lowest new numbers, so on a fresh install channel 1, 2, 3 … are local channels — like a TV bought locally.
+     * Existing numbers never change.
+     */
+    private val homeCountry: () -> String? = { null },
 ) {
 
     suspend fun merge(
@@ -64,7 +70,15 @@ class PlaylistMerger(
         val numberMap = HashMap<String, Int>()
         for (n in db.numberDao().all()) numberMap[n.channelKey] = n.number
         val reserved = db.prefsDao().customNumbers().toHashSet()
-        val newNumbers = StableNumbering.assignNew(numberMap, channels.map { it.key }, reserved)
+        val home = runCatching { homeCountry() }.getOrNull()?.uppercase()
+        val numberingOrder = if (home == null) {
+            channels.map { it.key }
+        } else {
+            // Stable partition: home-country channels first, each group keeps playlist order.
+            val (local, rest) = channels.partition { it.countryCode == home }
+            local.map { it.key } + rest.map { it.key }
+        }
+        val newNumbers = StableNumbering.assignNew(numberMap, numberingOrder, reserved)
         if (newNumbers.isNotEmpty()) {
             db.numberDao().insertAll(newNumbers.map { (k, v) -> ChannelNumberEntity(k, v) })
             numberMap.putAll(newNumbers)

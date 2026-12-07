@@ -149,9 +149,13 @@ class TestEnv(
         config = playlistConfig,
         // Tests call the enricher directly; an automatic run would race for queued mock responses.
         languageEnricher = null,
+        deviceCountry = { numberingCountry },
     )
     val channels = DefaultChannelRepository(db, settings, clock, deviceCountry = { deviceCountry })
     var deviceCountry: String? = "US"
+
+    /** Region used to number local channels first on import; null keeps pure playlist order. */
+    var numberingCountry: String? = null
     val favorites = DefaultFavoritesRepository(db, clock)
     val history = DefaultHistoryRepository(db, clock)
     val health = DefaultStreamHealthReporter(db, clock)
