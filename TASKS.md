@@ -12,12 +12,12 @@ Status: ✅ done · 🔄 in progress · ⏳ pending · ⚠️ needs attention
 - ✅ App wiring: AppContainer, WorkManager config, Coil, per-app language, deep links
 
 ## Interfaces
-- 🔄 Android TV interface (`feature/tv-ui`)
+- ✅ Android TV interface (`feature/tv-ui`) — docs/tv-ui.md, screenshots in docs/screenshots/tv/
 - ✅ Phone/tablet interface (`feature/mobile-ui`) — docs/mobile-ui.md, screenshots in docs/screenshots/mobile/
 
 ## Integration & quality
 - ⏳ Merge UI branches, full build, lint review
-- ⏳ Google TV emulator test pass (remote keys only), screenshots
+- 🔄 Google TV emulator test pass (remote keys only), screenshots (TV UI pass done on `feature/tv-ui`; full pass after the UI merge)
 - 🔄 Pixel 6 test pass, screenshots (mobile UI pass done on `feature/mobile-ui`; full pass after the UI merge)
 - ⏳ Extended stability / rapid zapping sessions, memory/CPU measurements
 - ⏳ Release-candidate build (R8), startup measurements on the RC

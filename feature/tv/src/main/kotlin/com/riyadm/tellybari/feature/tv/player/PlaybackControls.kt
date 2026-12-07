@@ -1,0 +1,199 @@
+package com.riyadm.tellybari.feature.tv.player
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
+import com.riyadm.tellybari.core.designsystem.component.LiveBadge
+import com.riyadm.tellybari.core.designsystem.component.ProgramProgressBar
+import com.riyadm.tellybari.core.designsystem.component.ScrimEdge
+import com.riyadm.tellybari.core.designsystem.component.TellyIconButton
+import com.riyadm.tellybari.core.designsystem.component.VideoScrim
+import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
+import com.riyadm.tellybari.core.designsystem.theme.Telly
+import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.NowNext
+import com.riyadm.tellybari.core.playback.PlaybackState
+import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.feature.tv.components.FocusOnShow
+import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
+import com.riyadm.tellybari.feature.tv.components.containFocus
+import kotlinx.coroutines.delay
+
+/** Auto-hide delay of the playback controls after the last key press. */
+const val CONTROLS_AUTO_HIDE_MS = 5_000L
+const val CONTROLS_AUTO_HIDE_SIMPLE_MS = 10_000L
+
+/**
+ * Minimal playback controls (OK in fullscreen): channel, now playing, and Previous / Play-Pause / Next / Favorite /
+ * Info / Guide. Left/Right move between the buttons; Up/Down never zap while the controls are open. The focused
+ * button's name is written under the row, so icons are never the only cue.
+ */
+@Composable
+fun PlaybackControls(
+    channel: Channel,
+    nowNext: NowNext,
+    playback: PlaybackState,
+    nowMillis: Long,
+    times: TvTimeFormat,
+    initialButton: String?,
+    activityToken: Long,
+    simpleMode: Boolean,
+    onActivity: () -> Unit,
+    onFocusedButton: (String) -> Unit,
+    onAutoHide: () -> Unit,
+    onPrevious: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onFavorite: () -> Unit,
+    onInfo: () -> Unit,
+    onGuide: () -> Unit,
+    modifier: Modifier = Modifier,
+    refocusToken: Any? = Unit,
+    buttonsGroup: FocusRequester = remember { FocusRequester() },
+) {
+    val c = Telly.colors
+    val paused = (playback as? PlaybackState.Playing)?.isPaused == true
+    val buttons = listOf(
+        ControlButton(KEY_PREVIOUS, TellyIcons.PreviousChannel, stringResource(R.string.action_previous_channel), onPrevious),
+        ControlButton(
+            KEY_PLAY,
+            if (paused) TellyIcons.Play else TellyIcons.Pause,
+            stringResource(if (paused) R.string.action_play else R.string.action_pause),
+            onPlayPause,
+        ),
+        ControlButton(KEY_NEXT, TellyIcons.NextChannel, stringResource(R.string.action_next_channel), onNext),
+        ControlButton(
+            KEY_FAVORITE,
+            if (channel.isFavorite) TellyIcons.Star else TellyIcons.StarOutline,
+            stringResource(if (channel.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite),
+            onFavorite,
+            selected = channel.isFavorite,
+        ),
+        ControlButton(KEY_INFO, TellyIcons.Info, stringResource(R.string.quick_channel_info), onInfo),
+        ControlButton(KEY_GUIDE, TellyIcons.Guide, stringResource(R.string.quick_guide), onGuide),
+    )
+    val requesters = remember { buttons.associate { it.key to FocusRequester() } }
+    val focusedKey = remember { androidx.compose.runtime.mutableStateOf(initialButton ?: KEY_PLAY) }
+
+    LaunchedEffect(activityToken) {
+        delay(if (simpleMode) CONTROLS_AUTO_HIDE_SIMPLE_MS else CONTROLS_AUTO_HIDE_MS)
+        onAutoHide()
+    }
+
+    Box(modifier.fillMaxSize()) {
+        VideoScrim(ScrimEdge.Bottom, Modifier.fillMaxWidth().fillMaxHeight(0.8f).align(Alignment.BottomCenter))
+        Column(
+            Modifier
+                .align(Alignment.BottomStart)
+                .fillMaxWidth()
+                .semantics { paneTitle = channel.name }
+                .padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical)
+                .onPreviewKeyEvent {
+                    onActivity()
+                    false
+                },
+            verticalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg)) {
+                ChannelLogo(url = channel.logoUrl, name = channel.name, size = 56.dp)
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
+                        Text(text = channel.number.toString(), style = Telly.type.headline, color = c.textSecondary)
+                        Text(
+                            text = channel.name,
+                            style = Telly.type.headline,
+                            color = c.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        LiveBadge()
+                    }
+                    val now = nowNext.now?.takeIf { nowMillis < it.endMillis }
+                    if (now != null) {
+                        Text(
+                            text = stringResource(R.string.program_time_range, times.time(now.startMillis), times.time(now.endMillis)) +
+                                "  ·  " + now.title,
+                            style = Telly.type.body,
+                            color = c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        ProgramProgressBar(now.progressAt(nowMillis), Modifier.padding(top = Telly.spacing.xs))
+                    } else {
+                        Text(text = stringResource(R.string.program_unavailable), style = Telly.type.body, color = c.textSecondary)
+                    }
+                }
+                Text(text = times.time(nowMillis), style = Telly.type.headline, color = c.textPrimary)
+            }
+            Row(
+                Modifier.focusRequester(buttonsGroup).focusRestorer().containFocus(),
+                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (b in buttons) {
+                    TellyIconButton(
+                        icon = b.icon,
+                        contentDescription = b.label,
+                        onClick = b.onClick,
+                        selected = b.selected,
+                        size = 64.dp,
+                        modifier = Modifier
+                            .focusRequester(requesters.getValue(b.key))
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    focusedKey.value = b.key
+                                    onFocusedButton(b.key)
+                                }
+                            },
+                    )
+                }
+                Text(
+                    text = buttons.firstOrNull { it.key == focusedKey.value }?.label.orEmpty(),
+                    style = Telly.type.title,
+                    color = c.textPrimary,
+                    modifier = Modifier.padding(start = Telly.spacing.md),
+                )
+            }
+        }
+    }
+    FocusOnShow(requesters[initialButton] ?: requesters.getValue(KEY_PLAY), refocusToken)
+}
+
+private data class ControlButton(
+    val key: String,
+    val icon: ImageVector,
+    val label: String,
+    val onClick: () -> Unit,
+    val selected: Boolean? = null,
+)
+
+const val KEY_PREVIOUS = "previous"
+const val KEY_PLAY = "play"
+const val KEY_NEXT = "next"
+const val KEY_FAVORITE = "favorite"
+const val KEY_INFO = "info"
+const val KEY_GUIDE = "guide"

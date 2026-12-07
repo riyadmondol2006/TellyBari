@@ -1,0 +1,179 @@
+package com.riyadm.tellybari.feature.tv.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
+import com.riyadm.tellybari.core.designsystem.component.TellySurfaceDefaults
+import com.riyadm.tellybari.core.designsystem.component.TellyTvSurface
+import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
+import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
+import com.riyadm.tellybari.core.designsystem.theme.Telly
+import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.flow.drop
+
+/**
+ * A text field that behaves well with a remote. At rest it is an ordinary focusable row showing the value, so D-pad
+ * navigation passes over it without popping up the keyboard. OK opens the system keyboard (IME); the keyboard's
+ * Done/Search key, Back, or moving away ends editing and returns focus to the row.
+ */
+@Composable
+fun TvTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    imeAction: ImeAction = ImeAction.Done,
+    onSubmit: () -> Unit = {},
+    focusRequester: FocusRequester? = null,
+    startEditing: Boolean = false,
+) {
+    val c = Telly.colors
+    val outer = focusRequester ?: remember { FocusRequester() }
+    val inner = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    var editing by remember { mutableStateOf(startEditing) }
+    var wasEditing by remember { mutableStateOf(false) }
+    var pendingSubmit by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(Telly.radius.md)
+    val height = 64.dp
+    val textState = rememberTextFieldState(value)
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    // Two-way sync. Typing reports changes; only a value that differs from what this field last reported (cleared or
+    // trimmed by the owner) is written back — an echo of an older keystroke must never overwrite newer typing.
+    val lastReported = remember { mutableStateOf(value) }
+    LaunchedEffect(textState) {
+        snapshotFlow { textState.text.toString() }.drop(1).collect {
+            lastReported.value = it
+            currentOnValueChange(it)
+        }
+    }
+    LaunchedEffect(value) {
+        if (value != lastReported.value && textState.text.toString() != value) {
+            lastReported.value = value
+            textState.setTextAndPlaceCursorAtEnd(value)
+        }
+    }
+
+    BackHandler(enabled = editing) { editing = false }
+
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
+        Text(text = label, style = Telly.type.caption, color = c.textSecondary)
+        if (!editing) {
+            TellyTvSurface(
+                onClick = { editing = true },
+                modifier = Modifier.fillMaxWidth().focusRequester(outer),
+                variant = TellyFocusVariant.Row,
+                shape = shape,
+                colors = TellySurfaceDefaults.cardColors(),
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(height)
+                        .border(1.dp, c.outlineStrong, shape)
+                        .padding(horizontal = Telly.spacing.lg)
+                        .semantics { contentDescription = label + ": " + value.ifEmpty { placeholder.orEmpty() } },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+                ) {
+                    Text(
+                        text = value.ifEmpty { placeholder.orEmpty() },
+                        style = Telly.type.body,
+                        color = if (value.isEmpty()) secondaryContentColor() else LocalContentColor.current,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(TellyIcons.Edit, contentDescription = null, modifier = Modifier.size(24.dp))
+                }
+            }
+        } else {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .background(c.surfaceFocused, shape)
+                    .border(Telly.focus.ringWidth, c.focus, shape)
+                    .padding(horizontal = Telly.spacing.lg),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                BasicTextField(
+                    state = textState,
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    textStyle = Telly.type.body.copy(color = c.onSurfaceFocused),
+                    cursorBrush = SolidColor(c.focus),
+                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false),
+                    onKeyboardAction = {
+                        // Submit after the field has handed focus back, so onSubmit may move focus elsewhere.
+                        pendingSubmit = true
+                        editing = false
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(inner)
+                        .onFocusChanged { if (wasEditing && !it.hasFocus) editing = false },
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(editing) {
+        if (editing) {
+            awaitFrame()
+            inner.tryRequestFocus()
+            wasEditing = true
+            keyboard?.show()
+        } else if (wasEditing) {
+            wasEditing = false
+            keyboard?.hide()
+            awaitFrame()
+            outer.tryRequestFocus()
+            if (pendingSubmit) {
+                pendingSubmit = false
+                awaitFrame()
+                onSubmit()
+            }
+        }
+    }
+}

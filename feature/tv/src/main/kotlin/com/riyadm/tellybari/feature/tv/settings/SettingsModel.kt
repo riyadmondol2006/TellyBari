@@ -1,0 +1,71 @@
+package com.riyadm.tellybari.feature.tv.settings
+
+import androidx.compose.ui.graphics.vector.ImageVector
+
+/** Sections in the left pane, in display order. */
+enum class SettingsSection { GENERAL, PLAYBACK, CHANNELS, APPEARANCE, ACCESSIBILITY, REMOTE, GUIDE, PARENTAL, ADVANCED, ABOUT }
+
+/** One row in the right pane. Every row does something real; nothing is shown that the app cannot do. */
+sealed interface SettingItem {
+    val key: String
+    val title: String
+
+    data class Toggle(
+        override val key: String,
+        override val title: String,
+        val checked: Boolean,
+        val summary: String? = null,
+        val onToggle: (Boolean) -> Unit,
+    ) : SettingItem
+
+    /** Opens a picker page. [options] are (id, label); [selectedId] is marked. */
+    data class Choice(
+        override val key: String,
+        override val title: String,
+        val value: String,
+        val options: List<Pair<String, String>>,
+        val selectedId: String?,
+        val summary: String? = null,
+        val onChoose: (String) -> Unit,
+    ) : SettingItem
+
+    data class Action(
+        override val key: String,
+        override val title: String,
+        val summary: String? = null,
+        val icon: ImageVector? = null,
+        val enabled: Boolean = true,
+        val onClick: () -> Unit,
+    ) : SettingItem
+
+    /** Opens a sub-page. */
+    data class Link(
+        override val key: String,
+        override val title: String,
+        val page: SettingsPage,
+        val summary: String? = null,
+        val icon: ImageVector? = null,
+    ) : SettingItem
+
+    /** Read-only text (About, notes). Focusable so long pages can be scrolled with the D-pad. */
+    data class Info(
+        override val key: String,
+        override val title: String,
+        val text: String? = null,
+    ) : SettingItem
+}
+
+/** Pages shown in the right pane. Sub-pages stack; Back pops one. */
+sealed interface SettingsPage {
+    data class Section(val section: SettingsSection) : SettingsPage
+    data class Choice(val section: SettingsSection, val itemKey: String) : SettingsPage
+    data object HiddenChannels : SettingsPage
+    data object BlockedChannels : SettingsPage
+    data object FavoriteGroups : SettingsPage
+    data class FavoriteGroup(val id: Long) : SettingsPage
+    data class ReorderGroup(val id: Long) : SettingsPage
+    data object Playlists : SettingsPage
+    data object EpgSources : SettingsPage
+    data object LockedCategories : SettingsPage
+    data object Libraries : SettingsPage
+}

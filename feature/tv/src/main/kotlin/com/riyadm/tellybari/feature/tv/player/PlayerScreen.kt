@@ -1,0 +1,599 @@
+package com.riyadm.tellybari.feature.tv.player
+
+import android.view.KeyEvent as AndroidKeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.riyadm.tellybari.core.designsystem.component.ErrorPanel
+import com.riyadm.tellybari.core.designsystem.component.fullScrim
+import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
+import com.riyadm.tellybari.core.designsystem.theme.Telly
+import com.riyadm.tellybari.core.model.AppSettings
+import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.RemoteAction
+import com.riyadm.tellybari.core.model.SidebarWidth
+import com.riyadm.tellybari.core.model.UiDensity
+import com.riyadm.tellybari.core.playback.PlaybackState
+import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.player.KeepScreenOnWhilePlaying
+import com.riyadm.tellybari.core.ui.player.VideoSurface
+import com.riyadm.tellybari.core.ui.player.WatchLifecycleEffect
+import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.ui.text.Labels
+import com.riyadm.tellybari.core.ui.watch.StartupState
+import com.riyadm.tellybari.core.ui.watch.WatchViewModel
+import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
+import com.riyadm.tellybari.feature.tv.components.TvToastState
+import com.riyadm.tellybari.feature.tv.components.containFocus
+import com.riyadm.tellybari.feature.tv.components.displayZone
+import com.riyadm.tellybari.feature.tv.components.rememberNowMillis
+import com.riyadm.tellybari.feature.tv.components.rememberTimeFormat
+import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
+import com.riyadm.tellybari.feature.tv.input.BackDecision
+import com.riyadm.tellybari.feature.tv.input.KeyGate
+import com.riyadm.tellybari.feature.tv.input.KeyPhase
+import com.riyadm.tellybari.feature.tv.input.PlayerLayer
+import com.riyadm.tellybari.feature.tv.input.RemoteKey
+import com.riyadm.tellybari.feature.tv.input.TvBackPolicy
+import com.riyadm.tellybari.feature.tv.input.TvKeyAction
+import com.riyadm.tellybari.feature.tv.input.TvKeyMapper
+import com.riyadm.tellybari.feature.tv.nav.TvNavigator
+import com.riyadm.tellybari.feature.tv.nav.TvRoute
+import com.riyadm.tellybari.feature.tv.sidebar.ChannelSidebar
+import com.riyadm.tellybari.feature.tv.sidebar.SidebarData
+import kotlinx.coroutines.android.awaitFrame
+
+/** Converts a Compose key event into the mapper's input; null for anything that is not a down/up. */
+fun KeyEvent.toRemoteKey(): RemoteKey? = when (type) {
+    KeyEventType.KeyDown -> RemoteKey(key.nativeKeyCode, KeyPhase.DOWN, nativeKeyEvent.repeatCount)
+    KeyEventType.KeyUp -> RemoteKey(key.nativeKeyCode, KeyPhase.UP, 0)
+    else -> null
+}
+
+/**
+ * The root of the TV app: live video full screen with everything else drawn on top. The video surface is created
+ * once and never recreated while overlays or other screens open. In fullscreen this composable owns the remote
+ * (via [TvKeyMapper]); while an overlay is open the overlay owns the D-pad and nothing zaps.
+ */
+@Composable
+fun PlayerScreen(
+    vm: WatchViewModel,
+    settingsVm: SettingsViewModel,
+    browseVm: TvBrowseViewModel,
+    player: TvPlayerState,
+    nav: TvNavigator,
+    toast: TvToastState,
+    gate: KeyGate,
+    active: Boolean,
+    onExit: () -> Unit,
+) {
+    val resources = LocalResources.current
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val playback by vm.playbackState.collectAsStateWithLifecycle()
+    val nowNext by vm.nowNext.collectAsStateWithLifecycle()
+    val nowMillis by rememberNowMillis()
+    val times = rememberTimeFormat(settings.displayZone())
+    val mapper = remember { TvKeyMapper() }
+    val rootFocus = remember { FocusRequester() }
+    val overlayGroup = remember { FocusRequester() }
+
+    KeepScreenOnWhilePlaying(playback)
+    WatchLifecycleEffect(vm)
+
+    val channel: Channel? = state.channel
+    val failed = (playback as? PlaybackState.Failed)?.takeIf { it.channel.id == channel?.id && it !== player.dismissedFailure }
+    val ready = state.startup is StartupState.Ready
+    val startupVisible = !ready && !player.browsingFromStartup
+    val nothingPlaying = ready && channel == null
+    val layer = when {
+        startupVisible -> PlayerLayer.STARTUP
+        player.dialog != null || state.pinRequestFor != null -> PlayerLayer.DIALOG
+        player.overlay == PlayerOverlay.SIDEBAR -> PlayerLayer.SIDEBAR
+        player.overlay == PlayerOverlay.QUICK_ACTIONS -> PlayerLayer.QUICK_ACTIONS
+        player.overlay == PlayerOverlay.CONTROLS -> PlayerLayer.CONTROLS
+        failed != null || nothingPlaying -> PlayerLayer.ERROR
+        state.numberEntry != null -> PlayerLayer.NUMBER_ENTRY
+        else -> PlayerLayer.FULLSCREEN
+    }
+    val currentLayer by rememberUpdatedState(layer)
+    val currentSettings by rememberUpdatedState(settings)
+
+    // Once start-up is over, "Browse channels" from a start-up screen is no longer special.
+    LaunchedEffect(ready) { if (ready) player.browsingFromStartup = false }
+    // Controls without a channel make no sense.
+    LaunchedEffect(channel == null) { if (channel == null && player.overlay == PlayerOverlay.CONTROLS) player.closeOverlays() }
+
+    fun closeOverlays() {
+        player.closeOverlays()
+        if (player.browsingFromStartup && vm.state.value.startup !is StartupState.Ready) player.browsingFromStartup = false
+    }
+
+    /** Closes a dialog, first handing focus back to the overlay that opened it (so nothing is left unfocused). */
+    fun dismissDialog() {
+        if (player.overlay == PlayerOverlay.QUICK_ACTIONS || player.overlay == PlayerOverlay.CONTROLS) overlayGroup.tryRequestFocus()
+        player.dialog = null
+    }
+
+    fun openScreen(route: TvRoute, code: Int?) {
+        code?.let(gate::arm)
+        nav.push(route)
+    }
+
+    fun runRemote(action: RemoteAction, code: Int?) {
+        when (action) {
+            RemoteAction.NONE -> Unit
+            RemoteAction.OPEN_CHANNEL_LIST -> {
+                code?.let(gate::arm)
+                player.open(PlayerOverlay.SIDEBAR)
+            }
+            RemoteAction.OPEN_QUICK_ACTIONS -> {
+                code?.let(gate::arm)
+                player.open(PlayerOverlay.QUICK_ACTIONS)
+            }
+            RemoteAction.TOGGLE_CONTROLS -> if (vm.state.value.channel != null) {
+                code?.let(gate::arm)
+                player.controlsActivity++
+                player.open(if (player.overlay == PlayerOverlay.CONTROLS) PlayerOverlay.NONE else PlayerOverlay.CONTROLS)
+            }
+            RemoteAction.OPEN_GUIDE -> openScreen(TvRoute.Guide, code)
+            RemoteAction.OPEN_SETTINGS -> openScreen(TvRoute.Settings, code)
+            RemoteAction.TOGGLE_FAVORITE -> vm.toggleFavorite()
+            RemoteAction.PREVIOUS_CHANNEL -> vm.previousChannel()
+        }
+    }
+
+    fun perform(action: TvKeyAction, code: Int): Boolean {
+        when (action) {
+            TvKeyAction.NotHandled -> return false
+            TvKeyAction.Consumed -> Unit
+            TvKeyAction.NextChannel -> vm.zapNext()
+            TvKeyAction.PreviousChannel -> vm.zapPrevious()
+            is TvKeyAction.Remote -> runRemote(action.action, code)
+            TvKeyAction.CommitNumber -> vm.commitNumberEntry()
+            is TvKeyAction.Digit -> {
+                if (player.overlay == PlayerOverlay.CONTROLS) closeOverlays()
+                vm.onDigit(action.value)
+            }
+            TvKeyAction.TogglePause -> vm.togglePause()
+            TvKeyAction.Play -> if ((vm.playbackState.value as? PlaybackState.Playing)?.isPaused == true) vm.togglePause()
+            TvKeyAction.Pause -> if ((vm.playbackState.value as? PlaybackState.Playing)?.isPaused == false) vm.togglePause()
+            TvKeyAction.ShowInfo -> {
+                if (player.overlay == PlayerOverlay.CONTROLS) closeOverlays()
+                vm.showInfo()
+            }
+            TvKeyAction.OpenGuide -> openScreen(TvRoute.Guide, code)
+            TvKeyAction.OpenSearch -> openScreen(TvRoute.Search, code)
+            TvKeyAction.LastChannel -> vm.previousChannel()
+            TvKeyAction.CloseOverlay -> {
+                gate.arm(code)
+                closeOverlays()
+            }
+        }
+        return true
+    }
+
+    fun onBack() {
+        val s = vm.state.value
+        if (currentLayer == PlayerLayer.STARTUP && s.startup is StartupState.FindingChannel) {
+            vm.cancelStartupSearch()
+            return
+        }
+        val backLayer = if (currentLayer == PlayerLayer.ERROR && failed == null) PlayerLayer.FULLSCREEN else currentLayer
+        val now = System.currentTimeMillis()
+        when (TvBackPolicy.decide(backLayer, currentSettings, player.lastBackAt, now)) {
+            BackDecision.CloseOverlay -> when {
+                player.dialog != null -> dismissDialog()
+                player.overlay != PlayerOverlay.NONE -> closeOverlays()
+                failed != null -> player.dismissedFailure = failed
+            }
+            BackDecision.CancelNumberEntry -> vm.cancelNumberEntry()
+            BackDecision.ShowExitHint -> {
+                player.lastBackAt = now
+                toast.show(resources.getString(R.string.press_back_again_to_exit), TvBackPolicy.EXIT_WINDOW_MS)
+            }
+            BackDecision.ShowExitDialog -> player.dialog = PlayerDialog.ExitConfirm
+            BackDecision.Exit -> onExit()
+        }
+    }
+    BackHandler(enabled = active, onBack = ::onBack)
+
+    val rootCanFocus = active && (layer == PlayerLayer.FULLSCREEN || layer == PlayerLayer.NUMBER_ENTRY)
+    LaunchedEffect(rootCanFocus) {
+        if (!rootCanFocus) return@LaunchedEffect
+        repeat(8) {
+            awaitFrame()
+            if (rootFocus.tryRequestFocus()) return@LaunchedEffect
+        }
+    }
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(androidx.compose.ui.graphics.Color.Black)
+            .onKeyEvent { e ->
+                val key = e.toRemoteKey() ?: return@onKeyEvent false
+                perform(mapper.map(key, currentLayer, currentSettings), key.code)
+            }
+            .onFocusChanged {
+                // Focus moved away between OK down and OK up: never let that release click something else.
+                if (!it.isFocused && mapper.okPending) {
+                    gate.arm(AndroidKeyEvent.KEYCODE_DPAD_CENTER)
+                    mapper.reset()
+                }
+            }
+            .focusRequester(rootFocus)
+            .focusProperties { canFocus = rootCanFocus }
+            .focusable(),
+    ) {
+        val screenWidth = maxWidth
+        VideoSurface(player = vm.player, aspectMode = settings.aspectMode, modifier = Modifier.fillMaxSize())
+
+        val fullscreenish = layer == PlayerLayer.FULLSCREEN || layer == PlayerLayer.NUMBER_ENTRY
+        if (settings.showDiagnosticsOverlay && channel != null && active && (fullscreenish || layer == PlayerLayer.CONTROLS)) {
+            DiagnosticsOverlay(vm, Modifier.align(Alignment.TopStart))
+        }
+
+        val banner = state.banner
+        AnimatedVisibility(
+            visible = banner != null && fullscreenish && channel != null,
+            enter = fadeIn(tween(Telly.motion.duration(Telly.motion.medium))),
+            exit = fadeOut(tween(Telly.motion.duration(Telly.motion.fast))),
+        ) {
+            val b = banner ?: return@AnimatedVisibility
+            ChannelBannerView(
+                channel = if (b.channel.id == channel?.id) channel else b.channel,
+                nowNext = nowNext,
+                playback = playback,
+                showHint = b.showHint,
+                nowMillis = nowMillis,
+                times = times,
+            )
+        }
+        if (banner == null && fullscreenish && channel != null) {
+            PlaybackStatusPill(
+                playback,
+                channel,
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical),
+            )
+        }
+        state.numberEntry?.let { if (!startupVisible) NumberEntryView(it) }
+
+        if (failed != null && player.overlay == PlayerOverlay.NONE && player.dialog == null && !startupVisible) {
+            PlaybackErrorOverlay(
+                channel = failed.channel,
+                failed = failed,
+                onRetry = vm::retry,
+                onNext = vm::zapNext,
+            )
+        } else if (nothingPlaying && player.overlay == PlayerOverlay.NONE && player.dialog == null && active) {
+            NothingPlayingPanel(onBrowse = { player.open(PlayerOverlay.SIDEBAR) }, onHome = { nav.push(TvRoute.Home) })
+        }
+
+        val motion = Telly.motion
+        // Overlays are composed only while the player is the visible screen, so focus can never wander into them
+        // from Settings or the Guide; their focus memory lives in TvPlayerState.
+        if (active) AnimatedVisibility(
+            visible = active && !startupVisible && player.overlay == PlayerOverlay.CONTROLS && channel != null,
+            enter = fadeIn(tween(motion.duration(motion.medium))),
+            exit = fadeOut(tween(motion.duration(motion.fast))),
+        ) {
+            val ch = channel ?: return@AnimatedVisibility
+            PlaybackControls(
+                channel = ch,
+                nowNext = nowNext,
+                playback = playback,
+                nowMillis = nowMillis,
+                times = times,
+                initialButton = player.controlsFocusedButton,
+                activityToken = player.controlsActivity,
+                simpleMode = settings.simpleMode,
+                onActivity = { player.controlsActivity++ },
+                onFocusedButton = { player.controlsFocusedButton = it },
+                onAutoHide = { if (player.overlay == PlayerOverlay.CONTROLS && player.dialog == null) closeOverlays() },
+                onPrevious = vm::zapPrevious,
+                onPlayPause = vm::togglePause,
+                onNext = vm::zapNext,
+                onFavorite = { vm.toggleFavorite() },
+                onInfo = { player.dialog = PlayerDialog.ChannelInfo(ch.id) },
+                onGuide = { nav.push(TvRoute.Guide) },
+                refocusToken = player.dialog == null,
+                buttonsGroup = overlayGroup,
+            )
+        }
+
+        if (active) AnimatedVisibility(
+            visible = active && !startupVisible && player.overlay == PlayerOverlay.SIDEBAR,
+            enter = slideInHorizontally(tween(motion.duration(motion.slow), easing = motion.enter)) { -it },
+            exit = slideOutHorizontally(tween(motion.duration(motion.medium), easing = motion.exit)) { -it },
+            modifier = Modifier.align(Alignment.CenterStart),
+        ) {
+            SidebarHost(
+                vm = vm,
+                player = player,
+                settings = settings,
+                screenWidth = screenWidth,
+                onTune = { picked ->
+                    vm.tune(picked, fromFilter = vm.state.value.lineupFilter)
+                    closeOverlays()
+                },
+                onSearch = { nav.push(TvRoute.Search) },
+            )
+        }
+
+        if (active) AnimatedVisibility(
+            visible = active && !startupVisible && player.overlay == PlayerOverlay.QUICK_ACTIONS,
+            enter = slideInHorizontally(tween(motion.duration(motion.slow), easing = motion.enter)) { it },
+            exit = slideOutHorizontally(tween(motion.duration(motion.medium), easing = motion.exit)) { it },
+            modifier = Modifier.align(Alignment.CenterEnd),
+        ) {
+            QuickActionsHost(
+                vm = vm,
+                player = player,
+                nav = nav,
+                settings = settings,
+                screenWidth = screenWidth,
+                nowMillis = nowMillis,
+                onClose = ::closeOverlays,
+                group = overlayGroup,
+            )
+        }
+
+        if (active) {
+            when (val d = player.dialog) {
+                is PlayerDialog.ChannelInfo -> ChannelInfoHost(
+                    channelId = d.channelId,
+                    vm = vm,
+                    settingsVm = settingsVm,
+                    browseVm = browseVm,
+                    toast = toast,
+                    onDismiss = ::dismissDialog,
+                )
+                PlayerDialog.ExitConfirm -> ExitConfirmDialog(onExit = onExit, onStay = ::dismissDialog)
+                null -> Unit
+            }
+        }
+
+        if (startupVisible) {
+            StartupScreen(
+                startup = state.startup,
+                onCancelSearch = vm::cancelStartupSearch,
+                onRetry = vm::retryStartup,
+                onBrowse = {
+                    player.browsingFromStartup = true
+                    player.open(PlayerOverlay.SIDEBAR)
+                },
+            )
+        }
+    }
+}
+
+/** "This channel is not working" over the (black) video, with Try again focused and Next channel beside it. */
+@Composable
+private fun PlaybackErrorOverlay(channel: Channel, failed: PlaybackState.Failed, onRetry: () -> Unit, onNext: () -> Unit) {
+    val c = Telly.colors
+    Box(Modifier.fillMaxSize().fullScrim(c.scrimStrong).containFocus(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = "${channel.number}  ${channel.name}",
+                style = Telly.type.title,
+                color = c.textSecondary,
+                modifier = Modifier.widthIn(max = 640.dp),
+                maxLines = 1,
+            )
+            ErrorPanel(
+                title = stringResource(Labels.failureMessage(failed.kind)),
+                message = stringResource(R.string.playback_error_hint),
+                primaryActionLabel = stringResource(R.string.action_retry),
+                onPrimaryAction = onRetry,
+                secondaryActionLabel = stringResource(R.string.action_next_channel),
+                onSecondaryAction = onNext,
+                icon = if (failed.kind == com.riyadm.tellybari.core.model.FailureKind.NO_NETWORK) TellyIcons.WifiOff else TellyIcons.TvOff,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SidebarHost(
+    vm: WatchViewModel,
+    player: TvPlayerState,
+    settings: AppSettings,
+    screenWidth: androidx.compose.ui.unit.Dp,
+    onTune: (Channel) -> Unit,
+    onSearch: () -> Unit,
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val lineup by vm.lineup.collectAsStateWithLifecycle()
+    val groups by vm.favoriteGroups.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val countries by vm.countries.collectAsStateWithLifecycle()
+    val languages by vm.languages.collectAsStateWithLifecycle()
+    var visibleIds by remember { mutableStateOf<List<Long>>(emptyList()) }
+    val nowPlaying by remember(visibleIds, settings.epgEnabled) { vm.nowPlaying(visibleIds) }.collectAsStateWithLifecycle(emptyMap())
+    val playingId = state.channel?.id
+    // Re-open on the playing channel after a channel change; otherwise restore where the viewer left off.
+    val initialFocus = remember {
+        val restore = player.sidebarLastChannelSeen == playingId
+        player.sidebarLastChannelSeen = playingId
+        if (restore) player.sidebarFocusedChannelId ?: playingId else playingId
+    }
+    val startInFilters = remember { player.sidebarStartInFilters.also { player.sidebarStartInFilters = false } }
+    ChannelSidebar(
+        data = SidebarData(
+            lineup = lineup,
+            filter = state.lineupFilter,
+            favoriteGroups = groups,
+            categories = categories,
+            countries = countries,
+            languages = languages,
+            nowPlaying = nowPlaying,
+            playingChannelId = playingId,
+        ),
+        screenWidth = screenWidth,
+        // Simple Mode's larger type needs the wide list to keep names readable.
+        widthFraction = if (settings.simpleMode) maxOf(settings.sidebarWidth.fraction, SidebarWidth.WIDE.fraction) else settings.sidebarWidth.fraction,
+        compactRows = settings.density == UiDensity.COMPACT,
+        initialFocusChannelId = initialFocus,
+        startInFilters = startInFilters,
+        onSelectFilter = vm::setLineupFilter,
+        onTune = onTune,
+        onToggleFavorite = { vm.toggleFavorite(it) },
+        onSearch = onSearch,
+        onFocusedChannel = { player.sidebarFocusedChannelId = it },
+        onVisibleChannelsChanged = { visibleIds = it },
+    )
+}
+
+@Composable
+private fun QuickActionsHost(
+    vm: WatchViewModel,
+    player: TvPlayerState,
+    nav: TvNavigator,
+    settings: AppSettings,
+    screenWidth: androidx.compose.ui.unit.Dp,
+    nowMillis: Long,
+    onClose: () -> Unit,
+    group: FocusRequester,
+) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val tracks by vm.tracks.collectAsStateWithLifecycle()
+    val diagnostics by vm.diagnostics.collectAsStateWithLifecycle()
+    val channel = state.channel
+    QuickActionsPanel(
+        data = QuickActionsData(
+            channel = channel,
+            tracks = tracks,
+            aspect = settings.aspectMode,
+            sleepEndsAt = state.sleepTimerEndsAt,
+            nowMillis = nowMillis,
+            simpleMode = settings.simpleMode,
+            showDiagnostics = !settings.simpleMode || settings.showDiagnosticsOverlay,
+            diagnostics = diagnostics,
+        ),
+        screenWidth = screenWidth,
+        initialItem = player.quickFocusedItem,
+        onFocusedItem = { player.quickFocusedItem = it },
+        refocusToken = player.dialog == null,
+        rootGroup = group,
+        callbacks = QuickActionsCallbacks(
+            onFavorite = { vm.toggleFavorite() },
+            onLastChannel = {
+                vm.previousChannel()
+                onClose()
+            },
+            onGuide = { nav.push(TvRoute.Guide) },
+            onAudio = vm::selectAudioTrack,
+            onSubtitle = vm::selectSubtitleTrack,
+            onAspect = vm::setAspectMode,
+            onSleep = vm::setSleepTimer,
+            onInfo = { channel?.let { player.dialog = PlayerDialog.ChannelInfo(it.id) } },
+            onHome = { nav.push(TvRoute.Home) },
+            onSettings = { nav.push(TvRoute.Settings) },
+        ),
+    )
+}
+
+@Composable
+private fun ChannelInfoHost(
+    channelId: Long,
+    vm: WatchViewModel,
+    settingsVm: SettingsViewModel,
+    browseVm: TvBrowseViewModel,
+    toast: TvToastState,
+    onDismiss: () -> Unit,
+) {
+    val resources = LocalResources.current
+    val state by vm.state.collectAsStateWithLifecycle()
+    val groups by vm.favoriteGroups.collectAsStateWithLifecycle()
+    val channel = state.channel?.takeIf { it.id == channelId }
+    if (channel == null) {
+        LaunchedEffect(Unit) { onDismiss() }
+        return
+    }
+    var groupsVersion by remember { mutableIntStateOf(0) }
+    val memberOf by remember(channelId, groupsVersion) { browseVm.groupsOf(channelId) }.collectAsStateWithLifecycle(null)
+    ChannelInfoDialog(
+        channel = channel,
+        favoriteGroups = groups,
+        memberOf = memberOf,
+        onDismiss = onDismiss,
+        actions = ChannelInfoActions(
+            onToggleFavorite = { vm.toggleFavorite(channel) },
+            onSetInGroup = { g, member -> browseVm.setInGroup(channel.id, g, member) { groupsVersion++ } },
+            onSetNumber = { n, result -> settingsVm.setCustomNumber(channel.id, n, result) },
+            onHide = {
+                settingsVm.setHidden(channel.id, true)
+                toast.show(resources.getString(com.riyadm.tellybari.feature.tv.R.string.tv_channel_hidden))
+                onDismiss()
+            },
+            onBlock = {
+                // A blocked channel must not keep playing: move on first, then block.
+                vm.zapNext()
+                settingsVm.setBlocked(channel.id, true)
+                toast.show(resources.getString(com.riyadm.tellybari.feature.tv.R.string.tv_channel_blocked))
+                onDismiss()
+            },
+        ),
+    )
+}
+
+/** Compact technical readout shown on top of the video when "Show playback details on screen" is on. */
+@Composable
+private fun DiagnosticsOverlay(vm: WatchViewModel, modifier: Modifier = Modifier) {
+    val d by vm.diagnostics.collectAsStateWithLifecycle()
+    val c = Telly.colors
+    val none = stringResource(R.string.diag_none)
+    val rows = diagnosticsRows(d, none).take(8)
+    Column(
+        modifier
+            .padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical)
+            .widthIn(max = 420.dp)
+            .background(c.scrimStrong, RoundedCornerShape(Telly.radius.md))
+            .padding(Telly.spacing.md),
+    ) {
+        for ((label, value) in rows) {
+            Text(text = "$label: $value", style = Telly.type.label, color = c.textPrimary, maxLines = 1)
+        }
+    }
+}

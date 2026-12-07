@@ -1,0 +1,629 @@
+package com.riyadm.tellybari.feature.tv.settings
+
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
+import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
+import com.riyadm.tellybari.core.designsystem.component.TellyListItem
+import com.riyadm.tellybari.core.designsystem.component.TellyTvSurface
+import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
+import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
+import com.riyadm.tellybari.core.designsystem.theme.Telly
+import com.riyadm.tellybari.core.model.FavoriteGroup
+import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.ui.watch.WatchViewModel
+import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
+import com.riyadm.tellybari.feature.tv.components.TvChannelRow
+import com.riyadm.tellybari.feature.tv.components.TvScreen
+import com.riyadm.tellybari.feature.tv.components.TvToastState
+import com.riyadm.tellybari.feature.tv.components.displayZone
+import com.riyadm.tellybari.feature.tv.components.rememberTimeFormat
+import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
+import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.launch
+import com.riyadm.tellybari.feature.tv.R as TvR
+
+/**
+ * Two-pane settings: sections on the left, the selected section's rows on the right. Moving through the sections
+ * previews them; Right (or OK) enters the rows; Left returns. Every row writes through immediately (no Save step).
+ * Sub-pages (pickers, lists) open in the right pane; Back closes them one at a time, then returns to the sections,
+ * then leaves Settings.
+ */
+@Composable
+fun TvSettings(
+    vm: SettingsViewModel,
+    watchVm: WatchViewModel,
+    browseVm: TvBrowseViewModel,
+    backup: BackupController,
+    toast: TvToastState,
+    onOpenHome: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val watch by watchVm.state.collectAsStateWithLifecycle()
+    val times = rememberTimeFormat(settings.displayZone())
+    val sections = visibleSections(settings)
+    var sectionName by rememberSaveable { mutableStateOf(SettingsSection.GENERAL.name) }
+    val section = SettingsSection.valueOf(sectionName).takeIf { it in sections } ?: SettingsSection.GENERAL
+    val pages = remember { mutableStateListOf<SettingsPage>() }
+    val returnKeys = remember { mutableStateListOf<String>() }
+    var restoreKey by remember { mutableStateOf<String?>(null) }
+    var dialog by remember { mutableStateOf<SettingsDialogState?>(null) }
+    var parentalUnlocked by remember { mutableStateOf(false) }
+    var rightHasFocus by remember { mutableStateOf(false) }
+    var lastRightKey by remember { mutableStateOf<String?>(null) }
+    var dialogWasOpen by remember { mutableStateOf(false) }
+    // Sections follow focus only when the viewer moves with Up/Down. When a focused row disappears (a sub-page or
+    // dialog opens/closes) Compose re-assigns focus by itself; that must never switch the section.
+    var lastSectionKeyAt by remember { mutableLongStateOf(0L) }
+    val sectionFocus = remember { SettingsSection.entries.associateWith { FocusRequester() } }
+    val rightEntry = remember { FocusRequester() }
+    val rightGroup = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) { backup.refreshDownloadsBackups() }
+
+    val sectionsState = androidx.compose.foundation.lazy.rememberLazyListState()
+
+    /** Back/Left to the section list: bring the selected section into view first (its row may be scrolled away). */
+    fun focusSections() {
+        if (sectionFocus[section]?.tryRequestFocus() == true) return
+        scope.launch {
+            sectionsState.scrollToItem(sections.indexOf(section).coerceAtLeast(0))
+            repeat(8) {
+                awaitFrame()
+                if (sectionFocus[section]?.tryRequestFocus() == true) return@launch
+            }
+        }
+    }
+
+    fun openPage(page: SettingsPage, fromKey: String) {
+        returnKeys += fromKey
+        pages += page
+        restoreKey = null
+    }
+
+    fun popPage() {
+        if (pages.isEmpty()) return
+        pages.removeAt(pages.lastIndex)
+        restoreKey = returnKeys.removeLastOrNull()
+    }
+
+    fun handleBack() {
+        when {
+            pages.isNotEmpty() -> popPage()
+            rightHasFocus -> focusSections()
+            else -> onBack()
+        }
+    }
+
+    val env = SettingsEnv(
+        vm = vm,
+        browseVm = browseVm,
+        settings = settings,
+        currentChannel = watch.channel,
+        backup = backup,
+        toast = toast,
+        times = times,
+        parentalUnlocked = parentalUnlocked,
+        openDialog = { dialog = it },
+        onOpenHome = onOpenHome,
+        clearImageCache = vm::clearImageCache,
+    )
+
+    TvScreen(title = stringResource(R.string.settings_title), onBack = ::handleBack) {
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl)) {
+            // Left: sections.
+            LazyColumn(
+                state = sectionsState,
+                contentPadding = PaddingValues(Telly.spacing.listFocusPadding),
+                modifier = Modifier
+                    .width(320.dp)
+                    .fillMaxHeight()
+                    .onPreviewKeyEvent { e ->
+                        val code = e.key.nativeKeyCode
+                        if (e.type == KeyEventType.KeyDown && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
+                            lastSectionKeyAt = SystemClock.uptimeMillis()
+                        }
+                        if (e.type == KeyEventType.KeyDown && code == KeyEvent.KEYCODE_DPAD_RIGHT) rightEntry.tryRequestFocus() else false
+                    },
+            ) {
+                itemsIndexed(sections, key = { _, s -> s.name }) { _, s ->
+                    TellyListItem(
+                        headline = sectionTitle(s),
+                        selected = s == section,
+                        onClick = { rightEntry.tryRequestFocus() },
+                        leading = { Icon(sectionIcon(s), contentDescription = null, modifier = Modifier.size(26.dp)) },
+                        modifier = Modifier
+                            .focusRequester(sectionFocus.getValue(s))
+                            .onFocusChanged {
+                                val byViewer = SystemClock.uptimeMillis() - lastSectionKeyAt < SECTION_FOLLOW_WINDOW_MS
+                                if (it.isFocused && s != section && byViewer) {
+                                    sectionName = s.name
+                                    pages.clear()
+                                    returnKeys.clear()
+                                }
+                            },
+                    )
+                }
+            }
+            // Right: the section or a sub-page.
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .onFocusChanged { rightHasFocus = it.hasFocus }
+                    .focusRequester(rightGroup)
+                    .focusRestorer()
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key.nativeKeyCode == KeyEvent.KEYCODE_DPAD_LEFT && pages.isEmpty()) {
+                            focusSections()
+                            true
+                        } else {
+                            false
+                        }
+                    },
+            ) {
+                when (val page = pages.lastOrNull() ?: SettingsPage.Section(section)) {
+                    is SettingsPage.Section -> ItemsPage(
+                        title = sectionTitle(page.section),
+                        items = sectionItems(page.section, env),
+                        entry = rightEntry,
+                        restoreKey = restoreKey,
+                        header = if (page.section == SettingsSection.ABOUT) {
+                            { TellyBariLockup(height = 40.dp, modifier = Modifier.padding(bottom = Telly.spacing.md)) }
+                        } else {
+                            null
+                        },
+                        onOpen = { item, p -> openPage(p, item.key) },
+                        onOpenChoice = { item -> openPage(SettingsPage.Choice(page.section, item.key), item.key) },
+                        onItemFocused = { lastRightKey = it },
+                    )
+                    is SettingsPage.Choice -> {
+                        val item = sectionItems(page.section, env).firstOrNull { it.key == page.itemKey } as? SettingItem.Choice
+                        if (item == null) {
+                            LaunchedEffect(Unit) { popPage() }
+                        } else {
+                            ChoicePage(item, rightEntry) { id ->
+                                item.onChoose(id)
+                                popPage()
+                            }
+                        }
+                    }
+                    SettingsPage.HiddenChannels -> ChannelUndoPage(
+                        title = stringResource(R.string.settings_hidden_channels),
+                        channelsFlow = vm.hiddenChannels,
+                        emptyText = stringResource(R.string.settings_none_hidden),
+                        actionLabel = stringResource(R.string.action_unhide_channel),
+                        entry = rightEntry,
+                        onAction = { vm.setHidden(it, false) },
+                    )
+                    SettingsPage.BlockedChannels -> ChannelUndoPage(
+                        title = stringResource(R.string.settings_blocked_channels),
+                        channelsFlow = vm.blockedChannels,
+                        emptyText = stringResource(R.string.settings_none_blocked),
+                        actionLabel = stringResource(R.string.action_unblock_channel),
+                        entry = rightEntry,
+                        onAction = { vm.setBlocked(it, false) },
+                    )
+                    SettingsPage.FavoriteGroups -> {
+                        val groups by vm.favoriteGroups.collectAsStateWithLifecycle()
+                        val favoritesLabel = stringResource(R.string.filter_favorites)
+                        ItemsPage(
+                            title = stringResource(R.string.settings_favorite_groups),
+                            items = listOf<SettingItem>(
+                                SettingItem.Action("new", stringResource(R.string.settings_new_group), icon = TellyIcons.Plus) {
+                                    dialog = SettingsDialogState.Text(TextKind.NEW_GROUP)
+                                },
+                            ) + groups.sortedBy { it.position }.map { g ->
+                                SettingItem.Link(
+                                    "g${g.id}",
+                                    if (g.id == FavoriteGroup.DEFAULT_ID) favoritesLabel else g.name,
+                                    SettingsPage.FavoriteGroup(g.id),
+                                    summary = pluralStringResource(R.plurals.channel_count, g.channelCount, g.channelCount),
+                                    icon = TellyIcons.Star,
+                                )
+                            },
+                            entry = rightEntry,
+                            restoreKey = restoreKey,
+                            onOpen = { item, p -> openPage(p, item.key) },
+                            onOpenChoice = {},
+                            onItemFocused = { lastRightKey = it },
+                        )
+                    }
+                    is SettingsPage.FavoriteGroup -> {
+                        val groups by vm.favoriteGroups.collectAsStateWithLifecycle()
+                        val group = groups.firstOrNull { it.id == page.id }
+                        val isDefault = page.id == FavoriteGroup.DEFAULT_ID
+                        val name = if (isDefault) stringResource(R.string.filter_favorites) else group?.name.orEmpty()
+                        ItemsPage(
+                            title = name,
+                            items = buildList {
+                                add(SettingItem.Link("reorder", stringResource(TvR.string.tv_reorder), SettingsPage.ReorderGroup(page.id), icon = TellyIcons.DragHandle))
+                                if (!isDefault && group != null) {
+                                    add(SettingItem.Action("rename", stringResource(R.string.action_rename), icon = TellyIcons.Edit) {
+                                        dialog = SettingsDialogState.Text(TextKind.RENAME_GROUP, page.id, group.name)
+                                    })
+                                    add(SettingItem.Action("delete", stringResource(R.string.action_delete), icon = TellyIcons.Delete) {
+                                        dialog = SettingsDialogState.DeleteGroup(page.id, group.name)
+                                    })
+                                }
+                            },
+                            entry = rightEntry,
+                            restoreKey = restoreKey,
+                            onOpen = { item, p -> openPage(p, item.key) },
+                            onOpenChoice = {},
+                            onItemFocused = { lastRightKey = it },
+                        )
+                    }
+                    is SettingsPage.ReorderGroup -> ReorderPage(page.id, browseVm, rightEntry)
+                    SettingsPage.Playlists -> {
+                        val sources by vm.playlistSources.collectAsStateWithLifecycle()
+                        val on = stringResource(R.string.settings_on)
+                        val off = stringResource(R.string.settings_off)
+                        val items = listOf<SettingItem>(
+                            SettingItem.Action("add", stringResource(R.string.settings_add_playlist), icon = TellyIcons.Plus) {
+                                dialog = SettingsDialogState.Text(TextKind.ADD_PLAYLIST)
+                            },
+                        ) + sources.map { p ->
+                            SettingItem.Action(
+                                "p${p.id}",
+                                playlistLabel(p),
+                                summary = (if (p.enabled) on else off) + " · " + pluralStringResource(R.plurals.channel_count, p.channelCount, p.channelCount),
+                                icon = TellyIcons.Playlist,
+                            ) { dialog = SettingsDialogState.Playlist(p) }
+                        }
+                        ItemsPage(stringResource(R.string.settings_playlists), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {}, onItemFocused = { lastRightKey = it })
+                    }
+                    SettingsPage.EpgSources -> {
+                        val sources by vm.epgSources.collectAsStateWithLifecycle()
+                        val on = stringResource(R.string.settings_on)
+                        val off = stringResource(R.string.settings_off)
+                        val fromPlaylist = stringResource(R.string.settings_epg_source_playlist)
+                        val items = listOf<SettingItem>(
+                            SettingItem.Action("add", stringResource(R.string.settings_add_epg), icon = TellyIcons.Plus) {
+                                dialog = SettingsDialogState.Text(TextKind.ADD_EPG)
+                            },
+                        ) + sources.map { e ->
+                            SettingItem.Action(
+                                "e${e.id}",
+                                e.url.substringAfter("://").substringBefore('?'),
+                                summary = listOfNotNull(if (e.enabled) on else off, fromPlaylist.takeIf { e.fromPlaylist }).joinToString(" · "),
+                                icon = TellyIcons.Guide,
+                            ) { dialog = SettingsDialogState.Epg(e) }
+                        }
+                        ItemsPage(stringResource(R.string.settings_epg_sources), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {}, onItemFocused = { lastRightKey = it })
+                    }
+                    SettingsPage.LockedCategories -> {
+                        val categories by vm.categories.collectAsStateWithLifecycle()
+                        val items = categories.map { f ->
+                            SettingItem.Toggle("c${f.id}", settingsCategoryLabel(f.id), f.id in settings.restrictedCategories) { on ->
+                                vm.update { s -> s.copy(restrictedCategories = if (on) s.restrictedCategories + f.id else s.restrictedCategories - f.id) }
+                            }
+                        }
+                        ItemsPage(stringResource(R.string.settings_parental_categories), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {}, onItemFocused = { lastRightKey = it })
+                    }
+                    SettingsPage.Libraries -> {
+                        val license = stringResource(TvR.string.tv_apache_license)
+                        ItemsPage(
+                            stringResource(R.string.about_third_party),
+                            ThirdPartyLibraries.mapIndexed { i, name -> SettingItem.Info("lib$i", name, license) },
+                            rightEntry,
+                            restoreKey,
+                            onOpen = { _, _ -> },
+                            onOpenChoice = {},
+                            onItemFocused = { lastRightKey = it },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Start with the selected section focused.
+    LaunchedEffect(Unit) {
+        repeat(8) {
+            awaitFrame()
+            if (sectionFocus.getValue(section).tryRequestFocus()) return@LaunchedEffect
+        }
+    }
+    // After a sub-page opens or closes, focus its first row or the row that opened it.
+    LaunchedEffect(pages.size) {
+        if (pages.isEmpty() && restoreKey == null) return@LaunchedEffect
+        repeat(8) {
+            awaitFrame()
+            if (rightEntry.tryRequestFocus()) return@LaunchedEffect
+        }
+    }
+
+    // A closed dialog took its focused button with it: put focus back on the row that opened it.
+    LaunchedEffect(dialog == null) {
+        if (dialog != null) {
+            dialogWasOpen = true
+            return@LaunchedEffect
+        }
+        if (!dialogWasOpen) return@LaunchedEffect
+        dialogWasOpen = false
+        repeat(8) {
+            awaitFrame()
+            if (rightEntry.tryRequestFocus()) return@LaunchedEffect
+        }
+    }
+
+    dialog?.let { d ->
+        SettingsDialogHost(
+            dialog = d,
+            vm = vm,
+            backup = backup,
+            toast = toast,
+            onUnlocked = { parentalUnlocked = true },
+            onGroupDeleted = { popPage() },
+            onDismiss = {
+                // Hand focus back to the row that opened the dialog before the dialog leaves composition.
+                restoreKey = lastRightKey
+                rightGroup.tryRequestFocus()
+                dialog = null
+            },
+        )
+    }
+}
+
+/** A list of setting rows. [entry] is attached to the row to focus when entering the page. */
+@Composable
+private fun ItemsPage(
+    title: String,
+    items: List<SettingItem>,
+    entry: FocusRequester,
+    restoreKey: String?,
+    onOpen: (SettingItem, SettingsPage) -> Unit,
+    onOpenChoice: (SettingItem.Choice) -> Unit,
+    header: (@Composable () -> Unit)? = null,
+    onItemFocused: (String) -> Unit = {},
+) {
+    PageTitle(title)
+    val entryIndex = items.indexOfFirst { it.key == restoreKey }.coerceAtLeast(0)
+    LazyColumn(
+        contentPadding = PaddingValues(start = Telly.spacing.listFocusPadding, end = Telly.spacing.listFocusPadding, top = Telly.spacing.listFocusPadding, bottom = 48.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        if (header != null) item(key = "header") { header() }
+        itemsIndexed(items, key = { _, it -> it.key }) { i, item ->
+            SettingRow(
+                item = item,
+                modifier = (if (i == entryIndex) Modifier.focusRequester(entry) else Modifier)
+                    .onFocusChanged { if (it.isFocused) onItemFocused(item.key) },
+                onOpen = { onOpen(item, it) },
+                onOpenChoice = { onOpenChoice(item as SettingItem.Choice) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun PageTitle(title: String) {
+    Text(
+        text = title,
+        style = Telly.type.headline,
+        color = Telly.colors.textPrimary,
+        modifier = Modifier.padding(start = Telly.spacing.lg, bottom = Telly.spacing.sm).semantics { heading() },
+    )
+}
+
+@Composable
+private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsPage) -> Unit, onOpenChoice: () -> Unit) {
+    when (item) {
+        is SettingItem.Toggle -> TellyListItem(
+            headline = item.title,
+            supporting = item.summary,
+            onClick = { item.onToggle(!item.checked) },
+            trailing = { OnOffPill(item.checked) },
+            modifier = modifier,
+        )
+        is SettingItem.Choice -> TellyListItem(
+            headline = item.title,
+            supporting = listOfNotNull(item.value, item.summary).joinToString(" · "),
+            onClick = onOpenChoice,
+            trailing = { Icon(TellyIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(22.dp)) },
+            modifier = modifier,
+        )
+        is SettingItem.Action -> TellyListItem(
+            headline = item.title,
+            supporting = item.summary,
+            onClick = item.onClick,
+            enabled = item.enabled,
+            leading = item.icon?.let { icon -> { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) } },
+            modifier = modifier,
+        )
+        is SettingItem.Link -> TellyListItem(
+            headline = item.title,
+            supporting = item.summary,
+            onClick = { onOpen(item.page) },
+            leading = item.icon?.let { icon -> { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) } },
+            trailing = { Icon(TellyIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(22.dp)) },
+            modifier = modifier,
+        )
+        is SettingItem.Info -> InfoRow(item, modifier)
+    }
+}
+
+/** "On"/"Off" written out, with a filled/outlined pill: state is never colour alone. */
+@Composable
+private fun OnOffPill(on: Boolean) {
+    val content = LocalContentColor.current
+    val c = Telly.colors
+    Text(
+        text = stringResource(if (on) R.string.settings_on else R.string.settings_off),
+        style = Telly.type.label,
+        color = if (on) c.onAccent else content,
+        modifier = Modifier
+            .then(if (on) Modifier.background(c.accentBright, CircleShape) else Modifier.border(1.5.dp, content.copy(alpha = 0.6f), CircleShape))
+            .padding(horizontal = Telly.spacing.md, vertical = Telly.spacing.xs),
+    )
+}
+
+/** Read-only text row. Focusable (OK does nothing) so long pages scroll with the D-pad. */
+@Composable
+private fun InfoRow(item: SettingItem.Info, modifier: Modifier) {
+    TellyTvSurface(onClick = {}, modifier = modifier.fillMaxWidth(), variant = TellyFocusVariant.Row) {
+        Column(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.sm)) {
+            Text(text = item.title, style = Telly.type.rowTitle, color = LocalContentColor.current)
+            item.text?.let { Text(text = it, style = Telly.type.body, color = secondaryContentColor()) }
+        }
+    }
+}
+
+@Composable
+private fun ChoicePage(item: SettingItem.Choice, entry: FocusRequester, onChoose: (String) -> Unit) {
+    PageTitle(item.title)
+    item.summary?.let {
+        Text(text = it, style = Telly.type.caption, color = Telly.colors.textSecondary, modifier = Modifier.padding(start = Telly.spacing.lg, bottom = Telly.spacing.sm))
+    }
+    val selectedIndex = item.options.indexOfFirst { it.first == item.selectedId }.coerceAtLeast(0)
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 3).coerceAtLeast(0))
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(start = Telly.spacing.listFocusPadding, end = Telly.spacing.listFocusPadding, top = Telly.spacing.listFocusPadding, bottom = 48.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        itemsIndexed(item.options, key = { _, o -> o.first }) { i, (id, label) ->
+            TellyListItem(
+                headline = label,
+                selected = id == item.selectedId,
+                onClick = { onChoose(id) },
+                modifier = if (i == selectedIndex) Modifier.focusRequester(entry) else Modifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChannelUndoPage(
+    title: String,
+    channelsFlow: kotlinx.coroutines.flow.StateFlow<List<com.riyadm.tellybari.core.model.Channel>>,
+    emptyText: String,
+    actionLabel: String,
+    entry: FocusRequester,
+    onAction: (Long) -> Unit,
+) {
+    val channels by channelsFlow.collectAsStateWithLifecycle()
+    PageTitle(title)
+    if (channels.isEmpty()) {
+        // Keep a focus target so Back/Left behave and the viewer is not stranded.
+        InfoRow(SettingItem.Info("empty", emptyText), Modifier.focusRequester(entry))
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(Telly.spacing.listFocusPadding), modifier = Modifier.fillMaxSize()) {
+        itemsIndexed(channels, key = { _, c -> c.id }) { i, ch ->
+            TvChannelRow(
+                channel = ch,
+                onClick = { onAction(ch.id) },
+                nowTitle = actionLabel,
+                modifier = if (i == 0) Modifier.focusRequester(entry) else Modifier,
+                trailing = { Icon(TellyIcons.Eye, contentDescription = null, modifier = Modifier.size(22.dp)) },
+            )
+        }
+    }
+}
+
+/** Favourite group order: OK picks a channel up, Up/Down move it, OK or Back puts it down. Saved on every move. */
+@Composable
+private fun ReorderPage(groupId: Long, browseVm: TvBrowseViewModel, entry: FocusRequester) {
+    val channels by remember(groupId) { browseVm.favoritesIn(groupId) }.collectAsStateWithLifecycle(emptyList())
+    var moving by remember { mutableStateOf<Long?>(null) }
+    BackHandler(enabled = moving != null) { moving = null }
+    PageTitle(stringResource(TvR.string.tv_reorder))
+    Text(
+        text = stringResource(if (moving == null) TvR.string.tv_reorder_hint_pick else TvR.string.tv_reorder_hint_move),
+        style = Telly.type.body,
+        color = Telly.colors.textSecondary,
+        modifier = Modifier.padding(start = Telly.spacing.lg, bottom = Telly.spacing.sm),
+    )
+    if (channels.isEmpty()) {
+        InfoRow(SettingItem.Info("empty", stringResource(R.string.favorites_empty)), Modifier.focusRequester(entry))
+        return
+    }
+    LazyColumn(contentPadding = PaddingValues(Telly.spacing.listFocusPadding), modifier = Modifier.fillMaxSize()) {
+        itemsIndexed(channels, key = { _, c -> c.id }) { i, ch ->
+            val isMoving = moving == ch.id
+            Box(
+                Modifier.onPreviewKeyEvent { e ->
+                    val code = e.key.nativeKeyCode
+                    if (isMoving && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
+                        if (e.type == KeyEventType.KeyDown) browseVm.move(groupId, channels, ch.id, if (code == KeyEvent.KEYCODE_DPAD_UP) -1 else 1)
+                        true
+                    } else {
+                        false
+                    }
+                },
+            ) {
+                TvChannelRow(
+                    channel = ch,
+                    onClick = { moving = if (isMoving) null else ch.id },
+                    nowTitle = if (isMoving) stringResource(TvR.string.tv_reorder_moving) else null,
+                    modifier = if (i == 0) Modifier.focusRequester(entry) else Modifier,
+                    trailing = {
+                        Icon(
+                            if (isMoving) TellyIcons.DragHandle else TellyIcons.ChevronRight,
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    },
+                )
+            }
+        }
+    }
+}
+
+private const val SECTION_FOLLOW_WINDOW_MS = 700L

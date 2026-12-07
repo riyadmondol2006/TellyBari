@@ -3,6 +3,40 @@
 What is not implemented, not reliable, or only partly tested. Controls for anything listed as not implemented are not
 shown in the app (AGENTS.md rule 6).
 
+## TV interface (`:feature:tv`)
+
+### Not shown on TV
+- **Check channels in the background** (`AppSettings.backgroundValidation`): not implemented by the data layer yet,
+  so the switch is hidden.
+- **Backup / restore on Android 8–9 TVs without a document picker**: Android TV ships a *stub* that claims the
+  document-picker intents but only shows "You don't have an app that can do this". TellyBari ignores the stub; on
+  Android 10+ it then writes backups to `Download/` through MediaStore (no permission) and restores from the backups
+  it saved there. On Android 8–9 without a real picker both rows are hidden.
+- **Restore from Downloads only lists backups this installation saved.** Without storage permission Android returns
+  only the app's own MediaStore files, so after clearing app data or reinstalling, older backup files in `Download/`
+  are not listed (the Restore row is hidden until a new backup exists). A TV with a real document picker can still
+  open any file.
+
+### Behaviour worth knowing
+- **The Guide key (`KEYCODE_GUIDE`) did not reach the app on the Google TV emulator** (the system handled it). The
+  guide is reachable from quick actions, playback controls, Home and any remappable button. Not checked on hardware.
+- **Search shows at most 200 results** (`SearchViewModel.MAX_RESULTS`).
+- **Changing the app language recreates the activity**, so the stream restarts once.
+- **The video keeps playing under Home, Guide, Settings and Search** (they are opaque, so it is not visible); HOME /
+  leaving the app stops playback.
+- **Sleep-timer "minutes left"** in quick actions is rounded to the nearest minute.
+- **Emulator only:** after changing the display size at runtime (`adb shell wm size` / `wm density`) the Google TV
+  emulator once kept a stale video layer and stopped delivering D-pad events to the app (they did not appear in the
+  input dispatcher's queue); a cold boot fixed it. Cause not determined; not seen with a fixed display size.
+
+### Not tested (see docs/tv-ui.md › Testing)
+- Real Android TV / Google TV hardware and physical remotes (true auto-repeat timing, CH+/CH−, Guide, Last-channel and
+  media keys from a real remote), 4K output, Android 8–12 TVs.
+- TalkBack on TV.
+- The notification-permission dialog for reminders (the permission was already granted on the emulator image).
+- A real document picker; favourite-group create/rename/delete/reorder; custom channel numbers; adding channel lists
+  and guide sources by URL; the sleep timer running out (goodnight screen); the playback-details overlay.
+
 ## Phone / tablet interface (`:feature:mobile`)
 
 ### Not shown on mobile

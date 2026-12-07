@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Player -->
+    <string name="tv_nothing_playing">দেখা শুরু করতে একটি চ্যানেল বেছে নিন।</string>
+    <string name="tv_channel_hidden">চ্যানেলটি লুকানো হয়েছে। সেটিংস › চ্যানেল থেকে আবার দেখাতে পারবেন।</string>
+    <string name="tv_channel_blocked">চ্যানেলটি ব্লক করা হয়েছে। সেটিংস › চ্যানেল থেকে আনব্লক করতে পারবেন।</string>
+    <string name="tv_unavailable">জানা নেই</string>
+    <string name="tv_favorite_groups_action">প্রিয় গ্রুপ</string>
+
+    <string name="tv_lists">তালিকা</string>
+
+    <!-- Number keypad -->
+    <string name="tv_keypad_delete">শেষ সংখ্যাটি মুছুন</string>
+    <plurals name="tv_pin_digits_entered">
+        <item quantity="one">%2$dটির মধ্যে %1$dটি সংখ্যা দেওয়া হয়েছে</item>
+        <item quantity="other">%2$dটির মধ্যে %1$dটি সংখ্যা দেওয়া হয়েছে</item>
+    </plurals>
+
+    <!-- Guide -->
+    <string name="tv_reminder_needs_notifications">অনুষ্ঠানের রিমাইন্ডার পেতে TellyBari-কে নোটিফিকেশনের অনুমতি দিন।</string>
+
+    <!-- Settings -->
+    <string name="tv_open_home">হোম স্ক্রিন খুলুন</string>
+    <string name="tv_backup_to_downloads">এই ডিভাইসের Downloads ফোল্ডারে রাখা হবে</string>
+    <string name="tv_backup_saved_to">ব্যাকআপ রাখা হয়েছে: %1$s</string>
+    <string name="tv_backup_failed">ব্যাকআপ রাখা যায়নি।</string>
+    <string name="tv_restore_from_downloads">Downloads-এ TellyBari-র রাখা একটি ব্যাকআপ বেছে নিন</string>
+    <string name="tv_restore_read_failed">ব্যাকআপ ফাইলটি খোলা যায়নি।</string>
+    <string name="tv_turn_on">চালু করুন</string>
+    <string name="tv_turn_off">বন্ধ করুন</string>
+    <string name="tv_delete_group_confirm">গ্রুপটি মুছবেন? চ্যানেলগুলো আপনার চ্যানেল তালিকায় থেকে যাবে।</string>
+    <string name="tv_reorder">ক্রম বদলান</string>
+    <string name="tv_reorder_hint_pick">একটি চ্যানেলে OK চেপে সেটি তুলে নিন।</string>
+    <string name="tv_reorder_hint_move">▲ ▼ চেপে সরান, তারপর OK চেপে রাখুন।</string>
+    <string name="tv_reorder_moving">সরানো হচ্ছে…</string>
+    <string name="tv_pin_set">পিন লক চালু আছে</string>
+    <string name="tv_pin_removed">পিন লক বন্ধ আছে</string>
+    <string name="tv_about_license_title">লাইসেন্স</string>
+    <string name="tv_about_channels_title">চ্যানেল</string>
+    <string name="tv_apache_license">Apache License 2.0</string>
+</resources>
