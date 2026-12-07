@@ -46,4 +46,9 @@
     <string name="tv_about_license_title">License</string>
     <string name="tv_about_channels_title">Channels</string>
     <string name="tv_apache_license">Apache License 2.0</string>
+    <!-- Remote help (elderly-friendliness review) -->
+    <!-- Key legend chip for a non-default "Press and hold OK" setting, e.g. "Hold OK  Open program guide". -->
+    <string name="tv_key_hint_hold_ok">Hold OK  %1$s</string>
+    <!-- Heading of the key legend in the playback controls: what the keys do once the controls are closed. -->
+    <string name="tv_legend_while_watching">While watching</string>
 </resources>

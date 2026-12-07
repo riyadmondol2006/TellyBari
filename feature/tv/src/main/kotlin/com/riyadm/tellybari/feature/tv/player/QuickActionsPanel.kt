@@ -2,9 +2,6 @@ package com.riyadm.tellybari.feature.tv.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,16 +13,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -55,6 +52,7 @@ import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.languageLabel
 import com.riyadm.tellybari.feature.tv.components.FocusOnShow
 import com.riyadm.tellybari.feature.tv.components.containFocus
+import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
 
 /** Sleep timer choices in minutes (0 = off). */
 val SleepTimerChoices = listOf(0, 15, 30, 45, 60, 90, 120)
@@ -66,9 +64,8 @@ data class QuickActionsData(
     val sleepEndsAt: Long?,
     val nowMillis: Long,
     val simpleMode: Boolean,
-    /** Playback details row (not in Simple Mode unless the diagnostics overlay setting is on). */
-    val showDiagnostics: Boolean,
-    val diagnostics: PlaybackDiagnostics,
+    /** The channel is playing, so its audio / subtitle tracks are known (otherwise those rows are left out). */
+    val tracksKnown: Boolean = true,
 )
 
 class QuickActionsCallbacks(
@@ -80,16 +77,18 @@ class QuickActionsCallbacks(
     val onAspect: (AspectMode) -> Unit,
     val onSleep: (Int?) -> Unit,
     val onInfo: () -> Unit,
-    val onHome: () -> Unit,
     val onSettings: () -> Unit,
+    /** Turns Simple Mode on or off right away. */
+    val onSimpleMode: (Boolean) -> Unit,
 )
 
-private enum class QuickPage { ROOT, AUDIO, SUBTITLES, ASPECT, SLEEP, DIAGNOSTICS }
+private enum class QuickPage { ROOT, AUDIO, SUBTITLES, ASPECT, SLEEP }
 
 /**
- * Quick actions (Right / Menu by default): a compact panel on the right with the things viewers change while
- * watching. Sub-choices (audio, subtitles, picture size, sleep timer, playback details) open inside the panel; Back
- * returns to the list with focus on the row that opened them, then closes the panel.
+ * Quick actions ("Options", Right / Menu by default): a compact panel on the right with the things viewers change
+ * while watching. Sub-choices (audio, subtitles, picture size, sleep timer) open inside the panel; Back returns to the
+ * list with focus on the row that opened them, then closes the panel. Technical playback details live in
+ * Settings › Advanced.
  */
 @Composable
 fun QuickActionsPanel(
@@ -169,13 +168,13 @@ fun QuickActionsPanel(
                         page = QuickPage.ROOT
                     },
                 )
-                QuickPage.DIAGNOSTICS -> DiagnosticsPage(data.diagnostics)
             }
         }
     }
 }
 
 const val ITEM_FAVORITE = "favorite"
+const val ITEM_SIMPLE = "simple"
 const val ITEM_LAST = "last"
 const val ITEM_GUIDE = "guide"
 const val ITEM_AUDIO = "audio"
@@ -183,9 +182,7 @@ const val ITEM_SUBTITLES = "subtitles"
 const val ITEM_ASPECT = "aspect"
 const val ITEM_SLEEP = "sleep"
 const val ITEM_INFO = "info"
-const val ITEM_HOME = "home"
 const val ITEM_SETTINGS = "settings"
-const val ITEM_DIAGNOSTICS = "diagnostics"
 
 private data class QuickItem(
     val key: String,
@@ -224,58 +221,90 @@ private fun RootPage(
     val ch = data.channel
     val audioSelected = data.tracks.audio.firstOrNull { it.isSelected }
     val subtitleSelected = data.tracks.subtitles.firstOrNull { it.isSelected }?.takeUnless { data.tracks.subtitlesOff }
+    val favorite = ch?.let {
+        QuickItem(
+            ITEM_FAVORITE,
+            if (it.isFavorite) TellyIcons.Star else TellyIcons.StarOutline,
+            stringResource(if (it.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite),
+            onClick = cb.onFavorite,
+        )
+    }
+    val simple = QuickItem(
+        ITEM_SIMPLE,
+        TellyIcons.Accessibility,
+        stringResource(R.string.simple_mode_quick_toggle),
+        // The state is written out ("On — bigger text, fewer menus"), never shown by colour alone.
+        value = stringResource(if (data.simpleMode) R.string.simple_mode_quick_on else R.string.simple_mode_quick_off),
+    ) { cb.onSimpleMode(!data.simpleMode) }
+    val settings = QuickItem(ITEM_SETTINGS, TellyIcons.Settings, stringResource(R.string.quick_settings), onClick = cb.onSettings)
+    val last = QuickItem(ITEM_LAST, TellyIcons.PreviousChannel, stringResource(R.string.quick_previous_channel), onClick = cb.onLastChannel)
+    val guide = QuickItem(ITEM_GUIDE, TellyIcons.Guide, stringResource(R.string.quick_guide), onClick = cb.onGuide)
+    val sleep = QuickItem(ITEM_SLEEP, TellyIcons.SleepTimer, stringResource(R.string.quick_sleep), value = sleepSummary(data), opensPage = true) {
+        onOpen(ITEM_SLEEP, QuickPage.SLEEP)
+    }
     val all = buildList {
-        if (ch != null) {
-            add(
-                QuickItem(
-                    ITEM_FAVORITE,
-                    if (ch.isFavorite) TellyIcons.Star else TellyIcons.StarOutline,
-                    stringResource(if (ch.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite),
-                    onClick = cb.onFavorite,
-                ),
-            )
+        if (data.simpleMode) {
+            // Simple Mode: six rows, the everyday ones.
+            favorite?.let(::add)
+            add(simple)
+            add(last)
+            add(guide)
+            add(sleep)
+            add(settings)
+            return@buildList
         }
-        add(QuickItem(ITEM_LAST, TellyIcons.PreviousChannel, stringResource(R.string.quick_previous_channel), onClick = cb.onLastChannel))
-        add(QuickItem(ITEM_GUIDE, TellyIcons.Guide, stringResource(R.string.quick_guide), onClick = cb.onGuide))
-        if (!data.simpleMode && ch != null) {
-            val audioCount = data.tracks.audio.size
+        favorite?.let(::add)
+        add(simple)
+        add(settings)
+        add(last)
+        add(guide)
+        if (ch != null && data.tracksKnown) {
+            val audio = data.tracks.audio
             add(
-                QuickItem(
-                    ITEM_AUDIO, TellyIcons.AudioTrack, stringResource(R.string.quick_audio),
-                    value = if (audioCount <= 1) stringResource(R.string.no_audio_options) else audioSelected?.let { trackLabel(it, data.tracks.audio.indexOf(it)) } ?: stringResource(R.string.track_auto),
-                    enabled = audioCount > 1,
-                    opensPage = audioCount > 1,
-                ) { onOpen(ITEM_AUDIO, QuickPage.AUDIO) },
+                if (audio.size <= 1) {
+                    // Nothing to choose: one plain status row ("One audio track"), full contrast, never cut short. It stays
+                    // focusable so the list reads top to bottom; OK does nothing.
+                    QuickItem(ITEM_AUDIO, TellyIcons.AudioTrack, stringResource(R.string.track_single_audio)) {}
+                } else {
+                    QuickItem(
+                        ITEM_AUDIO, TellyIcons.AudioTrack, stringResource(R.string.quick_audio),
+                        value = audioSelected?.let { trackLabel(it, audio.indexOf(it)) } ?: stringResource(R.string.track_auto),
+                        opensPage = true,
+                    ) { onOpen(ITEM_AUDIO, QuickPage.AUDIO) }
+                },
             )
             val subs = data.tracks.subtitles
             add(
-                QuickItem(
-                    ITEM_SUBTITLES, TellyIcons.Subtitles, stringResource(R.string.quick_subtitles),
-                    value = if (subs.isEmpty()) stringResource(R.string.no_subtitle_options) else subtitleSelected?.let { trackLabel(it, subs.indexOf(it)) } ?: stringResource(R.string.track_off),
-                    enabled = subs.isNotEmpty(),
-                    opensPage = subs.isNotEmpty(),
-                ) { onOpen(ITEM_SUBTITLES, QuickPage.SUBTITLES) },
+                if (subs.isEmpty()) {
+                    QuickItem(ITEM_SUBTITLES, TellyIcons.Subtitles, stringResource(R.string.track_no_subtitles)) {}
+                } else {
+                    QuickItem(
+                        ITEM_SUBTITLES, TellyIcons.Subtitles, stringResource(R.string.quick_subtitles),
+                        value = subtitleSelected?.let { trackLabel(it, subs.indexOf(it)) } ?: stringResource(R.string.track_off),
+                        opensPage = true,
+                    ) { onOpen(ITEM_SUBTITLES, QuickPage.SUBTITLES) }
+                },
             )
+        }
+        if (ch != null) {
             add(
                 QuickItem(ITEM_ASPECT, TellyIcons.AspectRatio, stringResource(R.string.quick_aspect), value = stringResource(Labels.aspectRes(data.aspect)), opensPage = true) {
                     onOpen(ITEM_ASPECT, QuickPage.ASPECT)
                 },
             )
         }
-        add(QuickItem(ITEM_SLEEP, TellyIcons.SleepTimer, stringResource(R.string.quick_sleep), value = sleepSummary(data), opensPage = true) { onOpen(ITEM_SLEEP, QuickPage.SLEEP) })
-        if (!data.simpleMode) {
-            if (ch != null) add(QuickItem(ITEM_INFO, TellyIcons.Info, stringResource(R.string.quick_channel_info), onClick = cb.onInfo))
-            add(QuickItem(ITEM_HOME, TellyIcons.Home, stringResource(R.string.home_title), onClick = cb.onHome))
-        }
-        add(QuickItem(ITEM_SETTINGS, TellyIcons.Settings, stringResource(R.string.quick_settings), onClick = cb.onSettings))
-        if (data.showDiagnostics && ch != null) {
-            add(QuickItem(ITEM_DIAGNOSTICS, TellyIcons.Tune, stringResource(R.string.quick_diagnostics), opensPage = true) { onOpen(ITEM_DIAGNOSTICS, QuickPage.DIAGNOSTICS) })
-        }
+        add(sleep)
+        if (ch != null) add(QuickItem(ITEM_INFO, TellyIcons.Info, stringResource(R.string.quick_channel_info), onClick = cb.onInfo))
     }
+    val targetIndex = all.indexOfFirst { it.key == focusKey }.coerceAtLeast(0)
+    val target = all[targetIndex].key
     val requester = remember { FocusRequester() }
-    val target = all.firstOrNull { it.key == focusKey }?.key ?: all.first().key
+    val firstRow = remember { FocusRequester() }
+    // Start scrolled so the remembered row is composed: a lazy row that is not on screen cannot take focus.
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (targetIndex - 2).coerceAtLeast(0))
     PanelTitle(stringResource(R.string.quick_actions_title), data.channel?.name)
     LazyColumn(
+        state = listState,
         contentPadding = PaddingValues(vertical = Telly.spacing.sm, horizontal = Telly.spacing.xs),
         modifier = Modifier.fillMaxSize().focusRequester(rootGroup).focusRestorer(),
     ) {
@@ -283,6 +312,7 @@ private fun RootPage(
             TellyListItem(
                 headline = item.label,
                 supporting = item.value,
+                supportingMaxLines = 2,
                 onClick = item.onClick,
                 enabled = item.enabled,
                 leading = { Icon(item.icon, contentDescription = null, modifier = Modifier.size(26.dp)) },
@@ -291,13 +321,31 @@ private fun RootPage(
                 } else {
                     null
                 },
-                modifier = (if (item.key == target) Modifier.focusRequester(requester) else Modifier)
+                modifier = Modifier
+                    .then(if (item.key == target) Modifier.focusRequester(requester) else Modifier)
+                    .then(if (item.key == all.first().key) Modifier.focusRequester(firstRow) else Modifier)
                     .onFocusChanged { if (it.isFocused) onFocused(item.key) },
             )
         }
     }
-    FocusOnShow(requester, refocusToken)
+    // Focus the remembered row (also after Settings or a dialog closes); if that fails, the first row. The panel must
+    // never be open without a focused row.
+    LaunchedEffect(refocusToken) {
+        if (refocusToken == false) return@LaunchedEffect // a dialog opened from here owns focus
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) listState.scrollToItem((targetIndex - 2).coerceAtLeast(0))
+        repeat(FOCUS_ATTEMPTS) {
+            withFrameNanos { }
+            if (requester.tryRequestFocus()) return@LaunchedEffect
+        }
+        listState.scrollToItem(0)
+        repeat(FOCUS_ATTEMPTS) {
+            withFrameNanos { }
+            if (firstRow.tryRequestFocus()) return@LaunchedEffect
+        }
+    }
 }
+
+private const val FOCUS_ATTEMPTS = 6
 
 private data class Choice(val id: String?, val label: String, val selected: Boolean)
 
@@ -329,32 +377,6 @@ private fun PanelTitle(title: String, subtitle: String?) {
             Text(text = subtitle, style = Telly.type.caption, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
-}
-
-/** Technical playback details for advanced viewers. Read-only; holds focus so Back returns to the list. */
-@Composable
-private fun DiagnosticsPage(d: PlaybackDiagnostics) {
-    val c = Telly.colors
-    val focus = remember { FocusRequester() }
-    val none = stringResource(R.string.diag_none)
-    PanelTitle(stringResource(R.string.diag_title), null)
-    Box(
-        Modifier
-            .fillMaxSize()
-            .focusRequester(focus)
-            .focusable()
-            .verticalScroll(rememberScrollState()),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm), modifier = Modifier.padding(Telly.spacing.md)) {
-            for ((label, value) in diagnosticsRows(d, none)) {
-                Column {
-                    Text(text = label, style = Telly.type.label, color = c.textSecondary)
-                    Text(text = value, style = Telly.type.body, color = c.textPrimary)
-                }
-            }
-        }
-    }
-    FocusOnShow(focus)
 }
 
 @Composable

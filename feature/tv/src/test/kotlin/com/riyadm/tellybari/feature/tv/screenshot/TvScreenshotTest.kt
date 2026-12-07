@@ -23,7 +23,6 @@ import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.MotionPreference
 import com.riyadm.tellybari.core.model.NowNext
 import com.riyadm.tellybari.core.model.Program
-import com.riyadm.tellybari.core.playback.PlaybackDiagnostics
 import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.core.playback.TrackOption
 import com.riyadm.tellybari.core.playback.TrackOptions
@@ -224,8 +223,6 @@ class TvScreenshotTest {
                     sleepEndsAt = now + 30 * 60_000L,
                     nowMillis = now,
                     simpleMode = false,
-                    showDiagnostics = true,
-                    diagnostics = PlaybackDiagnostics(),
                 ),
                 screenWidth = maxWidth,
                 initialItem = null,
