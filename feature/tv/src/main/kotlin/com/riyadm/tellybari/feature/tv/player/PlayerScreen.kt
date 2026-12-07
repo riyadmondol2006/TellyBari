@@ -601,8 +601,9 @@ private fun QuickActionsHost(
             tracksKnown = (playback as? PlaybackState.Playing)?.channel?.id == channel?.id,
         ),
         screenWidth = screenWidth,
-        initialItem = player.quickFocusedItem,
+        initialItem = remember { player.quickActionsInitialRow(settings.simpleMode) },
         onFocusedItem = { player.quickFocusedItem = it },
+        onActivatedItem = { player.quickActivatedItem = it },
         refocusToken = player.dialog == null,
         rootGroup = group,
         callbacks = QuickActionsCallbacks(
