@@ -60,9 +60,12 @@ Acceptance flow from the product brief (§43), all passed:
   `adb install -r` over the same signing key, proving key continuity.
   Found during this test: after the permission step Android aborted the session (status 3) and the app said "could not
   be installed" until Try again was tapped. Fixed afterwards: the updater now resumes by itself once the permission is
-  granted and the user is back in TellyBari, and Try again reuses the verified download. The fix is covered by
-  compile + unit tests; it can only be exercised on a device that has not yet granted the permission, so it will be
-  re-checked on the next fresh install.
+  granted and the user is back in TellyBari, and Try again reuses the verified download. Verified on the Pixel 6 with
+  `1.0.106 → 1.0.118` (permission switched off first): Update now → "Permission required" → Settings → Allow from this
+  source → back arrow → TellyBari logged "install permission granted; resuming installation" and went on to the
+  install by itself (no error, no extra tap) → Play Protect → installed, restarted on the same channel (first frame
+  2.2 s). Note: an injected `adb shell input keyevent KEYCODE_BACK` did not leave the Settings page on this Android 17
+  build (twice); the on-screen back arrow did. A real back gesture was not tried.
 - Lead, second in-app update (Pixel 6): `1.0.105 → 1.0.106`. TellyBari was now the installer of record, so Android
   showed no confirmation of its own; only Play Protect asked again ("App scan recommended"). Installed and restarted
   itself on the same channel (first frame 2.2 s after open).
