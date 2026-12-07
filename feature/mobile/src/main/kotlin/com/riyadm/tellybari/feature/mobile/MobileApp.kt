@@ -59,6 +59,7 @@ import com.riyadm.tellybari.core.ui.watch.WatchEvent
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.core.ui.watchViewModel
 import com.riyadm.tellybari.feature.mobile.app.MiniPlayerBar
+import com.riyadm.tellybari.feature.mobile.app.miniBarHeightDp
 import com.riyadm.tellybari.feature.mobile.app.MobileAppState
 import com.riyadm.tellybari.feature.mobile.app.MobileBottomBar
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
@@ -200,8 +201,11 @@ fun MobileApp() {
             // Room for the navigation labels: one line, two when a two-word label wraps in its item.
             val navLabelLines = navLabelLines(((w - insets.left - insets.right) / MobileTab.entries.size).dp)
             val bottomBarHeight = max(80f, 60f + navLabelLines * navLabelLineHeightDp(density, type.label))
-            // Two lines as they are drawn (Android 14+ scales large text non-linearly, so not lineHeight × fontScale).
-            val miniBarHeight = max(72f, 28f + with(density) { (type.rowTitle.lineHeight.toDp() + type.caption.lineHeight.toDp()).value })
+            // Two lines as they are drawn (Android 14+ scales large text non-linearly, so not lineHeight × fontScale);
+            // a channel name may take both.
+            val miniBarHeight = with(density) {
+                miniBarHeightDp(rowTitleLine = type.rowTitle.lineHeight.toDp().value, captionLine = type.caption.lineHeight.toDp().value)
+            }
             // Tablets get larger rail labels; the rail is as wide as its longest label word.
             val railWidth = navRailWidthDp(largeLabels = tablet)
             val g = remember(w, h, insets, app.tab, fullscreen, hasChannel, bottomBarHeight, railWidth, miniBarHeight) {
