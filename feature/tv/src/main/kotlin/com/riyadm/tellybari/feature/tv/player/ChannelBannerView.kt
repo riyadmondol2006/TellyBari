@@ -1,9 +1,11 @@
 package com.riyadm.tellybari.feature.tv.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +57,9 @@ fun displayQuality(channel: Channel, playback: PlaybackState): String? {
  * The channel banner shown after every channel change: number, logo, name, LIVE, quality, what is on now and next,
  * notes the playlist declares, and on first launch the remote hint. Bottom-aligned inside the TV safe area over a
  * video scrim; never takes focus.
+ *
+ * [lineupLabel] ("Showing: News") is set while Up/Down follow a filtered list, so channels outside it never seem to
+ * have vanished.
  */
 @Composable
 fun ChannelBannerView(
@@ -65,6 +70,7 @@ fun ChannelBannerView(
     nowMillis: Long,
     times: TvTimeFormat,
     modifier: Modifier = Modifier,
+    lineupLabel: String? = null,
 ) {
     val c = Telly.colors
     Box(modifier.fillMaxSize()) {
@@ -94,11 +100,16 @@ fun ChannelBannerView(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
                         // The big number on the left already says which channel this is.
                         LiveBadge()
                         displayQuality(channel, playback)?.let { QualityBadge(it) }
                         ChannelNotes(channel)
+                        if (lineupLabel != null) TellyBadge(lineupLabel, icon = TellyIcons.ChannelList, tone = TellyBadgeTone.Accent)
                     }
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
@@ -212,20 +223,29 @@ private fun StatusPill(text: String, loading: Boolean, modifier: Modifier = Modi
     }
 }
 
-/** Digits typed on the remote, shown large in the top-right corner until committed. */
+/**
+ * Digits typed on the remote, shown large in the top-right corner until committed, with "Press OK to go" under them.
+ * Drawn above everything on the player (including the error panel's scrim).
+ */
 @Composable
 fun NumberEntryView(digits: String, modifier: Modifier = Modifier) {
     val c = Telly.colors
     Box(modifier.fillMaxSize().padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical)) {
-        Text(
-            text = digits,
-            style = Telly.type.channelNumberHero.copy(fontSize = Telly.type.channelNumberHero.fontSize * 1.3f),
-            color = c.textPrimary,
-            modifier = Modifier
+        Column(
+            Modifier
                 .align(Alignment.TopEnd)
-                .semantics { liveRegion = LiveRegionMode.Polite }
-                .background(c.scrimStrong, RoundedCornerShape(Telly.radius.lg))
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                .background(c.surface, RoundedCornerShape(Telly.radius.lg))
+                .border(1.dp, c.outlineStrong, RoundedCornerShape(Telly.radius.lg))
                 .padding(horizontal = Telly.spacing.xxl, vertical = Telly.spacing.md),
-        )
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = digits,
+                style = Telly.type.channelNumberHero.copy(fontSize = Telly.type.channelNumberHero.fontSize * 1.3f),
+                color = c.textPrimary,
+            )
+            Text(text = stringResource(R.string.number_entry_hint), style = Telly.type.bodyStrong, color = c.textPrimary)
+        }
     }
 }

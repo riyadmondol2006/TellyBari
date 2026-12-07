@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.activity.compose.ManagedActivityResultLauncher
@@ -81,6 +82,10 @@ class BackupController internal constructor(
 
     val canRestore: Boolean get() = hasPicker || downloadsBackups.isNotEmpty()
 
+    /** Where the last backup of this session was saved ("Download/TellyBari-backup-….json"), shown on the backup row. */
+    var lastSavedTo by mutableStateOf<String?>(null)
+        private set
+
     fun startBackup() {
         val name = "TellyBari-backup-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date()) + ".json"
         if (hasPicker) {
@@ -119,7 +124,7 @@ class BackupController internal constructor(
                 runCatching {
                     if (target != null) {
                         context.contentResolver.openOutputStream(target, "wt")!!.use { it.write(json.toByteArray()) }
-                        null
+                        displayName(target)
                     } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         writeToDownloads(json)
                     } else {
@@ -129,6 +134,7 @@ class BackupController internal constructor(
             }
             result.fold(
                 onSuccess = { savedName ->
+                    lastSavedTo = savedName
                     toast.show(
                         (
                             if (savedName != null) context.getString(R.string.tv_backup_saved_to, savedName)
@@ -163,6 +169,13 @@ class BackupController internal constructor(
         resolver.update(uri, values, null, null)
         return Environment.DIRECTORY_DOWNLOADS + "/" + name
     }
+
+    /** The file name the document picker gave the backup, or null when the provider does not say. */
+    private fun displayName(uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+    }.getOrNull()
 
     fun startRestoreWithPicker() {
         runCatching { openLauncher?.launch(arrayOf(MIME, "text/plain", "application/octet-stream")) }

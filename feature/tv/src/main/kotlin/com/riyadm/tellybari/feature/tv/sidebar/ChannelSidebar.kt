@@ -17,13 +17,11 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,6 +63,7 @@ import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.filterLabel
+import com.riyadm.tellybari.feature.tv.components.KeyHintChip
 import com.riyadm.tellybari.feature.tv.components.TvChannelRow
 import com.riyadm.tellybari.feature.tv.components.containFocus
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
@@ -85,6 +84,8 @@ data class SidebarData(
     val languages: List<Facet>,
     val nowPlaying: Map<Long, Program>,
     val playingChannelId: Long?,
+    /** The playing channel's streams failed: no now-playing bars on it, it says "Not working right now" instead. */
+    val playingFailed: Boolean = false,
 )
 
 /**
@@ -95,7 +96,8 @@ data class SidebarData(
  *    slides in when the viewer presses Left in the list and slides away again with Right or Back.
  *
  * Moving focus never changes the channel; OK tunes; long-press OK or the star next to the focused row toggles the
- * favourite. Back closes the filter column first, then the sidebar.
+ * favourite. Back closes the filter column first, then the sidebar. A labelled "◀ Lists" tab at the left edge and a
+ * "Hold OK  Add to Favorites" footer say how to reach both, so nothing has to be discovered by accident.
  */
 @Composable
 fun ChannelSidebar(
@@ -121,6 +123,8 @@ fun ChannelSidebar(
     var focusRequestId by remember { mutableStateOf<Long?>(null) }
     var starFocused by remember { mutableStateOf(false) }
     var awaitingLineupFor by remember { mutableStateOf<ChannelFilter?>(null) }
+    // The lineup on screen when a filter was chosen: the new one has arrived once this changes.
+    var lineupWhenChosen by remember { mutableStateOf<List<Channel>?>(null) }
     val filterFocus = remember { FocusRequester() }
     val currentData by rememberUpdatedState(data)
     val scope = rememberCoroutineScope()
@@ -152,11 +156,13 @@ fun ChannelSidebar(
         }
     }
 
-    // After a filter is chosen, move into the new list as soon as it arrives (or after a short safety delay).
+    // After a filter is chosen, move into the new list as soon as it arrives. A big list (11k channels) can take a
+    // while: focusing earlier would land on a row of the old list. Choosing the list already shown changes nothing,
+    // hence the safety timeout.
     LaunchedEffect(awaitingLineupFor, data.lineup) {
         val wanted = awaitingLineupFor ?: return@LaunchedEffect
         if (data.filter != wanted) return@LaunchedEffect
-        delay(LINEUP_SETTLE_MS)
+        delay(if (data.lineup === lineupWhenChosen) LINEUP_WAIT_MAX_MS else LINEUP_SETTLE_MS)
         awaitingLineupFor = null
         if (currentData.lineup.isNotEmpty()) {
             focusList(currentData.playingChannelId)
@@ -178,7 +184,12 @@ fun ChannelSidebar(
 
     // The configured share of the screen (30-40 %), but never so narrow that names cannot be read on small canvases.
     val listWidth = (screenWidth * widthFraction).coerceAtLeast(minOf(MIN_LIST_WIDTH, screenWidth * 0.6f))
-    val filterWidth = (screenWidth * FILTER_FRACTION).coerceIn(260.dp, 340.dp)
+    // Simple Mode's larger type needs a wider column so "Recently watched" and country names are not cut short.
+    val filterWidth = if (Telly.simpleMode) {
+        (screenWidth * FILTER_FRACTION_SIMPLE).coerceIn(280.dp, 400.dp)
+    } else {
+        (screenWidth * FILTER_FRACTION).coerceIn(260.dp, 340.dp)
+    }
 
     Row(
         modifier
@@ -198,6 +209,7 @@ fun ChannelSidebar(
                 focusRequester = filterFocus,
                 onSelect = { f ->
                     facetPage = FacetPage.ROOT
+                    lineupWhenChosen = data.lineup
                     awaitingLineupFor = f
                     onSelectFilter(f)
                 },
@@ -246,7 +258,7 @@ fun ChannelSidebar(
                     },
             ) {
                 TellyBariLockup(height = 28.dp, modifier = Modifier.padding(start = Telly.spacing.md, bottom = Telly.spacing.md))
-                ListHeader(data)
+                ListHeader(data, showListsCue = !filtersOpen)
                 if (data.lineup.isEmpty()) {
                     Text(
                         text = stringResource(
@@ -262,6 +274,7 @@ fun ChannelSidebar(
                     )
                 } else {
                     ChannelList(
+                        modifier = Modifier.weight(1f),
                         data = data,
                         listState = listState,
                         compact = compactRows,
@@ -274,6 +287,11 @@ fun ChannelSidebar(
                         onStarFocus = { starFocused = it },
                         onTune = onTune,
                         onToggleFavorite = onToggleFavorite,
+                    )
+                    KeyHintChip(
+                        text = stringResource(R.string.key_hint_hold_ok_favorite),
+                        style = Telly.type.label,
+                        modifier = Modifier.padding(start = Telly.spacing.md, top = Telly.spacing.sm, bottom = Telly.spacing.tvSafeVertical),
                     )
                 }
             }
@@ -292,39 +310,45 @@ fun ChannelSidebar(
 internal enum class FacetPage { ROOT, CATEGORIES, COUNTRIES, LANGUAGES }
 
 private const val FILTER_FRACTION = 0.3f
-private val MIN_LIST_WIDTH = 320.dp
+private const val FILTER_FRACTION_SIMPLE = 0.38f
+private val MIN_LIST_WIDTH = 380.dp
 private const val LINEUP_SETTLE_MS = 120L
+private const val LINEUP_WAIT_MAX_MS = 3_000L
 private const val VISIBLE_DEBOUNCE_MS = 150L
 
 @Composable
-private fun ListHeader(data: SidebarData) {
+private fun ListHeader(data: SidebarData, showListsCue: Boolean) {
     val c = Telly.colors
     val groupName = (data.filter as? ChannelFilter.Favorites)?.let { f -> data.favoriteGroups.firstOrNull { it.id == f.groupId }?.name }
     Row(
-        Modifier.fillMaxWidth().padding(start = Telly.spacing.md, end = Telly.spacing.lg, bottom = Telly.spacing.sm),
+        Modifier.fillMaxWidth().padding(start = Telly.spacing.sm, end = Telly.spacing.lg, bottom = Telly.spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
     ) {
-        Icon(TellyIcons.ChevronLeft, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(22.dp))
-        Text(
-            text = filterLabel(data.filter, groupName),
-            style = Telly.type.title,
-            color = c.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = pluralStringResource(R.plurals.channel_count, data.lineup.size, data.lineup.size),
-            style = Telly.type.caption,
-            color = c.textSecondary,
-            maxLines = 1,
-        )
+        // "◀ Lists": Left opens All / Favorites / Categories / Countries / Languages / Search.
+        if (showListsCue) KeyHintChip(stringResource(R.string.key_hint_lists), style = Telly.type.label)
+        // The list's name gets the whole width; the count goes underneath, so neither is cut short.
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = filterLabel(data.filter, groupName),
+                style = Telly.type.title,
+                color = c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = pluralStringResource(R.plurals.channel_count, data.lineup.size, data.lineup.size),
+                style = Telly.type.caption,
+                color = c.textSecondary,
+                maxLines = 1,
+            )
+        }
     }
 }
 
 @Composable
 private fun ChannelList(
+    modifier: Modifier,
     data: SidebarData,
     listState: LazyListState,
     compact: Boolean,
@@ -345,18 +369,20 @@ private fun ChannelList(
         }
         val visible = listState.layoutInfo.visibleItemsInfo
         val fullyVisible = visible.any { it.index == index } && visible.firstOrNull()?.index != index && visible.lastOrNull()?.index != index
-        if (!fullyVisible) listState.scrollToItem((index - 3).coerceAtLeast(0))
+        if (!fullyVisible) listState.scrollToItem((index - rowsAbove(listState)).coerceAtLeast(0))
     }
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.sm, top = Telly.spacing.sm, bottom = Telly.spacing.tvSafeVertical + 64.dp),
-        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.sm, top = Telly.spacing.sm, bottom = Telly.spacing.xl),
+        modifier = modifier.fillMaxWidth(),
     ) {
         items(data.lineup, key = { it.id }, contentType = { 0 }) { channel ->
+            val playingHere = channel.id == data.playingChannelId
             SidebarRow(
                 channel = channel,
                 nowTitle = data.nowPlaying[channel.id]?.title,
-                isPlaying = channel.id == data.playingChannelId,
+                isPlaying = playingHere && !data.playingFailed,
+                notWorking = channel.isTemporarilyUnavailable || (playingHere && data.playingFailed),
                 compact = compact,
                 requestFocus = channel.id == focusRequestId,
                 onFocusRequestHandled = onFocusRequestHandled,
@@ -374,6 +400,7 @@ private fun SidebarRow(
     channel: Channel,
     nowTitle: String?,
     isPlaying: Boolean,
+    notWorking: Boolean,
     compact: Boolean,
     requestFocus: Boolean,
     onFocusRequestHandled: () -> Unit,
@@ -406,6 +433,8 @@ private fun SidebarRow(
             isPlaying = isPlaying,
             compact = compact,
             dense = true,
+            notWorking = notWorking,
+            uniformHeight = true,
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(rowFocus)
@@ -428,11 +457,14 @@ private fun SidebarRow(
     }
 }
 
+/** Rows to keep above a row brought into view: up to three, fewer when only a few rows fit (640 x 360 dp). */
+private fun rowsAbove(state: LazyListState): Int = ((state.layoutInfo.visibleItemsInfo.size - 1) / 2).coerceIn(0, 3)
+
 /** CH+/CH- (and Page Up/Down) in the list move focus a whole page from [from]. */
 private suspend fun pageList(state: LazyListState, lineup: List<Channel>, from: Int, direction: Int, focus: (Long) -> Unit) {
     if (lineup.isEmpty()) return
     val page = (state.layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(1)
     val target = (from + direction * page).coerceIn(0, lineup.lastIndex)
-    state.scrollToItem((target - 3).coerceAtLeast(0))
+    state.scrollToItem((target - rowsAbove(state)).coerceAtLeast(0))
     focus(lineup[target].id)
 }

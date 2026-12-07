@@ -178,6 +178,7 @@ fun TvApp() {
                     TvRoute.Guide -> TvGuide(
                         guideVm = guideVm,
                         watchVm = vm,
+                        browseVm = browseVm,
                         onTune = { ch, filter -> tuneAndWatch(ch, filter) },
                         onBack = { nav.pop() },
                     )
@@ -205,7 +206,7 @@ fun TvApp() {
 
         if (goodnight) GoodnightScreen(onDone = exit)
 
-        TvToastHost(toast, Modifier.align(Alignment.TopCenter))
+        TvToastHost(toast, Modifier.align(Alignment.BottomCenter))
     }
 }
 

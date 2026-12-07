@@ -191,22 +191,84 @@ class TvKeyMapperTest {
 
     /** Regression: a failed channel must not trap the viewer (found in an emulator zapping stress run). */
     @Test
-    fun upDownStillZapOnTheErrorPanel_leftRightOkStayWithItsButtons() {
-        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP), PlayerLayer.ERROR))
-        assertEquals(TvKeyAction.PreviousChannel, map(down(KeyEvent.KEYCODE_DPAD_DOWN), PlayerLayer.ERROR))
-        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP, 2), PlayerLayer.ERROR))
-        assertEquals(TvKeyAction.Consumed, map(up(KeyEvent.KEYCODE_DPAD_UP), PlayerLayer.ERROR))
+    fun errorLayerUsesTheFullscreenRemote_okRetries() {
+        val e = PlayerLayer.ERROR
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP), e))
+        assertEquals(TvKeyAction.PreviousChannel, map(down(KeyEvent.KEYCODE_DPAD_DOWN), e))
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP, 2), e))
+        assertEquals(TvKeyAction.Consumed, map(up(KeyEvent.KEYCODE_DPAD_UP), e))
         val inverted = defaults.copy(invertChannelKeys = true)
-        assertEquals(TvKeyAction.PreviousChannel, map(down(KeyEvent.KEYCODE_DPAD_UP), PlayerLayer.ERROR, inverted))
+        assertEquals(TvKeyAction.PreviousChannel, map(down(KeyEvent.KEYCODE_DPAD_UP), e, inverted))
+        // Left / Right / Menu open what they open in fullscreen (default: channel list / options), once per press.
+        assertEquals(TvKeyAction.Remote(RemoteAction.OPEN_CHANNEL_LIST), map(down(KeyEvent.KEYCODE_DPAD_LEFT), e))
+        assertEquals(TvKeyAction.Consumed, map(down(KeyEvent.KEYCODE_DPAD_LEFT, 1), e))
+        assertEquals(TvKeyAction.Remote(RemoteAction.OPEN_QUICK_ACTIONS), map(down(KeyEvent.KEYCODE_DPAD_RIGHT), e))
+        assertEquals(TvKeyAction.Remote(RemoteAction.OPEN_QUICK_ACTIONS), map(down(KeyEvent.KEYCODE_MENU), e))
+        val custom = defaults.copy(dpadLeftAction = RemoteAction.OPEN_GUIDE)
+        assertEquals(TvKeyAction.Remote(RemoteAction.OPEN_GUIDE), map(down(KeyEvent.KEYCODE_DPAD_LEFT), e, custom))
+        // OK click = Try again (on KEY_UP); a long press keeps its fullscreen meaning and never also retries.
+        assertEquals(TvKeyAction.Consumed, map(down(KeyEvent.KEYCODE_DPAD_CENTER), e))
+        assertEquals(TvKeyAction.Retry, map(up(KeyEvent.KEYCODE_DPAD_CENTER), e))
+        map(down(KeyEvent.KEYCODE_ENTER), e)
+        assertEquals(TvKeyAction.Remote(RemoteAction.TOGGLE_FAVORITE), map(down(KeyEvent.KEYCODE_ENTER, 1), e))
+        assertEquals(TvKeyAction.Consumed, map(up(KeyEvent.KEYCODE_ENTER), e))
+        // Digits and Info work as in fullscreen.
+        assertEquals(TvKeyAction.Digit(4), map(down(KeyEvent.KEYCODE_4), e))
+        assertEquals(TvKeyAction.ShowInfo, map(down(KeyEvent.KEYCODE_INFO), e))
+    }
+
+    @Test
+    fun digitsTypedOnTheErrorPanel_okCommitsThem() {
+        map(down(KeyEvent.KEYCODE_DPAD_CENTER), PlayerLayer.NUMBER_ENTRY)
+        assertEquals(TvKeyAction.CommitNumber, map(up(KeyEvent.KEYCODE_DPAD_CENTER), PlayerLayer.NUMBER_ENTRY))
+    }
+
+    @Test
+    fun nothingPlayingPanel_dpadMovesBetweenButtons_upDownStillZap() {
+        val p = PlayerLayer.PANEL
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP), p))
+        assertEquals(TvKeyAction.PreviousChannel, map(down(KeyEvent.KEYCODE_DPAD_DOWN), p))
         for (code in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT) + TvKeys.OK) {
-            assertEquals(TvKeyAction.NotHandled, map(down(code), PlayerLayer.ERROR))
+            assertEquals(TvKeyAction.NotHandled, map(down(code), p))
+            assertEquals(TvKeyAction.NotHandled, map(up(code), p))
         }
+        assertEquals(TvKeyAction.Remote(RemoteAction.OPEN_QUICK_ACTIONS), map(down(KeyEvent.KEYCODE_MENU), p))
+        assertEquals(TvKeyAction.Digit(2), map(down(KeyEvent.KEYCODE_2), p))
+    }
+
+    // --- Simple Mode: one press, one channel ------------------------------------------------------------------------
+
+    @Test
+    fun simpleMode_heldChannelKeyZapsOnlyOnce() {
+        val simple = defaults.copy(simpleMode = true)
+        for (layer in listOf(PlayerLayer.FULLSCREEN, PlayerLayer.ERROR)) {
+            for (code in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_DOWN)) {
+                val first = map(down(code, 0), layer, simple)
+                assertTrue("$code in $layer", first == TvKeyAction.NextChannel || first == TvKeyAction.PreviousChannel)
+                for (repeat in 1..12) assertEquals("$code repeat $repeat in $layer", TvKeyAction.Consumed, map(down(code, repeat), layer, simple))
+                assertEquals(TvKeyAction.Consumed, map(up(code), layer, simple))
+            }
+        }
+        // The next physical press zaps again.
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP, 0), s = simple))
+        // Overlays that zap with CH+/CH- follow the same rule.
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_CHANNEL_UP), PlayerLayer.CONTROLS, simple))
+        assertEquals(TvKeyAction.Consumed, map(down(KeyEvent.KEYCODE_CHANNEL_UP, 3), PlayerLayer.CONTROLS, simple))
+        assertEquals(TvKeyAction.Consumed, map(down(KeyEvent.KEYCODE_DPAD_UP, 2), PlayerLayer.PANEL, simple))
+    }
+
+    @Test
+    fun normalMode_keepsAutoRepeatZapping() {
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP, 5)))
+        assertEquals(TvKeyAction.PreviousChannel, map(down(KeyEvent.KEYCODE_CHANNEL_DOWN, 5), PlayerLayer.CONTROLS))
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP, 5), PlayerLayer.ERROR))
     }
 
     @Test
     fun channelKeysInOverlays() {
         assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_CHANNEL_UP), PlayerLayer.CONTROLS))
         assertEquals(TvKeyAction.PreviousChannel, map(down(KeyEvent.KEYCODE_CHANNEL_DOWN), PlayerLayer.ERROR))
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_PAGE_UP), PlayerLayer.PANEL))
         // The sidebar uses them to page its list.
         assertEquals(TvKeyAction.NotHandled, map(down(KeyEvent.KEYCODE_CHANNEL_UP), PlayerLayer.SIDEBAR))
         // Modal states ignore them.
@@ -219,12 +281,14 @@ class TvKeyMapperTest {
         assertEquals(TvKeyAction.CloseOverlay, map(down(KeyEvent.KEYCODE_MENU), PlayerLayer.QUICK_ACTIONS))
         assertEquals(TvKeyAction.CloseOverlay, map(down(KeyEvent.KEYCODE_MENU), PlayerLayer.SIDEBAR))
         assertEquals(TvKeyAction.Remote(RemoteAction.OPEN_QUICK_ACTIONS), map(down(KeyEvent.KEYCODE_MENU), PlayerLayer.ERROR))
+        assertEquals(TvKeyAction.Remote(RemoteAction.OPEN_QUICK_ACTIONS), map(down(KeyEvent.KEYCODE_MENU), PlayerLayer.PANEL))
     }
 
     @Test
     fun digitsInControlsAndErrorStartNumberEntry_butNotInLists() {
         assertEquals(TvKeyAction.Digit(4), map(down(KeyEvent.KEYCODE_4), PlayerLayer.CONTROLS))
         assertEquals(TvKeyAction.Digit(4), map(down(KeyEvent.KEYCODE_4), PlayerLayer.ERROR))
+        assertEquals(TvKeyAction.Digit(4), map(down(KeyEvent.KEYCODE_4), PlayerLayer.PANEL))
         assertEquals(TvKeyAction.Consumed, map(down(KeyEvent.KEYCODE_4), PlayerLayer.SIDEBAR))
         assertEquals(TvKeyAction.Consumed, map(down(KeyEvent.KEYCODE_4), PlayerLayer.QUICK_ACTIONS))
     }
@@ -258,7 +322,7 @@ class TvKeyMapperTest {
 
     @Test
     fun backClosesOverlaysFirst() {
-        for (layer in listOf(PlayerLayer.CONTROLS, PlayerLayer.SIDEBAR, PlayerLayer.QUICK_ACTIONS, PlayerLayer.ERROR, PlayerLayer.DIALOG)) {
+        for (layer in listOf(PlayerLayer.CONTROLS, PlayerLayer.SIDEBAR, PlayerLayer.QUICK_ACTIONS, PlayerLayer.ERROR, PlayerLayer.PANEL, PlayerLayer.DIALOG)) {
             assertEquals(BackDecision.CloseOverlay, TvBackPolicy.decide(layer, defaults, null, 0))
         }
         assertEquals(BackDecision.CancelNumberEntry, TvBackPolicy.decide(PlayerLayer.NUMBER_ENTRY, defaults, null, 0))

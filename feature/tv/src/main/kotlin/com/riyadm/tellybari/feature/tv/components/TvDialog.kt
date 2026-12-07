@@ -4,7 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -30,8 +30,10 @@ import com.riyadm.tellybari.core.designsystem.component.fullScrim
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 
 /**
- * A modal TV dialog over whatever is behind it (usually live video): strong scrim, centred panel, focus kept inside,
- * Back dismisses. Initial focus goes to [initialFocus] when given, otherwise to the first focusable child.
+ * A modal TV dialog over whatever is behind it (usually live video): strong scrim, panel horizontally centred with its
+ * top at one fixed height for every dialog (so titles never jump between dialogs, or when a dialog grows an error
+ * line), focus kept inside, Back dismisses. Initial focus goes to [initialFocus] when given, otherwise to the first
+ * focusable child.
  */
 @Composable
 fun TvDialog(
@@ -46,15 +48,16 @@ fun TvDialog(
     val c = Telly.colors
     val group = remember { FocusRequester() }
     BackHandler(onBack = onDismiss)
-    Box(
+    BoxWithConstraints(
         modifier
             .fillMaxSize()
             .fullScrim(c.scrimStrong)
             .padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.TopCenter,
     ) {
         Column(
             modifier = Modifier
+                .padding(top = maxHeight * DIALOG_TOP_FRACTION)
                 .semantics { paneTitle = title }
                 .widthIn(max = maxWidth)
                 // `surface` (not surfaceHigh) so secondary buttons, which use surfaceHigh, stay visible on the panel.
@@ -79,6 +82,9 @@ fun TvDialog(
     }
     FocusOnShow(initialFocus ?: group)
 }
+
+/** Share of the safe area above every dialog's top edge. */
+private const val DIALOG_TOP_FRACTION = 0.08f
 
 /** Primary + optional secondary action, side by side (Left/Right moves between them). */
 @Composable

@@ -10,7 +10,9 @@ import com.riyadm.tellybari.core.model.RemoteAction
  *
  * Rules (see docs/tv-ui.md):
  * - Zapping happens on KEY_DOWN, including auto-repeat, so holding Up scrolls channels (the ViewModel debounces
- *   stream starts).
+ *   stream starts). In Simple Mode a channel key zaps once per physical press (auto-repeat is ignored), so a key held
+ *   down by a trembling hand cannot run through the channels.
+ * - A failed channel ([PlayerLayer.ERROR]) uses the fullscreen model: one set of keys everywhere, with OK = Try again.
  * - OK is decided on KEY_UP (click) or on the first auto-repeat (long press). A long press never also clicks, and
  *   a KEY_UP whose KEY_DOWN this mapper did not see is ignored.
  * - Keys that open an overlay act once per physical press (repeat 0 only); see [KeyGate] for swallowing the rest
@@ -35,8 +37,14 @@ enum class PlayerLayer {
     /** Quick actions panel. */
     QUICK_ACTIONS,
 
-    /** "This channel is not working" panel with Try again / Next channel. */
+    /**
+     * "This channel is not working" panel. Not focusable: the remote works exactly as in fullscreen (Up/Down change
+     * channel, Left/Right/Menu their configured actions, digits), except that an OK click means Try again.
+     */
     ERROR,
+
+    /** A full-screen panel with its own buttons ("Choose a channel to start watching"): the D-pad moves between them. */
+    PANEL,
 
     /** A modal dialog (channel info, PIN, exit confirmation…). */
     DIALOG,
@@ -66,6 +74,9 @@ sealed interface TvKeyAction {
     data class Remote(val action: RemoteAction) : TvKeyAction
 
     data object CommitNumber : TvKeyAction
+
+    /** OK on a failed channel. */
+    data object Retry : TvKeyAction
     data class Digit(val value: Int) : TvKeyAction
     data object TogglePause : TvKeyAction
     data object Play : TvKeyAction
@@ -139,7 +150,7 @@ class TvKeyMapper {
         val code = key.code
         if (code in TvKeys.SYSTEM) return TvKeyAction.NotHandled
         return when (layer) {
-            PlayerLayer.FULLSCREEN, PlayerLayer.NUMBER_ENTRY -> mapFullscreen(key, layer, settings)
+            PlayerLayer.FULLSCREEN, PlayerLayer.NUMBER_ENTRY, PlayerLayer.ERROR -> mapFullscreen(key, layer, settings)
             PlayerLayer.STARTUP, PlayerLayer.DIALOG -> if (code in TvKeys.DPAD || code in TvKeys.OK) {
                 TvKeyAction.NotHandled
             } else {
@@ -173,20 +184,15 @@ class TvKeyMapper {
                     when {
                         !click -> TvKeyAction.Consumed // stray KEY_UP, or the end of a long press
                         layer == PlayerLayer.NUMBER_ENTRY -> TvKeyAction.CommitNumber
+                        layer == PlayerLayer.ERROR -> TvKeyAction.Retry
                         else -> TvKeyAction.Remote(RemoteAction.TOGGLE_CONTROLS)
                     }
                 }
             }
         }
-        // Zapping: every KEY_DOWN including auto-repeat.
+        // Zapping: every KEY_DOWN including auto-repeat (first press only in Simple Mode).
         val zap = zapDirection(code, s)
-        if (zap != 0) {
-            return if (down) {
-                if (zap > 0) TvKeyAction.NextChannel else TvKeyAction.PreviousChannel
-            } else {
-                TvKeyAction.Consumed
-            }
-        }
+        if (zap != 0) return zapAction(key, zap, s)
         val digit = TvKeys.digitOf(code)
         if (digit != null) {
             if (!s.numericEntryEnabled) return TvKeyAction.NotHandled
@@ -207,13 +213,10 @@ class TvKeyMapper {
 
     private fun mapOverlay(key: RemoteKey, layer: PlayerLayer, s: AppSettings): TvKeyAction {
         val code = key.code
-        val down = key.phase == KeyPhase.DOWN
-        // On a channel that failed, Up/Down still change channel: it is the first thing a viewer tries, the panel's
-        // buttons are side by side (Left/Right move between them), and the brief requires Up/Down zapping on
-        // remotes without channel keys. Found in an emulator stability run (a 403 channel blocked zapping).
-        if (layer == PlayerLayer.ERROR && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
-            val zap = zapDirection(code, s)
-            return if (!down) TvKeyAction.Consumed else if (zap > 0) TvKeyAction.NextChannel else TvKeyAction.PreviousChannel
+        // On the "nothing playing" panel Up/Down still change channel: it is the first thing a viewer tries and the
+        // panel's buttons sit side by side (Left/Right move between them).
+        if (layer == PlayerLayer.PANEL && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
+            return zapAction(key, zapDirection(code, s), s)
         }
         // D-pad and OK belong to the overlay: they reach the player only on their way to Compose's own focus
         // navigation (which runs after key handlers), so they must not be consumed here — and they never zap.
@@ -221,18 +224,17 @@ class TvKeyMapper {
         if (code in TvKeys.DPAD || code in TvKeys.OK) return TvKeyAction.NotHandled
         if (code in TvKeys.CHANNEL_UP || code in TvKeys.CHANNEL_DOWN) {
             if (layer == PlayerLayer.SIDEBAR) return TvKeyAction.NotHandled // the list pages with them
-            if (!down) return TvKeyAction.Consumed
-            return if (code in TvKeys.CHANNEL_UP) TvKeyAction.NextChannel else TvKeyAction.PreviousChannel
+            return zapAction(key, zapDirection(code, s), s)
         }
         val digit = TvKeys.digitOf(code)
         if (digit != null) {
-            val accepts = s.numericEntryEnabled && (layer == PlayerLayer.CONTROLS || layer == PlayerLayer.ERROR)
+            val accepts = s.numericEntryEnabled && (layer == PlayerLayer.CONTROLS || layer == PlayerLayer.PANEL)
             if (!accepts) return TvKeyAction.Consumed
             return if (key.isFirstDown) TvKeyAction.Digit(digit) else TvKeyAction.Consumed
         }
         val once: TvKeyAction? = when (code) {
-            KeyEvent.KEYCODE_MENU -> if (layer == PlayerLayer.ERROR) remote(s.menuAction) else TvKeyAction.CloseOverlay
-            KeyEvent.KEYCODE_INFO -> if (layer == PlayerLayer.CONTROLS || layer == PlayerLayer.ERROR) TvKeyAction.ShowInfo else TvKeyAction.Consumed
+            KeyEvent.KEYCODE_MENU -> if (layer == PlayerLayer.PANEL) remote(s.menuAction) else TvKeyAction.CloseOverlay
+            KeyEvent.KEYCODE_INFO -> if (layer == PlayerLayer.CONTROLS || layer == PlayerLayer.PANEL) TvKeyAction.ShowInfo else TvKeyAction.Consumed
             KeyEvent.KEYCODE_LAST_CHANNEL -> if (layer == PlayerLayer.SIDEBAR) TvKeyAction.Consumed else TvKeyAction.LastChannel
             else -> commonOnce(code)
         }
@@ -260,6 +262,14 @@ class TvKeyMapper {
     private fun isKnownPlayerKey(code: Int): Boolean =
         code in TvKeys.CHANNEL_UP || code in TvKeys.CHANNEL_DOWN || TvKeys.digitOf(code) != null ||
             code == KeyEvent.KEYCODE_MENU || commonOnce(code) != null
+
+    /** A channel key's KEY_DOWN zaps (in Simple Mode only the first one of a press); its KEY_UP does nothing. */
+    private fun zapAction(key: RemoteKey, direction: Int, s: AppSettings): TvKeyAction = when {
+        key.phase != KeyPhase.DOWN -> TvKeyAction.Consumed
+        s.simpleMode && key.repeatCount > 0 -> TvKeyAction.Consumed
+        direction > 0 -> TvKeyAction.NextChannel
+        else -> TvKeyAction.PreviousChannel
+    }
 
     private fun remote(action: RemoteAction): TvKeyAction =
         if (action == RemoteAction.NONE) TvKeyAction.Consumed else TvKeyAction.Remote(action)

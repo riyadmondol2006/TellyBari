@@ -37,17 +37,17 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.riyadm.tellybari.core.designsystem.component.ErrorPanel
-import com.riyadm.tellybari.core.designsystem.component.fullScrim
-import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.ChannelFilter
+import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.RemoteAction
 import com.riyadm.tellybari.core.model.SidebarWidth
 import com.riyadm.tellybari.core.model.UiDensity
@@ -57,16 +57,19 @@ import com.riyadm.tellybari.core.ui.player.KeepScreenOnWhilePlaying
 import com.riyadm.tellybari.core.ui.player.VideoSurface
 import com.riyadm.tellybari.core.ui.player.WatchLifecycleEffect
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
-import com.riyadm.tellybari.core.ui.text.Labels
+import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.watch.StartupState
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
 import com.riyadm.tellybari.feature.tv.components.TvToastState
-import com.riyadm.tellybari.feature.tv.components.containFocus
 import com.riyadm.tellybari.feature.tv.components.displayZone
+import com.riyadm.tellybari.feature.tv.components.holdOkHint
+import com.riyadm.tellybari.feature.tv.components.leftKeyHint
 import com.riyadm.tellybari.feature.tv.components.rememberNowMillis
 import com.riyadm.tellybari.feature.tv.components.rememberTimeFormat
+import com.riyadm.tellybari.feature.tv.components.rightKeyHint
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
+import com.riyadm.tellybari.feature.tv.components.zapHint
 import com.riyadm.tellybari.feature.tv.input.BackDecision
 import com.riyadm.tellybari.feature.tv.input.KeyGate
 import com.riyadm.tellybari.feature.tv.input.KeyPhase
@@ -112,6 +115,15 @@ fun PlayerScreen(
     val nowNext by vm.nowNext.collectAsStateWithLifecycle()
     val nowMillis by rememberNowMillis()
     val times = rememberTimeFormat(settings.displayZone())
+    val favoriteGroups by vm.favoriteGroups.collectAsStateWithLifecycle()
+    val lineupChip = state.lineupFilter.takeIf { it != ChannelFilter.All }?.let { f ->
+        val groupName = (f as? ChannelFilter.Favorites)?.let { g ->
+            favoriteGroups.firstOrNull { it.id == g.groupId && it.id != FavoriteGroup.DEFAULT_ID }?.name
+        }
+        val label = filterLabel(f, groupName)
+        stringResource(R.string.lineup_chip_label, if (f is ChannelFilter.Favorites) "★ $label" else label)
+    }
+    val autoSkipSeconds = rememberAutoSkipSeconds(state.autoSkipAt)
     val mapper = remember { TvKeyMapper() }
     val rootFocus = remember { FocusRequester() }
     val overlayGroup = remember { FocusRequester() }
@@ -120,7 +132,10 @@ fun PlayerScreen(
     WatchLifecycleEffect(vm)
 
     val channel: Channel? = state.channel
-    val failed = (playback as? PlaybackState.Failed)?.takeIf { it.channel.id == channel?.id && it !== player.dismissedFailure }
+    val failedNow = (playback as? PlaybackState.Failed)?.takeIf { it.channel.id == channel?.id }
+    val failed = failedNow?.takeIf { it !== player.dismissedFailure }
+    // Back on the error panel leaves a small strip instead of a blank black screen.
+    val failureDismissed = failedNow != null && failed == null
     val ready = state.startup is StartupState.Ready
     val startupVisible = !ready && !player.browsingFromStartup
     val nothingPlaying = ready && channel == null
@@ -132,7 +147,8 @@ fun PlayerScreen(
         player.overlay == PlayerOverlay.CONTROLS -> PlayerLayer.CONTROLS
         // Typed digits own OK (commit) and Back (cancel), also on top of the error panel.
         state.numberEntry != null -> PlayerLayer.NUMBER_ENTRY
-        failed != null || nothingPlaying -> PlayerLayer.ERROR
+        failed != null -> PlayerLayer.ERROR
+        nothingPlaying -> PlayerLayer.PANEL
         else -> PlayerLayer.FULLSCREEN
     }
     val currentLayer by rememberUpdatedState(layer)
@@ -190,6 +206,7 @@ fun PlayerScreen(
             TvKeyAction.PreviousChannel -> vm.zapPrevious()
             is TvKeyAction.Remote -> runRemote(action.action, code)
             TvKeyAction.CommitNumber -> vm.commitNumberEntry()
+            TvKeyAction.Retry -> vm.retry()
             is TvKeyAction.Digit -> {
                 if (player.overlay == PlayerOverlay.CONTROLS) closeOverlays()
                 vm.onDigit(action.value)
@@ -218,7 +235,7 @@ fun PlayerScreen(
             vm.cancelStartupSearch()
             return
         }
-        val backLayer = if (currentLayer == PlayerLayer.ERROR && failed == null) PlayerLayer.FULLSCREEN else currentLayer
+        val backLayer = if (currentLayer == PlayerLayer.PANEL) PlayerLayer.FULLSCREEN else currentLayer
         val now = System.currentTimeMillis()
         when (TvBackPolicy.decide(backLayer, currentSettings, player.lastBackAt, now)) {
             BackDecision.CloseOverlay -> when {
@@ -237,7 +254,8 @@ fun PlayerScreen(
     }
     BackHandler(enabled = active, onBack = ::onBack)
 
-    val rootCanFocus = active && (layer == PlayerLayer.FULLSCREEN || layer == PlayerLayer.NUMBER_ENTRY)
+    // The error panel has no buttons: the player root keeps the remote, exactly as in fullscreen.
+    val rootCanFocus = active && (layer == PlayerLayer.FULLSCREEN || layer == PlayerLayer.NUMBER_ENTRY || layer == PlayerLayer.ERROR)
     LaunchedEffect(rootCanFocus) {
         if (!rootCanFocus) return@LaunchedEffect
         repeat(8) {
@@ -250,6 +268,11 @@ fun PlayerScreen(
         Modifier
             .fillMaxSize()
             .background(androidx.compose.ui.graphics.Color.Black)
+            .onPreviewKeyEvent { e ->
+                // Simple Mode's automatic skip: any key means "stay here". The key then does its normal job.
+                if (e.type == KeyEventType.KeyDown && vm.state.value.autoSkipAt != null) vm.cancelAutoSkip()
+                false
+            }
             .onKeyEvent { e ->
                 val key = e.toRemoteKey() ?: return@onKeyEvent false
                 perform(mapper.map(key, currentLayer, currentSettings), key.code)
@@ -287,6 +310,7 @@ fun PlayerScreen(
                 showHint = b.showHint,
                 nowMillis = nowMillis,
                 times = times,
+                lineupLabel = lineupChip,
             )
         }
         if (banner == null && fullscreenish && channel != null) {
@@ -298,18 +322,27 @@ fun PlayerScreen(
                     .padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical),
             )
         }
-        state.numberEntry?.let { if (!startupVisible) NumberEntryView(it) }
-
-        if (failed != null && player.overlay == PlayerOverlay.NONE && player.dialog == null && !startupVisible) {
-            PlaybackErrorOverlay(
+        val noOverlay = player.overlay == PlayerOverlay.NONE && player.dialog == null && !startupVisible
+        if (failed != null && noOverlay) {
+            FailedChannelPanel(
                 channel = failed.channel,
-                failed = failed,
-                onRetry = vm::retry,
-                onNext = vm::zapNext,
+                kind = failed.kind,
+                hints = listOfNotNull(
+                    // While digits are typed OK means "go to that number" (said next to the digits).
+                    stringResource(R.string.key_hint_ok_retry).takeIf { state.numberEntry == null },
+                    zapHint(),
+                    leftKeyHint(settings),
+                    rightKeyHint(settings),
+                ),
+                autoSkipSeconds = autoSkipSeconds,
             )
+        } else if (failureDismissed && noOverlay && channel != null && fullscreenish) {
+            FailedChannelStrip(channel, hints = listOfNotNull(zapHint(), leftKeyHint(settings)))
         } else if (nothingPlaying && player.overlay == PlayerOverlay.NONE && player.dialog == null && active) {
             NothingPlayingPanel(onBrowse = { player.open(PlayerOverlay.SIDEBAR) }, onHome = { nav.push(TvRoute.Home) })
         }
+        // Typed digits sit above the error panel's scrim, with "Press OK to go".
+        state.numberEntry?.let { if (!startupVisible) NumberEntryView(it) }
 
         val motion = Telly.motion
         // Overlays are composed only while the player is the visible screen, so focus can never wander into them
@@ -340,6 +373,9 @@ fun PlayerScreen(
                 onGuide = { nav.push(TvRoute.Guide) },
                 refocusToken = player.dialog == null,
                 buttonsGroup = overlayGroup,
+                onRetry = vm::retry,
+                legend = listOfNotNull(zapHint(), leftKeyHint(settings), rightKeyHint(settings), holdOkHint(settings)) +
+                    stringResource(R.string.key_hint_back_close),
             )
         }
 
@@ -353,6 +389,7 @@ fun PlayerScreen(
                 vm = vm,
                 player = player,
                 settings = settings,
+                playingFailed = failedNow != null,
                 screenWidth = screenWidth,
                 onTune = { picked ->
                     vm.tune(picked, fromFilter = vm.state.value.lineupFilter)
@@ -370,6 +407,7 @@ fun PlayerScreen(
         ) {
             QuickActionsHost(
                 vm = vm,
+                settingsVm = settingsVm,
                 player = player,
                 nav = nav,
                 settings = settings,
@@ -409,37 +447,12 @@ fun PlayerScreen(
     }
 }
 
-/** "This channel is not working" over the (black) video, with Try again focused and Next channel beside it. */
-@Composable
-private fun PlaybackErrorOverlay(channel: Channel, failed: PlaybackState.Failed, onRetry: () -> Unit, onNext: () -> Unit) {
-    val c = Telly.colors
-    Box(Modifier.fillMaxSize().fullScrim(c.scrimStrong).containFocus(), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "${channel.number}  ${channel.name}",
-                style = Telly.type.title,
-                color = c.textSecondary,
-                modifier = Modifier.widthIn(max = 640.dp),
-                maxLines = 1,
-            )
-            ErrorPanel(
-                title = stringResource(Labels.failureMessage(failed.kind)),
-                message = stringResource(R.string.playback_error_hint),
-                primaryActionLabel = stringResource(R.string.action_retry),
-                onPrimaryAction = onRetry,
-                secondaryActionLabel = stringResource(R.string.action_next_channel),
-                onSecondaryAction = onNext,
-                icon = if (failed.kind == com.riyadm.tellybari.core.model.FailureKind.NO_NETWORK) TellyIcons.WifiOff else TellyIcons.TvOff,
-            )
-        }
-    }
-}
-
 @Composable
 private fun SidebarHost(
     vm: WatchViewModel,
     player: TvPlayerState,
     settings: AppSettings,
+    playingFailed: Boolean,
     screenWidth: androidx.compose.ui.unit.Dp,
     onTune: (Channel) -> Unit,
     onSearch: () -> Unit,
@@ -470,6 +483,7 @@ private fun SidebarHost(
             languages = languages,
             nowPlaying = nowPlaying,
             playingChannelId = playingId,
+            playingFailed = playingFailed,
         ),
         screenWidth = screenWidth,
         // Simple Mode's larger type needs the wide list to keep names readable.
@@ -489,6 +503,7 @@ private fun SidebarHost(
 @Composable
 private fun QuickActionsHost(
     vm: WatchViewModel,
+    settingsVm: SettingsViewModel,
     player: TvPlayerState,
     nav: TvNavigator,
     settings: AppSettings,
@@ -499,7 +514,7 @@ private fun QuickActionsHost(
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val tracks by vm.tracks.collectAsStateWithLifecycle()
-    val diagnostics by vm.diagnostics.collectAsStateWithLifecycle()
+    val playback by vm.playbackState.collectAsStateWithLifecycle()
     val channel = state.channel
     QuickActionsPanel(
         data = QuickActionsData(
@@ -509,8 +524,7 @@ private fun QuickActionsHost(
             sleepEndsAt = state.sleepTimerEndsAt,
             nowMillis = nowMillis,
             simpleMode = settings.simpleMode,
-            showDiagnostics = !settings.simpleMode || settings.showDiagnosticsOverlay,
-            diagnostics = diagnostics,
+            tracksKnown = (playback as? PlaybackState.Playing)?.channel?.id == channel?.id,
         ),
         screenWidth = screenWidth,
         initialItem = player.quickFocusedItem,
@@ -529,8 +543,8 @@ private fun QuickActionsHost(
             onAspect = vm::setAspectMode,
             onSleep = vm::setSleepTimer,
             onInfo = { channel?.let { player.dialog = PlayerDialog.ChannelInfo(it.id) } },
-            onHome = { nav.push(TvRoute.Home) },
             onSettings = { nav.push(TvRoute.Settings) },
+            onSimpleMode = { on -> settingsVm.update { it.copy(simpleMode = on) } },
         ),
     )
 }

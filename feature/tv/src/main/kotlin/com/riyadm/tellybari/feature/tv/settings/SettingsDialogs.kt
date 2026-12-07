@@ -85,6 +85,8 @@ fun SettingsDialogHost(
             url = dialog.source.url,
             enabled = dialog.source.enabled,
             removable = !dialog.source.isBuiltIn,
+            // Turning the built-in list off empties the channel list: ask first (Cancel focused).
+            confirmTurnOff = if (dialog.source.isBuiltIn) stringResource(R.string.confirm_turn_off_builtin) else null,
             onToggle = {
                 vm.setPlaylistEnabled(dialog.source.id, !dialog.source.enabled)
                 onDismiss()
@@ -100,6 +102,7 @@ fun SettingsDialogHost(
             url = dialog.source.url,
             enabled = dialog.source.enabled,
             removable = true,
+            confirmTurnOff = null,
             onToggle = {
                 vm.setEpgSourceEnabled(dialog.source.id, !dialog.source.enabled)
                 onDismiss()
@@ -184,6 +187,7 @@ private enum class PinStep { VERIFY, NEW, CONFIRM }
 @Composable
 private fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewModel, onDone: () -> Unit) {
     var name by remember { mutableStateOf(state.initial) }
+    // Only what the viewer types; "https://" is shown in front of it by the field and added on Save when missing.
     var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<Int?>(null) }
     val title = stringResource(
@@ -195,7 +199,9 @@ private fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewMod
         },
     )
     val firstField = remember { FocusRequester() }
+    val saveButton = remember { FocusRequester() }
     fun save() {
+        val address = completeUrl(url)
         when (state.kind) {
             TextKind.NEW_GROUP -> if (name.isNotBlank()) {
                 vm.createFavoriteGroup(name)
@@ -205,8 +211,8 @@ private fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewMod
                 vm.renameFavoriteGroup(state.groupId, name)
                 onDone()
             }
-            TextKind.ADD_PLAYLIST -> vm.addPlaylist(name, url) { err -> if (err == null) onDone() else error = err }
-            TextKind.ADD_EPG -> vm.addEpgSource(url) { err -> if (err == null) onDone() else error = err }
+            TextKind.ADD_PLAYLIST -> vm.addPlaylist(name, address) { err -> if (err == null) onDone() else error = err }
+            TextKind.ADD_EPG -> vm.addEpgSource(address) { err -> if (err == null) onDone() else error = err }
         }
     }
     TvDialog(title = title, onDismiss = onDone, initialFocus = firstField, maxWidth = 720.dp) {
@@ -225,13 +231,17 @@ private fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewMod
             TvTextField(
                 value = url,
                 onValueChange = {
+                    // Never rewritten while typing (that races the keyboard); cleaned up on Save.
                     url = it.take(MAX_URL)
                     error = null
                 },
                 label = stringResource(R.string.settings_playlist_url),
-                placeholder = "https://",
                 keyboardType = KeyboardType.Uri,
+                prefix = URL_PREFIX,
+                showPrefix = { typed -> SCHEMES.none { s -> typed.trimStart().startsWith(s, ignoreCase = true) } },
                 focusRequester = if (wantsName) null else firstField,
+                // Down from the address goes straight to Save.
+                downTarget = saveButton,
             )
         }
         error?.let { Text(text = stringResource(it), style = Telly.type.bodyStrong, color = Telly.colors.error) }
@@ -240,12 +250,37 @@ private fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewMod
             onPrimary = ::save,
             secondaryLabel = stringResource(R.string.action_cancel),
             onSecondary = onDone,
+            primaryFocus = saveButton,
         )
     }
 }
 
 private const val MAX_NAME = 60
 private const val MAX_URL = 2048
+private const val URL_PREFIX = "https://"
+
+/** "https://https://x" or "https://http://x" (a scheme typed twice) keeps only the last one. */
+internal fun withoutRepeatedScheme(raw: String): String {
+    var u = raw.trimStart()
+    while (true) {
+        val first = SCHEMES.firstOrNull { u.startsWith(it, ignoreCase = true) } ?: return u
+        val rest = u.substring(first.length)
+        if (SCHEMES.none { rest.startsWith(it, ignoreCase = true) }) return u
+        u = rest
+    }
+}
+
+/** What Save sends: trimmed, and an address typed without a scheme ("example.com/list.m3u") is taken as https://. */
+internal fun completeUrl(raw: String): String {
+    val u = withoutRepeatedScheme(raw).trim()
+    return when {
+        u.isEmpty() || SCHEMES.any { u.equals(it, ignoreCase = true) } -> ""
+        "://" in u -> u
+        else -> URL_PREFIX + u.removePrefix("//")
+    }
+}
+
+private val SCHEMES = listOf("https://", "http://")
 
 @Composable
 fun ConfirmDialog(title: String, message: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
@@ -261,25 +296,46 @@ fun ConfirmDialog(title: String, message: String, confirmLabel: String, onConfir
     }
 }
 
+/** A channel list or guide source: turn it on/off or delete it. Turning the built-in list off and deleting ask first. */
 @Composable
 private fun SourceDialog(
     title: String,
     url: String,
     enabled: Boolean,
     removable: Boolean,
+    confirmTurnOff: String?,
     onToggle: () -> Unit,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    TvDialog(title = title, message = url, onDismiss = onDismiss, maxWidth = 760.dp) {
-        TvDialogButtons(
-            primaryLabel = stringResource(if (enabled) TvR.string.tv_turn_off else TvR.string.tv_turn_on),
-            onPrimary = onToggle,
-            secondaryLabel = if (removable) stringResource(R.string.action_delete) else null,
-            onSecondary = if (removable) onRemove else null,
+    var confirming by remember { mutableStateOf<SourceConfirm?>(null) }
+    when (confirming) {
+        SourceConfirm.TURN_OFF -> ConfirmDialog(
+            title = title,
+            message = confirmTurnOff.orEmpty(),
+            confirmLabel = stringResource(TvR.string.tv_turn_off),
+            onConfirm = onToggle,
+            onDismiss = { confirming = null },
         )
+        SourceConfirm.DELETE -> ConfirmDialog(
+            title = title,
+            message = stringResource(R.string.confirm_delete_source),
+            confirmLabel = stringResource(R.string.action_delete),
+            onConfirm = onRemove,
+            onDismiss = { confirming = null },
+        )
+        null -> TvDialog(title = title, message = url, onDismiss = onDismiss, maxWidth = 760.dp) {
+            TvDialogButtons(
+                primaryLabel = stringResource(if (enabled) TvR.string.tv_turn_off else TvR.string.tv_turn_on),
+                onPrimary = { if (enabled && confirmTurnOff != null) confirming = SourceConfirm.TURN_OFF else onToggle() },
+                secondaryLabel = if (removable) stringResource(R.string.action_delete) else null,
+                onSecondary = if (removable) ({ confirming = SourceConfirm.DELETE }) else null,
+            )
+        }
     }
 }
+
+private enum class SourceConfirm { TURN_OFF, DELETE }
 
 @Composable
 private fun RestoreListDialog(backup: BackupController, onDismiss: () -> Unit) {

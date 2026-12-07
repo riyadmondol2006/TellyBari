@@ -2,8 +2,8 @@ package com.riyadm.tellybari.feature.tv.settings
 
 import androidx.compose.ui.graphics.vector.ImageVector
 
-/** Sections in the left pane, in display order. */
-enum class SettingsSection { GENERAL, PLAYBACK, CHANNELS, APPEARANCE, ACCESSIBILITY, REMOTE, GUIDE, PARENTAL, ADVANCED, ABOUT }
+/** Sections in the left pane, in display order. Accessibility (Simple Mode) comes right after General. */
+enum class SettingsSection { GENERAL, ACCESSIBILITY, PLAYBACK, CHANNELS, APPEARANCE, REMOTE, GUIDE, PARENTAL, ADVANCED, ABOUT }
 
 /** One row in the right pane. Every row does something real; nothing is shown that the app cannot do. */
 sealed interface SettingItem {
@@ -15,6 +15,11 @@ sealed interface SettingItem {
         override val title: String,
         val checked: Boolean,
         val summary: String? = null,
+        /**
+         * Set when another setting already turns this on (e.g. "Included in Simple Mode"): the row shows On and this
+         * text, and OK changes nothing (the row is information, not a switch that would seem to do nothing).
+         */
+        val includedBy: String? = null,
         val onToggle: (Boolean) -> Unit,
     ) : SettingItem
 
@@ -68,4 +73,7 @@ sealed interface SettingsPage {
     data object EpgSources : SettingsPage
     data object LockedCategories : SettingsPage
     data object Libraries : SettingsPage
+
+    /** Technical details of what is playing (moved here from Options). */
+    data object PlaybackDetails : SettingsPage
 }
