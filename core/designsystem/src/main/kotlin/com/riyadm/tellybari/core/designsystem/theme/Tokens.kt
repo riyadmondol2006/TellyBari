@@ -12,7 +12,11 @@ import androidx.compose.ui.unit.dp
  * TV and mobile share one visual language. Do not hard-code values in feature modules.
  */
 
-/** Raw palette. Feature code uses [TellyColors] roles, not these. */
+/**
+ * Raw palette. Feature code uses [TellyColors] roles, not these. Brand assets (launcher icon, banner, splash) are
+ * generated from the same values by branding/tools/build_branding.py and mirrored in app/src/main/res/values/colors.xml.
+ * Contrast ratios quoted below are WCAG 2.x, computed with branding/tools/contrast.py.
+ */
 internal object Palette {
     // Near-black, slightly cool charcoal ramp.
     val Ink950 = Color(0xFF07090A)
@@ -21,10 +25,13 @@ internal object Palette {
     val Ink800 = Color(0xFF141A1D)
     val Ink750 = Color(0xFF1A2125)
     val Ink700 = Color(0xFF212A2F)
+    /** Focused surface ("lift"): Fog50 text 10.6:1, Fog300 5.4:1. */
+    val Ink650 = Color(0xFF2E3B42)
     val Ink600 = Color(0xFF2C373D)
     val Ink500 = Color(0xFF3C4A51)
 
-    // Text greys (checked for >= 4.5:1 on Ink900 except Fog500 which is for large/decorative text only).
+    // Text greys. On Ink900: Fog50 17.8:1, Fog200 12.7:1, Fog300 9.1:1, Fog500 5.5:1 (but only 4.1:1 on Ink700,
+    // so Fog500 is for large or non-essential text only).
     val Fog50 = Color(0xFFF2F6F5)
     val Fog200 = Color(0xFFC9D3D2)
     val Fog300 = Color(0xFFA7B4B3)
@@ -34,16 +41,36 @@ internal object Palette {
     val Teal200 = Color(0xFF7EEBD6)
     val Teal300 = Color(0xFF4FE0C4)
     val Teal400 = Color(0xFF19C3A6)
+    /** End of the logo gradient (Teal300 -> Teal500). */
+    val Teal500 = Color(0xFF10A88F)
     val Teal600 = Color(0xFF0E8F7A)
     val Teal800 = Color(0xFF0A4F45)
     val Teal950 = Color(0xFF04201B)
 
-    val LiveRed = Color(0xFFFF5A5F)
+    /** White text on it 4.7:1 (the previous #FF5A5F was only 3.1:1); 4.1:1 against Ink900. */
+    val LiveRed = Color(0xFFD93036)
     val Amber = Color(0xFFFFC857)
     val ErrorRed = Color(0xFFFF7A7A)
     val Warning = Color(0xFFFFB547)
     val White = Color(0xFFFFFFFF)
     val Black = Color(0xFF000000)
+}
+
+/**
+ * Monogram tints for channels without a usable logo: (container, initials). Muted hues spaced around the wheel so
+ * neighbouring rows rarely match, all harmonious with the teal accent. Initials contrast 7.3:1 to 8.6:1.
+ */
+object TellyMonogramPalette {
+    val tints: List<Pair<Color, Color>> = listOf(
+        Color(0xFF12443D) to Color(0xFF8FEEDB), // teal
+        Color(0xFF173A57) to Color(0xFFA9D3F5), // blue
+        Color(0xFF28315C) to Color(0xFFBCC4F7), // indigo
+        Color(0xFF3B2B57) to Color(0xFFD6C4F5), // violet
+        Color(0xFF4D2333) to Color(0xFFF6BFCE), // rose
+        Color(0xFF46340F) to Color(0xFFF5D48E), // amber
+        Color(0xFF25401F) to Color(0xFFBFE3A1), // green
+        Color(0xFF2A353B) to Color(0xFFCDD7D6), // slate
+    )
 }
 
 /** Semantic colour roles. */
@@ -79,6 +106,16 @@ data class TellyColors(
     val warning: Color,
     val isTrueBlack: Boolean,
     val isHighContrast: Boolean,
+    /** Container of a focused row/card/chip ("surface lift"). Always paired with the focus ring and scale. */
+    val surfaceFocused: Color = Palette.Ink650,
+    /** Content on [surfaceFocused]. */
+    val onSurfaceFocused: Color = Palette.Fog50,
+    /** Container of a selected-but-not-focused item (also shown with a check / selection bar, never colour alone). */
+    val selected: Color = Palette.Teal800,
+    val onSelected: Color = Palette.Fog50,
+    /** Logo gradient, for brand moments only (splash-like screens, empty states). */
+    val brandGradientStart: Color = Palette.Teal300,
+    val brandGradientEnd: Color = Palette.Teal500,
 )
 
 object TellyPalettes {
@@ -87,7 +124,8 @@ object TellyPalettes {
         surface = Palette.Ink850,
         surfaceRaised = Palette.Ink750,
         surfaceHigh = Palette.Ink700,
-        scrim = Color(0xB3070A0B),
+        // 80 % keeps Fog300 secondary text at >= 5.3:1 even over a pure-white video frame (70 % gave 3.6:1).
+        scrim = Color(0xCC070A0B),
         scrimStrong = Color(0xE6070A0B),
         outline = Palette.Ink600,
         outlineStrong = Palette.Ink500,
@@ -115,8 +153,9 @@ object TellyPalettes {
         surface = Color(0xFF0A0B0C),
         surfaceRaised = Color(0xFF141718),
         surfaceHigh = Color(0xFF1C2022),
-        scrim = Color(0xC7000000),
+        scrim = Color(0xCC000000),
         scrimStrong = Color(0xF0000000),
+        surfaceFocused = Color(0xFF2A3135),
         isTrueBlack = true,
     )
 
@@ -133,6 +172,9 @@ object TellyPalettes {
         focusInner = Palette.Black,
         scrim = Color(0xE6000000),
         scrimStrong = Color(0xF5000000),
+        // Inverse focus: the focused item turns near-white with near-black content (18.3:1).
+        surfaceFocused = Palette.Fog50,
+        onSurfaceFocused = Palette.Ink950,
         isHighContrast = true,
     )
 }
@@ -153,6 +195,11 @@ data class TellySpacing(
     val tvSafeVertical: Dp = 27.dp,
     /** Minimum touch target on mobile. */
     val minTouchTarget: Dp = 48.dp,
+    /**
+     * Content padding for lazy lists/grids of focusable items on TV, so the focus ring (gap + width) and the focus
+     * scale are never clipped by the list viewport.
+     */
+    val listFocusPadding: Dp = 16.dp,
 )
 
 @Immutable
@@ -162,6 +209,8 @@ data class TellyRadius(
     val lg: Dp = 16.dp,
     val xl: Dp = 24.dp,
     val pill: Dp = 999.dp,
+    /** Badges and other tiny elements. */
+    val xs: Dp = 4.dp,
 )
 
 /**
@@ -177,6 +226,8 @@ data class TellyMotion(
     val exit: Easing = EmphasizedAccelerate,
     val standard: Easing = Standard,
     val reduced: Boolean = false,
+    /** Period of looping indicators (now-playing bars, loading). They are static under reduced motion. */
+    val ambient: Int = 1100,
 ) {
     fun duration(ms: Int): Int = if (reduced) 0 else ms
 
@@ -188,11 +239,21 @@ data class TellyMotion(
     }
 }
 
-/** Focus treatment. Focus = ring + scale + surface lift; selection/playing use distinct icons/labels too. */
+/**
+ * Focus treatment. Focus = ring (with a dark gap so it reads on any background) + scale + surface lift
+ * ([TellyColors.surfaceFocused]). Selected and now-playing use distinct icons/labels/shapes, never colour alone.
+ */
 @Immutable
 data class TellyFocus(
     val ringWidth: Dp = 3.dp,
     val ringGap: Dp = 2.dp,
-    val scale: Float = 1.04f,
+    /** List rows and other wide items. */
+    val scale: Float = 1.03f,
+    /** Cards and tiles. */
     val scaleLarge: Float = 1.06f,
-)
+    /** Small controls: buttons, chips, icon buttons. */
+    val scaleSmall: Float = 1.08f,
+) {
+    /** How far the ring extends outside the item's bounds. */
+    val outset: Dp get() = ringGap + ringWidth
+}

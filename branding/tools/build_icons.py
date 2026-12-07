@@ -137,7 +137,14 @@ def write_kotlin(icons):
         lines.append("        )")
         lines.append("    }")
         lines.append("")
-    lines[-1] = "}"
+    lines.append("    /** Every icon with its name, for galleries, previews and screenshot tests. */")
+    lines.append("    internal val all: List<Pair<String, ImageVector>> by lazy {")
+    lines.append("        listOf(")
+    for name, _ in icons:
+        lines.append(f'            "{pascal(name)}" to {pascal(name)},')
+    lines.append("        )")
+    lines.append("    }")
+    lines.append("}")
     lines += [
         "",
         "/** One path of an icon. [filled] paths are filled and stroked so their corners stay rounded. */",
