@@ -1,0 +1,3 @@
+# Real IPTV-org data (Unlicense) kept byte-exact, including CRLF line endings.
+*.m3u -text
+*.xml -text
