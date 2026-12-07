@@ -39,6 +39,7 @@ import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.channels.FavoriteToggle
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.guideZone
+import com.riyadm.tellybari.feature.mobile.common.isLargeText
 import com.riyadm.tellybari.feature.mobile.common.minutesLeft
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
 import com.riyadm.tellybari.feature.mobile.player.rememberNow
@@ -67,6 +68,8 @@ fun CurrentChannelCard(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
     filterLabel: String? = null,
+    onRetry: () -> Unit = {},
+    onChannelList: () -> Unit = {},
 ) {
     val c = Telly.colors
     val fmt = rememberTimeFormatter(settings.guideZone())
@@ -150,6 +153,29 @@ fun CurrentChannelCard(
                     color = c.accentBright,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        if (failedNow && isLargeText()) {
+            // The video above is too small for these at this text size (see PlaybackErrorOverlay).
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = Telly.spacing.lg, end = Telly.spacing.lg, top = Telly.spacing.sm),
+                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+            ) {
+                MobileButton(
+                    text = stringResource(UiR.string.action_retry),
+                    onClick = onRetry,
+                    size = TellyButtonSize.Large,
+                    modifier = Modifier.weight(1f),
+                )
+                MobileButton(
+                    text = stringResource(R.string.mobile_channel_list_button),
+                    onClick = onChannelList,
+                    style = TellyButtonStyle.Secondary,
+                    size = TellyButtonSize.Large,
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

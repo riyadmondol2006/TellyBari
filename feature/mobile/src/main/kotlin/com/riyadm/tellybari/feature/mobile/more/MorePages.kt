@@ -267,8 +267,9 @@ private fun SourceRow(
     val off = stringResource(UiR.string.settings_off)
     MobileListItem(
         headline = title,
-        supporting = listOfNotNull(url?.let { redactUrl(it) }, detail).joinToString("\n").ifEmpty { null },
-        supportingIcon = if (failed) TellyIcons.Warning else null,
+        supporting = url?.let { redactUrl(it) },
+        meta = detail,
+        metaIcon = if (failed) TellyIcons.Warning else null,
         onClick = { onToggle(!enabled) },
         modifier = Modifier.semantics { stateDescription = if (enabled) on else off },
         trailing = {

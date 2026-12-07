@@ -9,8 +9,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import com.riyadm.tellybari.core.designsystem.theme.Telly
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Pure maths for "keep the playing channel visible" in lazy lists (Live TV lineup, fullscreen channel panel,
@@ -58,23 +60,33 @@ fun KeepItemVisible(listState: LazyListState, trigger: Any?, context: Int = 1, i
     val reduced = Telly.motion.reduced
     val currentIndex by rememberUpdatedState(index)
     LaunchedEffect(listState, trigger) {
-        val i = snapshotFlow {
+        val first = snapshotFlow {
             currentIndex()?.takeIf { it >= 0 && listState.layoutInfo.totalItemsCount > it }
         }.filterNotNull().first()
-        val info = listState.layoutInfo
-        val action = ListScroll.keepVisible(
-            index = i,
-            visible = info.visibleItemsInfo.map { ListScroll.Span(it.index, it.offset, it.offset + it.size) },
-            viewportStart = 0,
-            viewportEnd = info.viewportEndOffset - info.afterContentPadding,
-            context = context,
-        )
-        when (action) {
-            ListScroll.Action.None -> Unit
-            is ListScroll.Action.By -> {
-                if (reduced) listState.scrollBy(action.px.toFloat()) else listState.animateScrollBy(action.px.toFloat())
+        suspend fun ensure(i: Int) {
+            val info = listState.layoutInfo
+            val action = ListScroll.keepVisible(
+                index = i,
+                visible = info.visibleItemsInfo.map { ListScroll.Span(it.index, it.offset, it.offset + it.size) },
+                viewportStart = 0,
+                viewportEnd = info.viewportEndOffset - info.afterContentPadding,
+                context = context,
+            )
+            when (action) {
+                ListScroll.Action.None -> Unit
+                is ListScroll.Action.By -> {
+                    if (reduced) listState.scrollBy(action.px.toFloat()) else listState.animateScrollBy(action.px.toFloat())
+                }
+                is ListScroll.Action.To -> listState.scrollToItem(action.index)
             }
-            is ListScroll.Action.To -> listState.scrollToItem(action.index)
+        }
+        ensure(first)
+        // Right after a change the list itself can still change size (e.g. the card above it fills in the program
+        // information): follow that for a moment. Scrolling by the viewer does not change the size, so it is not undone.
+        withTimeoutOrNull(FOLLOW_RESIZE_MS) {
+            snapshotFlow { listState.layoutInfo.viewportSize }.drop(1).collect { ensure(currentIndex()?.takeIf { it >= 0 } ?: first) }
         }
     }
 }
+
+private const val FOLLOW_RESIZE_MS = 1_500L

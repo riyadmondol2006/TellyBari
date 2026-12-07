@@ -69,6 +69,7 @@ import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.guideZone
+import com.riyadm.tellybari.feature.mobile.common.isLargeText
 import com.riyadm.tellybari.feature.mobile.common.minutesLeft
 import com.riyadm.tellybari.feature.mobile.common.redactUrl
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
@@ -261,7 +262,10 @@ fun PlaybackErrorOverlay(
     onChannelList: () -> Unit,
 ) {
     val c = Telly.colors
-    val title = stringResource(Labels.failureMessage(kind))
+    // Large text on the small inline video: only the short message and the countdown fit; the actions are then in
+    // the channel card under the video (Try again, Channel list, and its Next button).
+    val compactInline = !fullscreen && isLargeText()
+    val title = stringResource(if (compactInline) UiR.string.channel_failed_short else Labels.failureMessage(kind))
     val icon = if (kind == FailureKind.NO_NETWORK) TellyIcons.WifiOff else TellyIcons.Warning
     val seconds = rememberSecondsUntil(autoSkipAt)
     val countdown = seconds?.let { stringResource(UiR.string.auto_skip_countdown, it.coerceAtLeast(1)) }
@@ -352,7 +356,7 @@ fun PlaybackErrorOverlay(
                     )
                 }
                 if (countdown != null) AutoSkipNotice(countdown, large = false)
-                FlowRow(
+                if (!compactInline) FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm, Alignment.CenterHorizontally),
                     verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
                 ) {

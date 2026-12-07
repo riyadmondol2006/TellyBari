@@ -156,6 +156,8 @@ fun MobileListItem(
     supportingMaxLines: Int = 3,
     dimmed: Boolean = false,
     supportingIcon: ImageVector? = null,
+    meta: String? = null,
+    metaIcon: ImageVector? = null,
 ) {
     val spacing = Telly.spacing
     TellyMobileSurface(
@@ -192,13 +194,17 @@ fun MobileListItem(
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (supporting != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                             if (supportingIcon != null) {
+                                // Next to the first line, also when the label wraps.
+                                val lineHeight = with(LocalDensity.current) { Telly.type.caption.lineHeight.toDp() }
                                 Icon(
                                     supportingIcon,
                                     contentDescription = null,
                                     tint = secondaryContentColor(),
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier
+                                        .padding(top = (lineHeight - 16.dp).coerceAtLeast(0.dp) / 2)
+                                        .size(16.dp),
                                 )
                             }
                             Text(
@@ -208,6 +214,14 @@ fun MobileListItem(
                                 maxLines = supportingMaxLines,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        }
+                    }
+                    if (meta != null) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                            if (metaIcon != null) {
+                                Icon(metaIcon, contentDescription = null, tint = LocalContentColor.current, modifier = Modifier.size(16.dp))
+                            }
+                            Text(text = meta, style = Telly.type.caption, color = LocalContentColor.current)
                         }
                     }
                 }

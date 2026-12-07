@@ -32,6 +32,7 @@ import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.common.MobileListItem
+import com.riyadm.tellybari.feature.mobile.common.textScale
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -80,6 +81,7 @@ fun ChannelRow(
         headline = channel.name,
         supporting = supporting,
         supportingIcon = if (notWorking) TellyIcons.Warning else null,
+        headlineMaxLines = if (textScale() >= 1.6f) 3 else 2,
         supportingMaxLines = 2,
         dimmed = notWorking,
         onClick = onClick,

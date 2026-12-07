@@ -41,6 +41,7 @@ import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
 import com.riyadm.tellybari.feature.mobile.common.KeepItemVisible
 import com.riyadm.tellybari.feature.mobile.home.HomeContent
 import com.riyadm.tellybari.feature.mobile.layout.MobileGeometry
+import com.riyadm.tellybari.feature.mobile.layout.MobileTab
 import com.riyadm.tellybari.feature.mobile.layout.PlayerMode
 
 /**
@@ -80,7 +81,7 @@ fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: Mo
             ) {
                 val cardMax = maxHeight * CARD_MAX_FRACTION
                 Column(Modifier.fillMaxSize()) {
-                    Card(vm, channel, Modifier.heightIn(max = cardMax))
+                    Card(vm, channel, nav, Modifier.heightIn(max = cardMax))
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -117,6 +118,7 @@ fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: Mo
                 Card(
                     vm,
                     channel,
+                    nav,
                     Modifier
                         .heightIn(max = cardMax)
                         .padding(start = pad.left.dp, end = pad.right.dp),
@@ -143,7 +145,7 @@ fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: Mo
 private const val CARD_MAX_FRACTION = 0.55f
 
 @Composable
-private fun Card(vm: WatchViewModel, channel: Channel, modifier: Modifier) {
+private fun Card(vm: WatchViewModel, channel: Channel, nav: MobileNav, modifier: Modifier) {
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
@@ -159,6 +161,8 @@ private fun Card(vm: WatchViewModel, channel: Channel, modifier: Modifier) {
         onToggleFavorite = { vm.toggleFavorite(channel) },
         onPrevious = vm::zapPrevious,
         onNext = vm::zapNext,
+        onRetry = vm::retry,
+        onChannelList = { nav.selectTab(MobileTab.CHANNELS) },
         filterLabel = if (filter == ChannelFilter.All) null else filterLabel(filter, groupName),
         modifier = modifier,
     )
