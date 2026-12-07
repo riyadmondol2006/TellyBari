@@ -71,7 +71,7 @@
 
     <!-- টিভি রিভিউ ৩: লম্বা তালিকায় কোন সারিতে আছেন -->
     <string name="tv_list_position">%1$d / %2$d</string>
-    <string name="tv_search_instruction">চ্যানেলের নাম লিখুন, তারপর কিবোর্ডের খোঁজার বোতাম চাপুন</string>
+    <string name="tv_search_instruction">চ্যানেলের নাম বা নম্বর লিখুন</string>
 
     <!-- টিভি রিভিউ ৪ -->
     <string name="tv_updown_list_now">এখন থেকে উপর/নিচ বোতামে চ্যানেল বদলাবে: %1$s</string>

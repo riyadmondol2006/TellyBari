@@ -8,7 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
@@ -79,6 +80,10 @@ fun TvTextField(
     showPrefix: (String) -> Boolean = { true },
     /** The system keyboard opened (true) or closed (false), e.g. to make room for results above it. */
     onEditingChanged: (Boolean) -> Unit = {},
+    /** The typed text (Search uses a larger style than its result rows, TV review 4 L10). */
+    textStyle: TextStyle = Telly.type.body,
+    /** The label above the field. */
+    labelStyle: TextStyle = Telly.type.caption,
 ) {
     val c = Telly.colors
     val outer = focusRequester ?: remember { FocusRequester() }
@@ -110,7 +115,7 @@ fun TvTextField(
     BackHandler(enabled = editing) { editing = false }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
-        Text(text = label, style = Telly.type.caption, color = c.textSecondary)
+        Text(text = label, style = labelStyle, color = c.textSecondary)
         if (!editing) {
             TellyTvSurface(
                 onClick = { editing = true },
@@ -125,7 +130,7 @@ fun TvTextField(
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .height(height)
+                        .heightIn(min = height)
                         .border(1.dp, c.outlineStrong, shape)
                         .padding(horizontal = Telly.spacing.lg)
                         .semantics { contentDescription = label + ": " + value.ifEmpty { placeholder.orEmpty() } },
@@ -135,7 +140,7 @@ fun TvTextField(
                     val shownPrefix = prefix?.takeIf { showPrefix(value) }.orEmpty()
                     Text(
                         text = if (value.isEmpty() && shownPrefix.isEmpty()) placeholder.orEmpty() else shownPrefix + value,
-                        style = Telly.type.body,
+                        style = textStyle,
                         color = if (value.isEmpty()) secondaryContentColor() else LocalContentColor.current,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -148,7 +153,7 @@ fun TvTextField(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(height)
+                    .heightIn(min = height)
                     .background(c.surfaceFocused, shape)
                     .border(Telly.focus.ringWidth, c.focus, shape)
                     .padding(horizontal = Telly.spacing.lg),
@@ -157,7 +162,7 @@ fun TvTextField(
                 BasicTextField(
                     state = textState,
                     lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = Telly.type.body.copy(color = c.onSurfaceFocused),
+                    textStyle = textStyle.copy(color = c.onSurfaceFocused),
                     cursorBrush = SolidColor(c.focus),
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false),
                     decorator = if (prefix == null) {
@@ -166,7 +171,7 @@ fun TvTextField(
                         TextFieldDecorator { inner ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 if (showPrefix(textState.text.toString())) {
-                                    Text(text = prefix, style = Telly.type.body, color = c.onSurfaceFocused.copy(alpha = 0.72f))
+                                    Text(text = prefix, style = textStyle, color = c.onSurfaceFocused.copy(alpha = 0.72f))
                                 }
                                 Box(Modifier.weight(1f)) { inner() }
                             }

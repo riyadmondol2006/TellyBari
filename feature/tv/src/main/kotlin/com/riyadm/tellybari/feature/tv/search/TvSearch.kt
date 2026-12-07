@@ -26,7 +26,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
-import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.ui.R
@@ -35,12 +34,14 @@ import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.tv.components.TvChannelRow
 import com.riyadm.tellybari.feature.tv.components.TvScreen
 import com.riyadm.tellybari.feature.tv.components.TvTextField
+import com.riyadm.tellybari.feature.tv.components.WholeRows
+import com.riyadm.tellybari.feature.tv.components.wholeRowsEdgeFade
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
 import com.riyadm.tellybari.feature.tv.R as TvR
 
 /**
- * Channel search: a text field (system keyboard on OK) under a one-line instruction ("Type a channel name, then press
- * the search key") and the results; OK on a result tunes it. While the keyboard is open the title row goes and the rows
+ * Channel search: a text field (system keyboard on OK) under a one-line instruction ("Type a channel name or number")
+ * and the results, which appear while typing; OK on a result tunes it. While the keyboard is open the title row goes and the rows
  * are compact, so several results stay readable above the keyboard. Results are listed by match, then channel number.
  */
 @Composable
@@ -58,8 +59,11 @@ fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> U
             TvTextField(
                 value = query,
                 onValueChange = vm::setQuery,
-                // The label is the instruction, so the screen never opens without guidance.
+                // The label is the instruction, so the screen never opens without guidance. Results appear while typing,
+                // so it only asks for a name or number; the query is written larger than the result rows (TV review 4, L10).
                 label = stringResource(TvR.string.tv_search_instruction),
+                labelStyle = Telly.type.rowTitle,
+                textStyle = Telly.type.title,
                 onEditingChanged = { typing = it },
                 placeholder = stringResource(R.string.search_hint),
                 imeAction = ImeAction.Search,
@@ -77,6 +81,8 @@ fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> U
                 )
                 else -> {
                     val resultsState = rememberLazyListState()
+                    // Results scroll whole, so no half row hangs under the search field.
+                    WholeRows(resultsState) {
                     LazyColumn(
                         state = resultsState,
                         contentPadding = PaddingValues(
@@ -89,7 +95,7 @@ fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> U
                         modifier = Modifier
                             .fillMaxSize()
                             .widthIn(max = 900.dp)
-                            .scrollEdgeFade(resultsState, Telly.colors.background, Telly.spacing.listEdgeFade),
+                            .wholeRowsEdgeFade(resultsState, Telly.colors.background, Telly.spacing.listEdgeFade),
                     ) {
                         itemsIndexed(state.results, key = { _, c -> c.id }) { i, ch ->
                             TvChannelRow(
@@ -100,6 +106,7 @@ fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> U
                                 modifier = if (i == 0) Modifier.focusRequester(firstResult) else Modifier,
                             )
                         }
+                    }
                     }
                 }
             }

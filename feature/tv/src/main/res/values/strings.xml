@@ -88,7 +88,8 @@
 
     <!-- TV review 3: where the focused row is in a long channel list -->
     <string name="tv_list_position">%1$d of %2$d</string>
-    <string name="tv_search_instruction">Type a channel name, then press the search key</string>
+    <!-- Above the search field; results appear while typing. -->
+    <string name="tv_search_instruction">Type a channel name or number</string>
 
     <!-- TV review 4 -->
     <!-- Toast after tuning from the guide made Up/Down follow the guide's list: "Up/Down now goes through: Favorites". -->
