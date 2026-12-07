@@ -51,6 +51,18 @@ Acceptance flow from the product brief (§43), all passed:
   actions, guide + reminder permission prompt, quick-action sheets, sleep timer, Simple Mode, Bengali, parental PIN,
   exit confirmation, airplane-mode recovery, resume after restart): docs/mobile-ui.md. Device settings restored.
 - Lead: release build first launch, Home during first launch (no background playback), cached launches (below).
+- Lead, in-app update end to end (Pixel 6, Android 17, CI-signed releases): installed `v1.0.104` from GitHub, opened
+  More › About › Check for updates → popup "A new TellyBari is ready · Version 1.0.105" with release notes →
+  Update now → download + SHA-256 + signing-certificate check → Android "Permission required" (Install unknown apps)
+  → allowed in Settings → Play Protect "App scan recommended" → Install without scanning → app replaced and restarted
+  itself as `1.0.105` (dumpsys: versionName 1.0.105, versionCode 105) and resumed the same channel (1180, first frame
+  1.98 s after open), so the database and settings survived the update. Earlier, `v1.0.76 → v1.0.104` was installed with
+  `adb install -r` over the same signing key, proving key continuity.
+  Found during this test: after the permission step Android aborted the session (status 3) and the app said "could not
+  be installed" until Try again was tapped. Fixed afterwards: the updater now resumes by itself once the permission is
+  granted and the user is back in TellyBari, and Try again reuses the verified download. The fix is covered by
+  compile + unit tests; it can only be exercised on a device that has not yet granted the permission, so it will be
+  re-checked on the next fresh install.
 
 ## 3. Measurements (actual, with context)
 

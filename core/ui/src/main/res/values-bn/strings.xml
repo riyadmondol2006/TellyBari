@@ -255,6 +255,7 @@
     <string name="update_failed">হালনাগাদ ইনস্টল করা যায়নি। পরে আবার চেষ্টা করুন।</string>
     <string name="update_failed_network">ইন্টারনেট সংযোগ নেই। পরে আবার চেষ্টা করুন।</string>
     <string name="update_failed_verify">ডাউনলোড করা ফাইলটি যাচাই করা যায়নি, তাই ইনস্টল করা হয়নি।</string>
+    <string name="update_failed_permission">হালনাগাদ ইনস্টল করতে TellyBari-এর আপনার অনুমতি দরকার। আবার চেষ্টা করুন চাপুন এবং Android জিজ্ঞেস করলে অনুমতি দিন। তারপর হালনাগাদ নিজে থেকেই চলবে।</string>
     <string name="update_up_to_date">TellyBari হালনাগাদ আছে</string>
     <string name="update_checking">হালনাগাদ খোঁজা হচ্ছে…</string>
     <string name="settings_check_updates">হালনাগাদ খুঁজুন</string>

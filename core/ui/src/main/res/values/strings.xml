@@ -262,6 +262,7 @@
     <string name="update_failed">The update could not be installed. Please try again later.</string>
     <string name="update_failed_network">No internet connection. Please try again later.</string>
     <string name="update_failed_verify">The downloaded file could not be verified, so it was not installed.</string>
+    <string name="update_failed_permission">TellyBari needs your permission to install updates. Tap Try again and allow it when Android asks. The update then continues by itself.</string>
     <string name="update_up_to_date">TellyBari is up to date</string>
     <string name="update_checking">Checking for updates…</string>
     <string name="settings_check_updates">Check for updates</string>

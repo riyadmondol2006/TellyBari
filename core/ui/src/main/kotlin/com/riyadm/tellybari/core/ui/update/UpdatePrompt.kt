@@ -134,6 +134,7 @@ private fun UpdateCard(state: UpdateState, onUpdate: (com.riyadm.tellybari.core.
                     val message = when (state.reason) {
                         UpdateFailure.NO_NETWORK -> R.string.update_failed_network
                         UpdateFailure.VERIFY_FAILED -> R.string.update_failed_verify
+                        UpdateFailure.PERMISSION_NEEDED -> R.string.update_failed_permission
                         else -> R.string.update_failed
                     }
                     Text(stringResource(message), style = Telly.type.body, color = c.textPrimary)

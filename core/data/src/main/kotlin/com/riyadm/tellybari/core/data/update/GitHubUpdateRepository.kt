@@ -1,6 +1,7 @@
 package com.riyadm.tellybari.core.data.update
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -20,11 +21,13 @@ import com.riyadm.tellybari.core.model.UpdateState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -109,14 +112,18 @@ class GitHubUpdateRepository(
             prefs.edit().putInt(KEY_DISMISSED_CODE, update.versionCode).putLong(KEY_DISMISSED_AT, clock()).apply()
         }
         downloadJob?.cancel()
+        permissionWatch?.cancel()
         _state.value = UpdateState.Idle
     }
 
     override fun downloadAndInstall(update: AppUpdate) {
         if (!isSupported || downloadJob?.isActive == true) return
+        permissionWatch?.cancel()
         downloadJob = scope.launch {
             _state.value = UpdateState.Downloading(update, 0f)
-            val apk = withContext(Dispatchers.IO) {
+            // "Try again" after an interrupted installation reuses the file already downloaded (verified again below).
+            val cached = installingApk?.takeIf { it.isFile && installingUpdate?.versionCode == update.versionCode }
+            val apk = cached ?: withContext(Dispatchers.IO) {
                 runCatching { download(update) }
             }.getOrElse { e ->
                 DataLog.w("Update", "download failed: ${e.javaClass.simpleName}")
@@ -236,7 +243,11 @@ class GitHubUpdateRepository(
 
     @SuppressLint("RequestInstallPackagesPolicy")
     private fun install(apk: File, update: AppUpdate): Boolean {
-        val installer = appContext.packageManager.packageInstaller
+        val pm = appContext.packageManager
+        // The first update asks the user to allow "Install unknown apps"; Android then aborts this session, and
+        // TellyBari resumes the installation by itself once the permission is granted (see resumeAfterPermission).
+        awaitingPermission = !pm.canRequestPackageInstalls()
+        val installer = pm.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(appContext.packageName)
             setSize(apk.length())
@@ -254,6 +265,8 @@ class GitHubUpdateRepository(
                 }
             }
             installingUpdate = update
+            installingApk = apk
+            currentSessionId = sessionId
             registerStatusReceiver()
             val intent = Intent(ACTION_INSTALL_STATUS).setPackage(appContext.packageName)
             // Mutable is required: the system adds the install status extras. The intent is explicit to our package.
@@ -269,12 +282,62 @@ class GitHubUpdateRepository(
     @Volatile
     private var installingUpdate: AppUpdate? = null
 
+    /** The verified APK of [installingUpdate], kept in the private cache until the app is replaced. */
+    @Volatile
+    private var installingApk: File? = null
+
+    @Volatile
+    private var currentSessionId = -1
+
+    /** True when the current session was committed before TellyBari was allowed to install apps. */
+    @Volatile
+    private var awaitingPermission = false
+
+    private var permissionWatch: Job? = null
+
+    /**
+     * Android aborted the session to ask for "Install unknown apps". Wait (bounded) until the user allows it, then
+     * commit the already verified APK again — no second tap on "Update now" and no second download.
+     */
+    private fun resumeAfterPermission() {
+        val update = installingUpdate
+        val apk = installingApk
+        awaitingPermission = false
+        if (update == null || apk == null || !apk.isFile) {
+            _state.value = UpdateState.Failed(UpdateFailure.INSTALL_FAILED, update)
+            return
+        }
+        val pm = appContext.packageManager
+        if (!pm.canRequestPackageInstalls()) _state.value = UpdateState.Failed(UpdateFailure.PERMISSION_NEEDED, update)
+        permissionWatch?.cancel()
+        permissionWatch = scope.launch {
+            // Also wait until the user is back in TellyBari: the confirmation cannot be launched from the background.
+            val granted = withTimeoutOrNull(PERMISSION_WAIT_MS) {
+                while (!pm.canRequestPackageInstalls() || !isInForeground()) delay(PERMISSION_POLL_MS)
+            } != null
+            if (!granted) return@launch // stays PERMISSION_NEEDED; "Try again" restarts with the cached file
+            DataLog.i("Update", "install permission granted; resuming installation")
+            _state.value = UpdateState.Installing(update)
+            val started = withContext(Dispatchers.IO) { runCatching { install(apk, update) }.getOrDefault(false) }
+            if (!started) _state.value = UpdateState.Failed(UpdateFailure.INSTALL_FAILED, update)
+        }
+    }
+
     private fun registerStatusReceiver() {
         if (receiverRegistered) return
         receiverRegistered = true
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
-                when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+                // Ignore late or duplicate results of a session that has already been replaced.
+                val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, currentSessionId)
+                if (session != currentSessionId) return
+                val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+                if (status == PackageInstaller.STATUS_FAILURE_ABORTED && awaitingPermission) {
+                    resumeAfterPermission()
+                    return
+                }
+                if (status != PackageInstaller.STATUS_PENDING_USER_ACTION && permissionWatch?.isActive == true) return
+                when (status) {
                     PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                         @Suppress("DEPRECATION")
                         val confirm = if (Build.VERSION.SDK_INT >= 33) {
@@ -299,6 +362,12 @@ class GitHubUpdateRepository(
     }
 
     // --- Helpers -----------------------------------------------------------------------------------------------------
+
+    private fun isInForeground(): Boolean {
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
 
     @Suppress("DEPRECATION")
     private fun archiveInfo(pm: PackageManager, path: String): PackageInfo? {
@@ -331,6 +400,8 @@ class GitHubUpdateRepository(
         const val RETRY_AFTER_FAILURE_MS = 3L * 60 * 60 * 1000
         private const val MAX_RELEASE_JSON = 512 * 1024
         private const val MAX_APK_BYTES = 200L * 1024 * 1024
+        private const val PERMISSION_WAIT_MS = 5L * 60 * 1000
+        private const val PERMISSION_POLL_MS = 1_000L
         private const val MAX_NOTES_CHARS = 600
 
         private val json = Json { ignoreUnknownKeys = true }

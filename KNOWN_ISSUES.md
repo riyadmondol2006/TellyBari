@@ -19,8 +19,14 @@ shown in the app (AGENTS.md rule 6).
 ## In-app updates
 - Only builds signed with the release key (CI releases) can update themselves. The earlier local
   `1.0.0-rc.1` test build was debug-signed: uninstall it once before installing a release from GitHub.
-- The first in-app update always shows Android's own confirmation; on some TVs Android also asks to allow
-  "install unknown apps" for TellyBari once.
+- The first in-app update asks Android's "Install unknown apps" permission for TellyBari once. Android cancels the
+  pending installation when it asks; TellyBari then waits (up to 5 minutes) until the permission is allowed and the
+  user is back in the app, and continues the installation itself with the file it already downloaded and verified.
+- On phones with Google Play Protect, the first sideloaded update can show "App scan recommended" (Play Protect has
+  not seen the app before). "Scan app" or "More details › Install without scanning" both continue. This dialog belongs
+  to Google Play and TellyBari cannot change it.
+- When TellyBari was installed by adb or a file manager, Android shows its own confirmation for the first update.
+  After that TellyBari is the installer of record and Android 12+ may install later updates without asking.
 - Settings › About (TV) and More › About (phone) have "Check for updates" and the automatic-check switch.
 
 ## Unverified across the app

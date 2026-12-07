@@ -26,6 +26,9 @@ enum class UpdateFailure {
     VERIFY_FAILED,
     /** Android refused or the user cancelled the installation. */
     INSTALL_FAILED,
+
+    /** TellyBari is not yet allowed to install apps ("Install unknown apps"); the user has to allow it once. */
+    PERMISSION_NEEDED,
 }
 
 sealed interface UpdateState {
