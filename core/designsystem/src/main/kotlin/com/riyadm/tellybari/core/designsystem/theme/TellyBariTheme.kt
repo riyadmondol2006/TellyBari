@@ -30,6 +30,7 @@ data class TellyTheme(
     val focus: TellyFocus,
     val isTv: Boolean,
     val simpleMode: Boolean,
+    val timeouts: TellyTimeouts = TellyTimeouts(),
 )
 
 val LocalTellyTheme = staticCompositionLocalOf<TellyTheme> { error("Wrap content in TellyBariTheme") }
@@ -44,6 +45,7 @@ object Telly {
     val focus: TellyFocus @Composable get() = LocalTellyTheme.current.focus
     val isTv: Boolean @Composable get() = LocalTellyTheme.current.isTv
     val simpleMode: Boolean @Composable get() = LocalTellyTheme.current.simpleMode
+    val timeouts: TellyTimeouts @Composable get() = LocalTellyTheme.current.timeouts
 }
 
 /**
@@ -165,5 +167,6 @@ fun buildTheme(settings: AppSettings, isTv: Boolean, systemReducedMotion: Boolea
         focus = if (simple) SimpleModeFocus else TellyFocus(),
         isTv = isTv,
         simpleMode = simple,
+        timeouts = if (simple) TellyTimeouts.Simple else TellyTimeouts(),
     )
 }

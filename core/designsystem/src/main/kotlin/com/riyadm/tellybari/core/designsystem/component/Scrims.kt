@@ -1,12 +1,16 @@
 package com.riyadm.tellybari.core.designsystem.component
 
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 
@@ -50,3 +54,29 @@ fun VideoScrim(edge: ScrimEdge, modifier: Modifier = Modifier, strong: Boolean =
 
 /** Uniform scrim behind dialogs and full-screen panels over video. */
 fun Modifier.fullScrim(color: Color): Modifier = drawBehind { drawRect(color) }
+
+/**
+ * Fades a scrolling list into [color] (the colour behind it) at the top and bottom edges, but only on an edge where
+ * the list can scroll further: rows that run under a header, a footer or the screen edge fade out instead of being cut
+ * mid-glyph, and the first / last row are never dimmed. A plain gradient drawn over the content (no offscreen layer,
+ * no blur), so it costs next to nothing on a cheap TV box.
+ */
+fun Modifier.scrollEdgeFade(state: ScrollableState, color: Color, length: Dp, top: Boolean = true, bottom: Boolean = true): Modifier =
+    drawWithContent {
+        drawContent()
+        val h = length.toPx().coerceAtMost(size.height / 3f)
+        if (h <= 0f) return@drawWithContent
+        if (top && state.canScrollBackward) {
+            drawRect(
+                Brush.verticalGradient(0f to color, 1f to color.copy(alpha = 0f), startY = 0f, endY = h),
+                size = Size(size.width, h),
+            )
+        }
+        if (bottom && state.canScrollForward) {
+            drawRect(
+                Brush.verticalGradient(0f to color.copy(alpha = 0f), 1f to color, startY = size.height - h, endY = size.height),
+                topLeft = Offset(0f, size.height - h),
+                size = Size(size.width, h),
+            )
+        }
+    }
