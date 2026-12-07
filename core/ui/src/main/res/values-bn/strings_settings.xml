@@ -2,7 +2,7 @@
 <resources>
     <string name="settings_title">সেটিংস</string>
     <string name="settings_section_general">সাধারণ</string>
-    <string name="settings_section_playback">প্লেব্যাক</string>
+    <string name="settings_section_playback">ভিডিও চালানো</string>
     <string name="settings_section_channels">চ্যানেল</string>
     <string name="settings_section_appearance">প্রদর্শন</string>
     <string name="settings_section_accessibility">সহজ ব্যবহার</string>
@@ -20,7 +20,7 @@
     <string name="settings_preferred_country">পছন্দের দেশ</string>
     <string name="settings_preferred_country_summary">আগে দেখানো হবে। সব দেশের চ্যানেল তবুও থাকবে।</string>
     <string name="settings_preferred_language">চ্যানেলের পছন্দের ভাষা</string>
-    <string name="settings_none">কিছু না</string>
+    <string name="settings_none">নেই</string>
     <string name="settings_startup">TellyBari খুললে</string>
     <string name="startup_resume_last">শেষ দেখা চ্যানেল চালু হবে</string>
     <string name="startup_specific_channel">নির্দিষ্ট একটি চ্যানেল চালু হবে</string>
@@ -33,14 +33,14 @@
     <string name="lineup_all">সব চ্যানেলে</string>
     <string name="lineup_favorites">শুধু প্রিয় চ্যানেলে</string>
 
-    <string name="settings_buffer">বাফারিং</string>
+    <string name="settings_buffer">ভিডিও আগে থেকে লোড</string>
     <string name="buffer_fast_start">দ্রুত শুরু</string>
     <string name="buffer_balanced">ভারসাম্যপূর্ণ (প্রস্তাবিত)</string>
     <string name="buffer_stable">স্থির (ধীর সংযোগের জন্য)</string>
     <string name="settings_buffer_restart_note">পরের বার TellyBari চালু হলে কার্যকর হবে।</string>
     <string name="settings_timeout">চ্যানেল সাড়া না দিলে অপেক্ষা</string>
     <string name="seconds_value">%1$d সেকেন্ড</string>
-    <string name="settings_retries">স্বয়ংক্রিয় পুনঃচেষ্টা</string>
+    <string name="settings_retries">না চললে নিজে থেকে আবার চেষ্টা</string>
     <string name="settings_aspect">ছবির আকার</string>
     <string name="settings_audio_language">পছন্দের অডিও ভাষা</string>
     <string name="settings_subtitles">সাবটাইটেল</string>
@@ -56,7 +56,7 @@
     <string name="settings_refresh_never">এখনো হালনাগাদ হয়নি</string>
     <string name="settings_refresh_failed">সর্বশেষ হালনাগাদ ব্যর্থ হয়েছে। আগের তালিকাই ব্যবহার হচ্ছে।</string>
     <string name="settings_refresh_up_to_date">চ্যানেল তালিকা হালনাগাদ আছে।</string>
-    <string name="settings_refresh_interval">স্বয়ংক্রিয় হালনাগাদ</string>
+    <string name="settings_refresh_interval">নিজে থেকে হালনাগাদ</string>
     <string name="refresh_every_hours">প্রতি %1$d ঘণ্টায়</string>
     <string name="refresh_daily">প্রতিদিন</string>
     <string name="refresh_weekly">প্রতি সপ্তাহে</string>
@@ -73,7 +73,7 @@
     <string name="settings_group_name">গ্রুপের নাম</string>
     <string name="settings_custom_number">চ্যানেল নম্বর</string>
     <string name="settings_custom_number_taken">এই নম্বরটি অন্য একটি চ্যানেল ব্যবহার করছে।</string>
-    <string name="settings_custom_number_reset">স্বয়ংক্রিয় নম্বর ব্যবহার করুন</string>
+    <string name="settings_custom_number_reset">TellyBari-র দেওয়া নম্বর ব্যবহার করুন</string>
     <string name="settings_none_hidden">কোনো লুকানো চ্যানেল নেই</string>
     <string name="settings_none_blocked">কোনো ব্লক করা চ্যানেল নেই</string>
 
@@ -98,7 +98,7 @@
 
     <string name="settings_simple_mode">সহজ মোড</string>
     <string name="settings_simple_mode_summary">বড় লেখা আর কম মেনু। উপর/নিচ বোতাম প্রিয় চ্যানেলগুলোতে যায় (দুটি বা বেশি চললে), আর যে চ্যানেল চলে না তা বাদ দেয়।</string>
-    <string name="settings_high_contrast">উচ্চ কনট্রাস্ট</string>
+    <string name="settings_high_contrast">আরও স্পষ্ট রং</string>
     <string name="settings_reduced_motion">নড়াচড়া কমান</string>
     <string name="settings_large_text">বড় লেখা</string>
     <string name="settings_longer_overlay">চ্যানেলের তথ্য বেশিক্ষণ দেখান</string>
@@ -157,7 +157,7 @@
     <string name="settings_playlist_url">ওয়েব ঠিকানা (http বা https)</string>
     <string name="settings_invalid_url">http:// বা https:// দিয়ে শুরু হওয়া একটি ঠিকানা দিন</string>
     <string name="settings_add_epg">সূচির উৎস যোগ করুন (XMLTV)</string>
-    <string name="settings_diagnostics_overlay">পর্দায় প্লেব্যাকের বিস্তারিত দেখান</string>
+    <string name="settings_diagnostics_overlay">পর্দায় ভিডিও চালানোর বিস্তারিত দেখান</string>
     <string name="settings_background_validation">পটভূমিতে চ্যানেল যাচাই</string>
     <string name="settings_background_validation_summary">মাঝে মাঝে কয়েকটি চ্যানেল যাচাই করে যাতে বন্ধ চ্যানেল লুকানো যায়। সামান্য ডেটা খরচ হয়।</string>
     <string name="settings_backup">প্রিয় চ্যানেল ও সেটিংসের ব্যাকআপ নিন</string>
