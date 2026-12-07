@@ -48,6 +48,7 @@ import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.RemoteAction
+import com.riyadm.tellybari.core.model.SidebarWidth
 import com.riyadm.tellybari.core.model.UiDensity
 import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.core.ui.R
@@ -469,7 +470,8 @@ private fun SidebarHost(
             playingChannelId = playingId,
         ),
         screenWidth = screenWidth,
-        widthFraction = settings.sidebarWidth.fraction,
+        // Simple Mode's larger type needs the wide list to keep names readable.
+        widthFraction = if (settings.simpleMode) maxOf(settings.sidebarWidth.fraction, SidebarWidth.WIDE.fraction) else settings.sidebarWidth.fraction,
         compactRows = settings.density == UiDensity.COMPACT,
         initialFocusChannelId = initialFocus,
         startInFilters = startInFilters,
