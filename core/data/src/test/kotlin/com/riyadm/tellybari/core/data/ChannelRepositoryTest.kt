@@ -7,7 +7,13 @@ import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.FailureKind
 import com.riyadm.tellybari.core.model.Facet
 import com.riyadm.tellybari.core.model.SortMode
+import com.riyadm.tellybari.core.model.Channel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel as UpdateChannel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -153,6 +159,28 @@ class ChannelRepositoryTest {
         assertEquals("cnn.us", lineup().last())
         assertTrue(env.channels.setCustomNumber(cnn, null))
         assertNull(env.channels.getChannelByNumber(500))
+    }
+
+    @Test
+    fun lineupReturnsWhenTemporaryUnavailabilityExpires() = runBlocking {
+        // No fixed re-query timer any more: the lineup re-evaluates exactly when a stored unavailability ends.
+        val aje = id("aljazeera.qa@english")
+        env.settings.update { it.copy(hideUnavailableChannels = true) }
+        env.db.channelDao().setUnavailableUntil(aje, env.clock.now + 1_500)
+        val updates = UpdateChannel<List<Channel>>(UpdateChannel.UNLIMITED)
+        val job = launch(Dispatchers.IO) {
+            env.channels.observeLineup(ChannelFilter.All, SortMode.NUMBER).collect { updates.send(it) }
+        }
+        try {
+            assertFalse(withTimeout(5_000) { updates.receive() }.any { it.id == aje })
+            env.clock.advance(2_000)
+            // The expiry wait is real time (end - now + 1 s slack), so the next list arrives after ~2.5 s.
+            val next = withTimeout(10_000) { updates.receive() }
+            assertTrue(next.any { it.id == aje })
+            assertFalse(next.first { it.id == aje }.isTemporarilyUnavailable)
+        } finally {
+            job.cancelAndJoin()
+        }
     }
 
     @Test

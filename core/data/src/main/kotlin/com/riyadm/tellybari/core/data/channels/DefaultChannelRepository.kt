@@ -6,7 +6,6 @@ import com.riyadm.tellybari.core.data.Clock
 import com.riyadm.tellybari.core.data.db.ChannelPrefEntity
 import com.riyadm.tellybari.core.data.db.FacetRow
 import com.riyadm.tellybari.core.data.db.TellyBariDatabase
-import com.riyadm.tellybari.core.data.tickerFlow
 import com.riyadm.tellybari.core.data.toModel
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
@@ -17,7 +16,10 @@ import com.riyadm.tellybari.core.model.SortMode
 import com.riyadm.tellybari.core.model.StreamSource
 import com.riyadm.tellybari.core.parsing.Countries
 import com.riyadm.tellybari.core.parsing.SearchQuery
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -29,8 +31,6 @@ class DefaultChannelRepository(
     private val db: TellyBariDatabase,
     private val settings: SettingsRepository,
     private val clock: Clock,
-    /** How often time-dependent results (temporary unavailability) are re-evaluated. */
-    private val recheckMillis: Long = 5 * 60_000L,
     private val deviceCountry: () -> String? = { Locale.getDefault().country },
 ) : ChannelRepository {
 
@@ -38,12 +38,33 @@ class DefaultChannelRepository(
 
     override fun observeLineup(filter: ChannelFilter, sort: SortMode): Flow<List<Channel>> {
         val hideUnavailable = settings.settings.map { it.hideUnavailableChannels }.distinctUntilChanged()
-        return combine(hideUnavailable, tickerFlow(recheckMillis, clock)) { hide, now -> hide to now }
+        return combine(hideUnavailable, unavailabilityExpiries()) { hide, now -> hide to now }
             .flatMapLatest { (hide, now) ->
                 val query = ChannelQueries.lineup(filter, sort, hideUnavailableAt = if (hide) now else null)
                 dao.observeRows(query).map { rows -> rows.map { it.toModel(now) } }
             }
             .distinctUntilChanged()
+    }
+
+    /**
+     * The only time-dependent part of a lineup is temporary unavailability (channels.unavailable_until). Emits the
+     * current time once, then again just after each stored end time passes (re-checked at least every
+     * [MAX_EXPIRY_WAIT_MILLIS] while any is pending, in case the wall clock was changed).
+     *
+     * This replaces a fixed 5-minute re-query of the whole lineup (11k rows with the default playlist), which also
+     * ran while the app sat in the background. Changes of the stored values themselves need no tick: the lineup
+     * query observes the channels table.
+     */
+    private fun unavailabilityExpiries(): Flow<Long> = channelFlow {
+        send(clock.nowMillis())
+        dao.observeUnavailableUntil().distinctUntilChanged().collectLatest { untils ->
+            while (true) {
+                val now = clock.nowMillis()
+                val next = untils.filter { it > now }.minOrNull() ?: break
+                delay((next - now + EXPIRY_SLACK_MILLIS).coerceAtMost(MAX_EXPIRY_WAIT_MILLIS))
+                send(clock.nowMillis())
+            }
+        }
     }
 
     override fun search(query: String, filter: ChannelFilter, limit: Int): Flow<List<Channel>> {
@@ -150,6 +171,8 @@ class DefaultChannelRepository(
 
     companion object {
         const val MAX_CUSTOM_NUMBER = 99_999
+        private const val EXPIRY_SLACK_MILLIS = 1_000L
+        private const val MAX_EXPIRY_WAIT_MILLIS = 30 * 60_000L
         private const val COUNTRY_POOL = 200
         private const val RECENT_POOL = 100
     }
