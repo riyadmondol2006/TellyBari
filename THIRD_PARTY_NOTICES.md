@@ -8,7 +8,7 @@ Reviewed 2026-12-07 from the `releaseRuntimeClasspath` of `:app` (209 artifacts)
 
 | Component | Group / artifacts | Licence |
 |---|---|---|
-| Android Jetpack (AndroidX): Activity, Annotation, AppCompat (transitive), Arch Core, Collection, Compose (UI, Foundation, Animation, Material 3, Runtime), Core, Core Splashscreen, DataStore, Emoji2, Lifecycle, Navigation, Profile Installer, Room, SQLite, Startup, Tracing, TV Material, TV Provider, Window, WorkManager and their transitive modules | `androidx.*` | Apache-2.0 |
+| Android Jetpack (AndroidX): Activity, Annotation, AppCompat (transitive), Arch Core, Collection, Compose (UI, Foundation, Animation, Material 3, Runtime), Core, Core Splashscreen, DataStore, Emoji2, Lifecycle, Navigation, Profile Installer, Room, SQLite, Startup, Tracing, TV Material, Window, WorkManager and their transitive modules | `androidx.*` | Apache-2.0 |
 | AndroidX Media3 (ExoPlayer, HLS, DASH, OkHttp data source, Session, UI Compose) | `androidx.media3` | Apache-2.0 |
 | OkHttp, Okio | `com.squareup.okhttp3`, `com.squareup.okio` | Apache-2.0 |
 | Coil 3 (image loading) | `io.coil-kt.coil3` | Apache-2.0 |

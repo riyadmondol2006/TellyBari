@@ -3,6 +3,19 @@
 What is not implemented, not reliable, or only partly tested. Controls for anything listed as not implemented are not
 shown in the app (AGENTS.md rule 6).
 
+## Not implemented in 1.0 (optional features from the product brief)
+- **Background channel validation** (`AppSettings.backgroundValidation`) — hidden on both TV and mobile. Channels
+  are only judged by real playback attempts (stream health), never by background probing.
+- **Android TV home-screen channel / Watch Next** integration.
+- **Recording, timeshift, Chromecast** — not implemented.
+- **External IPTV servers** (Xtream Codes, Dispatcharr, Jellyfin, local-network servers) — only plain M3U playlist
+  URLs and XMLTV URLs can be added. Many of these servers can export an M3U URL, which works.
+- **Deinterlacing control** — left to the device's decoder; TellyBari does not claim or expose deinterlacing.
+- **Playback statistics / network diagnostics screens** beyond the per-stream "Playback details" panel.
+- **Layout density** setting — hidden on mobile (no compact layout yet).
+- **Formats:** HLS, DASH, progressive HTTP and MPEG-TS over HTTP(S) are supported and tested with local fixtures
+  (docs/playback.md). RTMP, RTSP, SRT, UDP/multicast are not supported; such playlist entries are skipped.
+
 ## TV interface (`:feature:tv`)
 
 ### Not shown on TV
@@ -47,10 +60,9 @@ shown in the app (AGENTS.md rule 6).
 - **Number entry**: no on-screen number pad on phones (channel numbers can still be searched in Channels).
 
 ### Behaviour worth knowing
-- **Channel logos from `i.imgur.com` timed out on the test phone's network** (30 s OkHttp read timeout; the same
-  URLs loaded in under 1 s from a computer on the same LAN; cause not determined). Plates stay empty until the
-  timeout, then the monogram appears. A shorter timeout for logo requests (app-level Coil/OkHttp configuration,
-  owned by `:app`) would shorten the empty period.
+- **Channel logos from `i.imgur.com` were slow on the test phone's network** (cause not determined; the same URLs
+  loaded in under 1 s from a computer on the same LAN). Mitigated: logos use a separate client with short timeouts
+  (6 s connect / 10 s read / 15 s total) and the channel monogram appears after 1.2 s while a logo is still loading.
 - **Search shows at most 200 results** (`SearchViewModel.MAX_RESULTS`); the count line then reads "200 channels".
 - **Snackbars cover the bottom rows of a list for ~4 s** (Material behaviour); a tap there hits the snackbar.
 - **Changing the app language recreates the activity** (per-app locale, MainActivity), so the stream restarts once.
