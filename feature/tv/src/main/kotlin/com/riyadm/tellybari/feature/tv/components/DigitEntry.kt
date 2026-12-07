@@ -88,7 +88,7 @@ fun DigitEntryDialog(
         message = message,
         onDismiss = onDismiss,
         initialFocus = firstKey,
-        maxWidth = 520.dp,
+        maxWidth = 820.dp,
         modifier = modifier.onPreviewKeyEvent { e ->
             val d = TvKeys.digitOf(e.key.nativeKeyCode)
             when {
@@ -105,29 +105,34 @@ fun DigitEntryDialog(
             }
         },
     ) {
-        DigitDisplay(digits = digits, maxDigits = maxDigits, masked = masked)
-        if (error != null) {
-            Text(
-                text = error,
-                style = Telly.type.bodyStrong,
-                color = Telly.colors.error,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
-            )
-        }
-        Keypad(
-            firstKey = firstKey,
-            onDigit = ::append,
-            onDelete = { digits = digits.dropLast(1) },
-            onDone = ::submit,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
-        if (extraActionLabel != null && onExtraAction != null) {
-            TellyButton(
-                text = extraActionLabel,
-                onClick = onExtraAction,
-                style = TellyButtonStyle.Quiet,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
+        // Digits on the left, keypad on the right: a TV screen is wide, and stacked they did not fit its height with
+        // larger text or an error line (TV review 4, M3).
+        Row(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl), verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
+                DigitDisplay(digits = digits, maxDigits = maxDigits, masked = masked)
+                if (error != null) {
+                    Text(
+                        text = error,
+                        style = Telly.type.bodyStrong,
+                        color = Telly.colors.error,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
+                    )
+                }
+                if (extraActionLabel != null && onExtraAction != null) {
+                    TellyButton(
+                        text = extraActionLabel,
+                        onClick = onExtraAction,
+                        style = TellyButtonStyle.Quiet,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
+            }
+            Keypad(
+                firstKey = firstKey,
+                onDigit = ::append,
+                onDelete = { digits = digits.dropLast(1) },
+                onDone = ::submit,
             )
         }
     }

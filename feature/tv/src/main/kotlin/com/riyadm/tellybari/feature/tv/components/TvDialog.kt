@@ -3,22 +3,28 @@ package com.riyadm.tellybari.feature.tv.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -27,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
 import com.riyadm.tellybari.core.designsystem.component.fullScrim
+import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 
 /**
@@ -47,7 +54,13 @@ fun TvDialog(
 ) {
     val c = Telly.colors
     val group = remember { FocusRequester() }
+    // Extra large text (and Bengali) can make a dialog taller than the screen: it then scrolls (focus brings the focused
+    // button into view) and its lower edge fades, instead of the last buttons being cut off (TV review 4, M3).
+    val scroll = rememberScrollState()
+    val fadePx = with(LocalDensity.current) { Telly.spacing.listEdgeFade.toPx() }
+    val keepClearOfFade = remember(fadePx) { EdgeMarginBringIntoViewSpec(fadePx) }
     BackHandler(onBack = onDismiss)
+    CompositionLocalProvider(LocalBringIntoViewSpec provides keepClearOfFade) {
     BoxWithConstraints(
         modifier
             .fillMaxSize()
@@ -63,6 +76,8 @@ fun TvDialog(
                 // `surface` (not surfaceHigh) so secondary buttons, which use surfaceHigh, stay visible on the panel.
                 .background(c.surface, RoundedCornerShape(Telly.radius.xl))
                 .border(1.dp, c.outlineStrong, RoundedCornerShape(Telly.radius.xl))
+                .scrollEdgeFade(scroll, c.surface, Telly.spacing.listEdgeFade)
+                .verticalScroll(scroll)
                 .padding(Telly.spacing.xl)
                 .focusRequester(group)
                 .containFocus(),
@@ -80,13 +95,31 @@ fun TvDialog(
             content()
         }
     }
+    }
     FocusOnShow(initialFocus ?: group)
+}
+
+/**
+ * Brings a focused item into view with [marginPx] to spare at both edges, so it never sits under a faded edge while the
+ * content can still scroll that way (at the very start or end there is no fade, and nothing more to scroll).
+ */
+internal class EdgeMarginBringIntoViewSpec(private val marginPx: Float) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        val margin = marginPx.coerceAtMost((containerSize - size).coerceAtLeast(0f) / 2f)
+        val start = margin
+        val end = containerSize - margin
+        return when {
+            offset < start -> offset - start
+            offset + size > end -> offset + size - end
+            else -> 0f
+        }
+    }
 }
 
 /** Share of the safe area above every dialog's top edge. */
 private const val DIALOG_TOP_FRACTION = 0.08f
 
-/** Primary + optional secondary action, side by side (Left/Right moves between them). */
+/** Primary + optional secondary action, side by side (Left/Right moves between them); one under the other when too wide. */
 @Composable
 fun TvDialogButtons(
     primaryLabel: String,
@@ -97,9 +130,10 @@ fun TvDialogButtons(
     primaryFocus: FocusRequester? = null,
     secondaryFocus: FocusRequester? = null,
 ) {
-    Row(
+    FlowRow(
         modifier.padding(top = Telly.spacing.sm),
         horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
+        verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
     ) {
         TellyButton(
             text = primaryLabel,
