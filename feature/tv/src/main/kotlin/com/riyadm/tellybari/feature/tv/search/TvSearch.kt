@@ -1,0 +1,83 @@
+package com.riyadm.tellybari.feature.tv.search
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
+import com.riyadm.tellybari.core.designsystem.theme.Telly
+import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.searchViewModel
+import com.riyadm.tellybari.core.ui.watch.WatchViewModel
+import com.riyadm.tellybari.feature.tv.components.TvChannelRow
+import com.riyadm.tellybari.feature.tv.components.TvScreen
+import com.riyadm.tellybari.feature.tv.components.TvTextField
+import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
+
+/** Channel search: a text field (system keyboard on OK) and the results; OK on a result tunes it. */
+@Composable
+fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> Unit) {
+    val vm = searchViewModel()
+    val query by vm.queryText.collectAsStateWithLifecycle()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val playing by watchVm.state.collectAsStateWithLifecycle()
+    val field = remember { FocusRequester() }
+    val firstResult = remember { FocusRequester() }
+    val startEditing = remember { query.isEmpty() }
+    TvScreen(title = stringResource(R.string.action_search), onBack = onBack) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
+            TvTextField(
+                value = query,
+                onValueChange = vm::setQuery,
+                label = stringResource(R.string.search_hint),
+                placeholder = stringResource(R.string.search_hint),
+                imeAction = ImeAction.Search,
+                onSubmit = { if (state.results.isNotEmpty()) firstResult.tryRequestFocus() },
+                focusRequester = field,
+                startEditing = startEditing,
+                modifier = Modifier.widthIn(max = 720.dp),
+            )
+            when {
+                state.searching -> Box(Modifier.fillMaxWidth().padding(Telly.spacing.xl), contentAlignment = Alignment.Center) { TellyLoadingIndicator() }
+                state.query.isNotEmpty() && state.results.isEmpty() -> Text(
+                    text = stringResource(R.string.search_no_results, state.query),
+                    style = Telly.type.body,
+                    color = Telly.colors.textSecondary,
+                )
+                else -> LazyColumn(
+                    contentPadding = PaddingValues(Telly.spacing.listFocusPadding),
+                    modifier = Modifier.fillMaxSize().widthIn(max = 900.dp),
+                ) {
+                    itemsIndexed(state.results, key = { _, c -> c.id }) { i, ch ->
+                        TvChannelRow(
+                            channel = ch,
+                            onClick = { onTune(ch) },
+                            isPlaying = ch.id == playing.channel?.id,
+                            modifier = if (i == 0) Modifier.focusRequester(firstResult) else Modifier,
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (!startEditing) com.riyadm.tellybari.feature.tv.components.FocusOnShow(field)
+}

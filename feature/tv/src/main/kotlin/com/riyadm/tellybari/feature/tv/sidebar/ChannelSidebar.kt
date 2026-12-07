@@ -1,0 +1,435 @@
+package com.riyadm.tellybari.feature.tv.sidebar
+
+import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
+import com.riyadm.tellybari.core.designsystem.component.FavoriteMark
+import com.riyadm.tellybari.core.designsystem.component.ScrimEdge
+import com.riyadm.tellybari.core.designsystem.component.TellyIconButton
+import com.riyadm.tellybari.core.designsystem.component.VideoScrim
+import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
+import com.riyadm.tellybari.core.designsystem.theme.Telly
+import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.ChannelFilter
+import com.riyadm.tellybari.core.model.Facet
+import com.riyadm.tellybari.core.model.FavoriteGroup
+import com.riyadm.tellybari.core.model.Program
+import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.text.filterLabel
+import com.riyadm.tellybari.feature.tv.components.TvChannelRow
+import com.riyadm.tellybari.feature.tv.components.containFocus
+import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
+import com.riyadm.tellybari.feature.tv.input.TvKeys
+import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
+/** Everything the sidebar shows. Plain data so the panel can be previewed and screenshot-tested with fakes. */
+data class SidebarData(
+    val lineup: List<Channel>,
+    val filter: ChannelFilter,
+    val favoriteGroups: List<FavoriteGroup>,
+    val categories: List<Facet>,
+    val countries: List<Facet>,
+    val languages: List<Facet>,
+    val nowPlaying: Map<Long, Program>,
+    val playingChannelId: Long?,
+)
+
+/**
+ * The channel sidebar (Left by default). Two zones:
+ *  - the channel list ([SidebarData.lineup], the same list Up/Down zaps through), always visible, taking
+ *    [widthFraction] of the screen;
+ *  - the filter column (All / Favorites / Recently watched / Categories / Countries / Languages / Search), which
+ *    slides in when the viewer presses Left in the list and slides away again with Right or Back.
+ *
+ * Moving focus never changes the channel; OK tunes; long-press OK or the star next to the focused row toggles the
+ * favourite. Back closes the filter column first, then the sidebar.
+ */
+@Composable
+fun ChannelSidebar(
+    data: SidebarData,
+    screenWidth: Dp,
+    widthFraction: Float,
+    compactRows: Boolean,
+    initialFocusChannelId: Long?,
+    startInFilters: Boolean,
+    onSelectFilter: (ChannelFilter) -> Unit,
+    onTune: (Channel) -> Unit,
+    onToggleFavorite: (Channel) -> Unit,
+    onSearch: () -> Unit,
+    onFocusedChannel: (Long) -> Unit,
+    onVisibleChannelsChanged: (List<Long>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Telly.colors
+    val motion = Telly.motion
+    var filtersOpen by remember { mutableStateOf(startInFilters || data.lineup.isEmpty()) }
+    var facetPage by remember { mutableStateOf(FacetPage.ROOT) }
+    var lastFocusedId by remember { mutableStateOf(initialFocusChannelId) }
+    var focusRequestId by remember { mutableStateOf<Long?>(null) }
+    var starFocused by remember { mutableStateOf(false) }
+    var awaitingLineupFor by remember { mutableStateOf<ChannelFilter?>(null) }
+    val filterFocus = remember { FocusRequester() }
+    val currentData by rememberUpdatedState(data)
+    val scope = rememberCoroutineScope()
+    val paneTitle = filterLabel(data.filter)
+
+    val startIndex = remember {
+        val id = initialFocusChannelId ?: data.playingChannelId
+        data.lineup.indexOfFirst { it.id == id }.coerceAtLeast(0)
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (startIndex - 3).coerceAtLeast(0))
+
+    fun focusList(preferId: Long?) {
+        val lineup = currentData.lineup
+        if (lineup.isEmpty()) return
+        val target = lineup.firstOrNull { it.id == preferId }
+            ?: lineup.firstOrNull { it.id == currentData.playingChannelId }
+            ?: lineup.first()
+        focusRequestId = target.id
+        filtersOpen = false
+    }
+
+    // Initial focus: the playing / remembered channel, or the filter column when the list is empty.
+    LaunchedEffect(Unit) {
+        if (filtersOpen) {
+            awaitFrame()
+            filterFocus.tryRequestFocus()
+        } else {
+            focusList(initialFocusChannelId)
+        }
+    }
+
+    // After a filter is chosen, move into the new list as soon as it arrives (or after a short safety delay).
+    LaunchedEffect(awaitingLineupFor, data.lineup) {
+        val wanted = awaitingLineupFor ?: return@LaunchedEffect
+        if (data.filter != wanted) return@LaunchedEffect
+        delay(LINEUP_SETTLE_MS)
+        awaitingLineupFor = null
+        if (currentData.lineup.isNotEmpty()) {
+            focusList(currentData.playingChannelId)
+        } else {
+            filterFocus.tryRequestFocus()
+        }
+    }
+
+    // Now-playing titles for the rows on screen only.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Long } }
+            .distinctUntilChanged()
+            .debounce(VISIBLE_DEBOUNCE_MS)
+            .collect { onVisibleChannelsChanged(it) }
+    }
+
+    BackHandler(enabled = filtersOpen && facetPage != FacetPage.ROOT) { facetPage = FacetPage.ROOT }
+    BackHandler(enabled = filtersOpen && facetPage == FacetPage.ROOT && data.lineup.isNotEmpty()) { focusList(lastFocusedId) }
+
+    val listWidth = screenWidth * widthFraction
+    val filterWidth = (screenWidth * FILTER_FRACTION).coerceIn(220.dp, 300.dp)
+
+    Row(
+        modifier
+            .fillMaxHeight()
+            .semantics { this.paneTitle = paneTitle }
+            .containFocus(),
+    ) {
+        AnimatedVisibility(
+            visible = filtersOpen,
+            enter = expandHorizontally(tween(motion.duration(motion.medium), easing = motion.enter)),
+            exit = shrinkHorizontally(tween(motion.duration(motion.fast), easing = motion.exit)),
+        ) {
+            FilterColumn(
+                data = data,
+                page = facetPage,
+                onPage = { facetPage = it },
+                focusRequester = filterFocus,
+                onSelect = { f ->
+                    facetPage = FacetPage.ROOT
+                    awaitingLineupFor = f
+                    onSelectFilter(f)
+                },
+                onSearch = onSearch,
+                modifier = Modifier
+                    .width(filterWidth)
+                    .fillMaxHeight()
+                    .background(c.surface)
+                    .onPreviewKeyEvent { e ->
+                        if (e.type == KeyEventType.KeyDown && e.key.nativeKeyCode == KeyEvent.KEYCODE_DPAD_RIGHT && data.lineup.isNotEmpty()) {
+                            focusList(lastFocusedId)
+                            true
+                        } else {
+                            false
+                        }
+                    },
+            )
+        }
+        Box(Modifier.width(listWidth).fillMaxHeight()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .background(c.scrimStrong)
+                    .padding(start = if (filtersOpen) Telly.spacing.md else Telly.spacing.xl, top = Telly.spacing.tvSafeVertical)
+                    .onPreviewKeyEvent { e ->
+                        val code = e.key.nativeKeyCode
+                        val down = e.type == KeyEventType.KeyDown
+                        when {
+                            down && code == KeyEvent.KEYCODE_DPAD_LEFT && !starFocused && !filtersOpen -> {
+                                if (e.nativeKeyEvent.repeatCount == 0) {
+                                    filtersOpen = true
+                                }
+                                true
+                            }
+                            code in TvKeys.CHANNEL_UP || code in TvKeys.CHANNEL_DOWN -> {
+                                if (down) {
+                                    val lineup = currentData.lineup
+                                    val from = lineup.indexOfFirst { it.id == lastFocusedId }.coerceAtLeast(0)
+                                    val dir = if (code in TvKeys.CHANNEL_UP) -1 else 1
+                                    scope.launch { pageList(listState, lineup, from, dir) { focusRequestId = it } }
+                                }
+                                true
+                            }
+                            else -> false
+                        }
+                    },
+            ) {
+                TellyBariLockup(height = 28.dp, modifier = Modifier.padding(start = Telly.spacing.md, bottom = Telly.spacing.md))
+                ListHeader(data)
+                if (data.lineup.isEmpty()) {
+                    Text(
+                        text = stringResource(
+                            when (data.filter) {
+                                is ChannelFilter.Favorites -> R.string.favorites_empty
+                                ChannelFilter.Recent -> R.string.recent_empty
+                                else -> R.string.list_empty
+                            },
+                        ),
+                        style = Telly.type.body,
+                        color = c.textSecondary,
+                        modifier = Modifier.padding(Telly.spacing.md),
+                    )
+                } else {
+                    ChannelList(
+                        data = data,
+                        listState = listState,
+                        compact = compactRows,
+                        focusRequestId = focusRequestId,
+                        onFocusRequestHandled = { focusRequestId = null },
+                        onFocused = {
+                            lastFocusedId = it
+                            onFocusedChannel(it)
+                        },
+                        onStarFocus = { starFocused = it },
+                        onTune = onTune,
+                        onToggleFavorite = onToggleFavorite,
+                    )
+                }
+            }
+        }
+        VideoScrim(ScrimEdge.Start, Modifier.width(48.dp).fillMaxHeight())
+    }
+
+    LaunchedEffect(filtersOpen) {
+        if (filtersOpen) {
+            awaitFrame()
+            filterFocus.tryRequestFocus()
+        }
+    }
+}
+
+internal enum class FacetPage { ROOT, CATEGORIES, COUNTRIES, LANGUAGES }
+
+private const val FILTER_FRACTION = 0.26f
+private const val LINEUP_SETTLE_MS = 120L
+private const val VISIBLE_DEBOUNCE_MS = 150L
+
+@Composable
+private fun ListHeader(data: SidebarData) {
+    val c = Telly.colors
+    val groupName = (data.filter as? ChannelFilter.Favorites)?.let { f -> data.favoriteGroups.firstOrNull { it.id == f.groupId }?.name }
+    Row(
+        Modifier.fillMaxWidth().padding(start = Telly.spacing.md, end = Telly.spacing.lg, bottom = Telly.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+    ) {
+        Icon(TellyIcons.ChevronLeft, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(22.dp))
+        Text(
+            text = filterLabel(data.filter, groupName),
+            style = Telly.type.title,
+            color = c.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = pluralStringResource(R.plurals.channel_count, data.lineup.size, data.lineup.size),
+            style = Telly.type.caption,
+            color = c.textSecondary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun ChannelList(
+    data: SidebarData,
+    listState: LazyListState,
+    compact: Boolean,
+    focusRequestId: Long?,
+    onFocusRequestHandled: () -> Unit,
+    onFocused: (Long) -> Unit,
+    onStarFocus: (Boolean) -> Unit,
+    onTune: (Channel) -> Unit,
+    onToggleFavorite: (Channel) -> Unit,
+) {
+    // Bring a requested row into view first; the row itself takes focus once it is composed.
+    LaunchedEffect(focusRequestId) {
+        val id = focusRequestId ?: return@LaunchedEffect
+        val index = data.lineup.indexOfFirst { it.id == id }
+        if (index < 0) {
+            onFocusRequestHandled()
+            return@LaunchedEffect
+        }
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val fullyVisible = visible.any { it.index == index } && visible.firstOrNull()?.index != index && visible.lastOrNull()?.index != index
+        if (!fullyVisible) listState.scrollToItem((index - 3).coerceAtLeast(0))
+    }
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.lg, top = Telly.spacing.sm, bottom = Telly.spacing.tvSafeVertical + 64.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(data.lineup, key = { it.id }, contentType = { 0 }) { channel ->
+            SidebarRow(
+                channel = channel,
+                nowTitle = data.nowPlaying[channel.id]?.title,
+                isPlaying = channel.id == data.playingChannelId,
+                compact = compact,
+                requestFocus = channel.id == focusRequestId,
+                onFocusRequestHandled = onFocusRequestHandled,
+                onFocused = { onFocused(channel.id) },
+                onStarFocus = onStarFocus,
+                onClick = { onTune(channel) },
+                onToggleFavorite = { onToggleFavorite(channel) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SidebarRow(
+    channel: Channel,
+    nowTitle: String?,
+    isPlaying: Boolean,
+    compact: Boolean,
+    requestFocus: Boolean,
+    onFocusRequestHandled: () -> Unit,
+    onFocused: () -> Unit,
+    onStarFocus: (Boolean) -> Unit,
+    onClick: () -> Unit,
+    onToggleFavorite: () -> Unit,
+) {
+    val rowFocus = remember { FocusRequester() }
+    var hasFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(requestFocus) {
+        if (requestFocus) {
+            awaitFrame()
+            rowFocus.tryRequestFocus()
+            onFocusRequestHandled()
+        }
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .onFocusChanged { hasFocus = it.hasFocus }
+            .focusGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        TvChannelRow(
+            channel = channel.copy(isFavorite = false), // the star column on the right shows favourites
+            onClick = onClick,
+            onLongClick = onToggleFavorite,
+            nowTitle = nowTitle,
+            isPlaying = isPlaying,
+            compact = compact,
+            modifier = Modifier
+                .weight(1f)
+                .focusRequester(rowFocus)
+                .onFocusChanged { if (it.isFocused) onFocused() },
+        )
+        Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
+            if (hasFocus) {
+                TellyIconButton(
+                    icon = if (channel.isFavorite) TellyIcons.Star else TellyIcons.StarOutline,
+                    contentDescription = stringResource(if (channel.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite),
+                    onClick = onToggleFavorite,
+                    selected = channel.isFavorite,
+                    size = 44.dp,
+                    modifier = Modifier.onFocusChanged { onStarFocus(it.isFocused) },
+                )
+            } else if (channel.isFavorite) {
+                FavoriteMark()
+            }
+        }
+    }
+}
+
+/** CH+/CH- (and Page Up/Down) in the list move focus a whole page from [from]. */
+private suspend fun pageList(state: LazyListState, lineup: List<Channel>, from: Int, direction: Int, focus: (Long) -> Unit) {
+    if (lineup.isEmpty()) return
+    val page = (state.layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(1)
+    val target = (from + direction * page).coerceIn(0, lineup.lastIndex)
+    state.scrollToItem((target - 3).coerceAtLeast(0))
+    focus(lineup[target].id)
+}

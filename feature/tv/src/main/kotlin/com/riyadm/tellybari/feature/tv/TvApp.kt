@@ -1,14 +1,246 @@
 package com.riyadm.tellybari.feature.tv
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
 import com.riyadm.tellybari.core.designsystem.theme.Telly
+import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.ChannelFilter
+import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.guide.GuideEvent
+import com.riyadm.tellybari.core.ui.guideViewModel
+import com.riyadm.tellybari.core.ui.settings.SettingsEvent
+import com.riyadm.tellybari.core.ui.settingsViewModel
+import com.riyadm.tellybari.core.ui.watch.StartDestination
+import com.riyadm.tellybari.core.ui.watch.WatchEvent
+import com.riyadm.tellybari.core.ui.watchViewModel
+import com.riyadm.tellybari.feature.tv.components.DigitEntryDialog
+import com.riyadm.tellybari.feature.tv.components.TvToastHost
+import com.riyadm.tellybari.feature.tv.components.rememberTvToastState
+import com.riyadm.tellybari.feature.tv.guide.TvGuide
+import com.riyadm.tellybari.feature.tv.home.TvBrowseScreen
+import com.riyadm.tellybari.feature.tv.home.TvHome
+import com.riyadm.tellybari.feature.tv.input.KeyGate
+import com.riyadm.tellybari.feature.tv.nav.TvNavigator
+import com.riyadm.tellybari.feature.tv.nav.TvRoute
+import com.riyadm.tellybari.feature.tv.player.PlayerOverlay
+import com.riyadm.tellybari.feature.tv.player.PlayerScreen
+import com.riyadm.tellybari.feature.tv.player.TvPlayerState
+import com.riyadm.tellybari.feature.tv.player.toRemoteKey
+import com.riyadm.tellybari.feature.tv.search.TvSearch
+import com.riyadm.tellybari.feature.tv.settings.BackupController
+import com.riyadm.tellybari.feature.tv.settings.TvSettings
+import com.riyadm.tellybari.feature.tv.settings.rememberBackupController
+import kotlinx.coroutines.delay
 
-/** Entry point of the 10-foot interface. */
+/**
+ * Entry point of the 10-foot interface (called by MainActivity inside `TellyBariTheme(settings, isTv = true)`).
+ *
+ * Structure: the live player is always at the bottom; Home, Browse, Guide, Settings and Search are full-screen
+ * destinations pushed on top of it by a small back stack ([TvNavigator]). The PIN prompt, toasts and the sleep
+ * timer's goodnight screen sit above everything.
+ */
 @Composable
 fun TvApp() {
-    Box(Modifier.fillMaxSize().background(Telly.colors.background))
+    val context = LocalContext.current
+    val activity = LocalActivity.current
+    val vm = watchViewModel()
+    val settingsVm = settingsViewModel()
+    val guideVm = guideViewModel()
+    val browseVm = tvBrowseViewModel()
+    val state by vm.state.collectAsStateWithLifecycle()
+    val nav = remember { TvNavigator() }
+    val player = remember { TvPlayerState() }
+    val toast = rememberTvToastState()
+    val gate = remember { KeyGate() }
+    val backup: BackupController = rememberBackupController(settingsVm, toast)
+    var goodnight by remember { mutableStateOf(false) }
+    var startHandled by rememberSaveable { mutableStateOf(false) }
+
+    val exit: () -> Unit = { activity?.finish() }
+
+    fun tuneAndWatch(channel: Channel, filter: ChannelFilter? = null) {
+        vm.tune(channel, fromFilter = filter)
+        nav.popToPlayer()
+        player.closeOverlays()
+        player.dialog = null
+    }
+
+    LaunchedEffect(state.startDestination) {
+        val destination = state.startDestination ?: return@LaunchedEffect
+        if (startHandled) return@LaunchedEffect
+        startHandled = true
+        when (destination) {
+            StartDestination.HOME -> nav.push(TvRoute.Home)
+            StartDestination.CHANNEL_LIST, StartDestination.FAVORITES -> player.open(PlayerOverlay.SIDEBAR)
+            StartDestination.PLAYER -> Unit
+        }
+    }
+
+    LaunchedEffect(vm) {
+        vm.events.collect { e ->
+            when (e) {
+                is WatchEvent.Message -> toast.show(context.getString(e.text, *e.args.toTypedArray()))
+                WatchEvent.SleepTimerEnded -> goodnight = true
+                WatchEvent.OpenChannelList -> {
+                    nav.popToPlayer()
+                    player.open(PlayerOverlay.SIDEBAR)
+                }
+            }
+        }
+    }
+    LaunchedEffect(settingsVm) {
+        settingsVm.events.collect { e ->
+            when (e) {
+                is SettingsEvent.Message -> toast.show(context.getString(e.text))
+                is SettingsEvent.BackupReady -> backup.write(e.json)
+            }
+        }
+    }
+    LaunchedEffect(guideVm) {
+        guideVm.events.collect { e ->
+            when (e) {
+                is GuideEvent.Message -> toast.show(context.getString(e.text))
+            }
+        }
+    }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .onPreviewKeyEvent { e -> e.toRemoteKey()?.let(gate::shouldSwallow) ?: false },
+    ) {
+        PlayerScreen(
+            vm = vm,
+            settingsVm = settingsVm,
+            browseVm = browseVm,
+            player = player,
+            nav = nav,
+            toast = toast,
+            gate = gate,
+            active = nav.isPlayerOnTop && !goodnight,
+            onExit = exit,
+        )
+
+        when (val route = nav.top) {
+            null -> Unit
+            TvRoute.Home -> TvHome(
+                onTune = { tuneAndWatch(it) },
+                onBrowse = { nav.push(TvRoute.Browse(it)) },
+                onLiveTv = { nav.popToPlayer() },
+                onGuide = { nav.push(TvRoute.Guide) },
+                onSearch = { nav.push(TvRoute.Search) },
+                onSettings = { nav.push(TvRoute.Settings) },
+                onBack = { nav.pop() },
+            )
+            is TvRoute.Browse -> key(route) {
+                TvBrowseScreen(
+                    filter = route.filter,
+                    browseVm = browseVm,
+                    watchVm = vm,
+                    onTune = { tuneAndWatch(it, route.filter) },
+                    onBack = { nav.pop() },
+                )
+            }
+            TvRoute.Guide -> TvGuide(
+                guideVm = guideVm,
+                watchVm = vm,
+                onTune = { ch, filter -> tuneAndWatch(ch, filter) },
+                onBack = { nav.pop() },
+            )
+            TvRoute.Settings -> TvSettings(
+                vm = settingsVm,
+                watchVm = vm,
+                browseVm = browseVm,
+                backup = backup,
+                toast = toast,
+                onOpenHome = { nav.push(TvRoute.Home) },
+                onBack = { nav.pop() },
+            )
+            TvRoute.Search -> TvSearch(
+                watchVm = vm,
+                onTune = { tuneAndWatch(it) },
+                onBack = { nav.pop() },
+            )
+        }
+
+        state.pinRequestFor?.let { locked ->
+            key(locked.id) { PinPrompt(channel = locked, onSubmit = vm::submitPin, onCancel = vm::cancelPinRequest) }
+        }
+
+        if (goodnight) GoodnightScreen(onDone = exit)
+
+        TvToastHost(toast, Modifier.align(Alignment.TopCenter))
+    }
 }
+
+/** Parental PIN for a locked channel. Wrong PINs clear the digits and say so; Back cancels. */
+@Composable
+private fun PinPrompt(channel: Channel, onSubmit: (String) -> Boolean, onCancel: () -> Unit) {
+    var error by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val wrong = stringResource(R.string.pin_wrong)
+    DigitEntryDialog(
+        title = stringResource(R.string.pin_locked_channel),
+        message = stringResource(R.string.pin_enter) + " · " + channel.name,
+        maxDigits = 4,
+        masked = true,
+        error = error,
+        resetKey = attempt,
+        onSubmit = { pin ->
+            if (!onSubmit(pin)) {
+                error = wrong
+                attempt++
+            }
+        },
+        onDismiss = onCancel,
+    )
+}
+
+/** The sleep timer ended: playback is already stopped; say goodnight, then leave the app. */
+@Composable
+private fun GoodnightScreen(onDone: () -> Unit) {
+    LaunchedEffect(Unit) {
+        delay(GOODNIGHT_MS)
+        onDone()
+    }
+    Box(Modifier.fillMaxSize().background(Telly.colors.background), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            TellyBariLockup(height = 48.dp)
+            Spacer(Modifier.height(Telly.spacing.xxl))
+            Text(
+                text = stringResource(R.string.sleep_ended),
+                style = Telly.type.display,
+                color = Telly.colors.textPrimary,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+private const val GOODNIGHT_MS = 4_000L

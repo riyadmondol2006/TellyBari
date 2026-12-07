@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Strings used only by the 10-foot TV interface. Shared strings live in :core:ui. Bengali in values-bn.
+  Write for viewers who have never used an IPTV app: short and plain.
+-->
+<resources>
+    <!-- Player -->
+    <string name="tv_nothing_playing">Choose a channel to start watching.</string>
+    <string name="tv_channel_hidden">Channel hidden. You can show it again in Settings › Channels.</string>
+    <string name="tv_channel_blocked">Channel blocked. You can unblock it in Settings › Channels.</string>
+    <!-- Value shown when the channel list does not say (country, language, quality…). -->
+    <string name="tv_unavailable">Unavailable</string>
+    <!-- Button in channel info that opens the list of favorite groups. -->
+    <string name="tv_favorite_groups_action">Favorite groups</string>
+
+    <!-- Channel sidebar: title of the filter column (All channels, Favorites, Categories…). -->
+    <string name="tv_lists">Lists</string>
+
+    <!-- Number keypad -->
+    <string name="tv_keypad_delete">Delete last digit</string>
+    <!-- Spoken for the PIN boxes, e.g. "2 of 4 digits entered". -->
+    <string name="tv_pin_digits_entered">%1$d of %2$d digits entered</string>
+
+    <!-- Guide -->
+    <string name="tv_reminder_needs_notifications">Allow notifications for TellyBari to get program reminders.</string>
+
+    <!-- Settings -->
+    <string name="tv_open_home">Open the home screen</string>
+    <string name="tv_backup_to_downloads">Saved to the Downloads folder on this device</string>
+    <string name="tv_backup_saved_to">Backup saved: %1$s</string>
+    <string name="tv_backup_failed">The backup could not be saved.</string>
+    <string name="tv_restore_from_downloads">Choose a backup TellyBari saved in Downloads</string>
+    <string name="tv_restore_read_failed">The backup file could not be opened.</string>
+    <string name="tv_turn_on">Turn on</string>
+    <string name="tv_turn_off">Turn off</string>
+    <string name="tv_delete_group_confirm">Delete this group? The channels stay in your channel list.</string>
+    <string name="tv_reorder">Change order</string>
+    <string name="tv_reorder_hint_pick">Press OK on a channel to pick it up.</string>
+    <string name="tv_reorder_hint_move">Press ▲ ▼ to move it, then OK to put it down.</string>
+    <string name="tv_reorder_moving">Moving…</string>
+    <string name="tv_pin_set">PIN lock is on</string>
+    <string name="tv_pin_removed">PIN lock is off</string>
+    <string name="tv_about_license_title">License</string>
+    <string name="tv_about_channels_title">Channels</string>
+    <string name="tv_apache_license">Apache License 2.0</string>
+</resources>
