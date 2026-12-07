@@ -259,6 +259,8 @@ modules (`--rerun-tasks`): no compiler warnings.
   contrast now fills only the focused button (Keep watching focused: filled + ring, Exit quiet; Exit focused: Exit ringed,
   Keep watching quiet — D48); Channel info at Extra large + Simple Mode: focusing "Hide channel" brings its explanation
   ("Removes the channel from lists. Search can still find it.") fully into view. Remaining lows: KNOWN_ISSUES.
+- **Final release 1.0.232** (2026-12-08): CI built, tested, signed and published it. Pixel 6 `1.0.211 → 1.0.232` in the
+  app — popup with the 8 curated viewer notes, Play Protect as before, reopened on the same channel (first frame 2.8 s).
 
 ## 3. Measurements (actual, with context)
 
