@@ -150,7 +150,7 @@
     <string name="pin_mismatch">পিন দুটি মিলছে না</string>
     <string name="pin_locked_channel">এই চ্যানেলটি লক করা</string>
 
-    <string name="settings_playlists">চ্যানেল তালিকা (M3U)</string>
+    <string name="settings_playlists">অতিরিক্ত চ্যানেল তালিকা</string>
     <string name="settings_playlist_builtin">IPTV-org (অন্তর্নির্মিত)</string>
     <string name="settings_add_playlist">চ্যানেল তালিকা যোগ করুন</string>
     <string name="settings_playlist_name">নাম</string>

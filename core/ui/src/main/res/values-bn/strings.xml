@@ -209,4 +209,35 @@
     <string name="diag_last_error">সর্বশেষ সমস্যা</string>
     <string name="diag_log">সাম্প্রতিক ঘটনা</string>
     <string name="diag_none">নেই</string>
+
+    <!-- বয়স্কদের জন্য সহজ ব্যবহার -->
+    <string name="key_hint_change_channel">▲ ▼  চ্যানেল বদলান</string>
+    <string name="key_hint_channel_list">◀  চ্যানেল তালিকা</string>
+    <string name="key_hint_options">▶  অপশন</string>
+    <string name="key_hint_ok_retry">OK  আবার চেষ্টা</string>
+    <string name="key_hint_hold_ok_favorite">OK চেপে ধরুন  প্রিয় তালিকায় যোগ</string>
+    <string name="key_hint_back_close">ব্যাক  বন্ধ</string>
+    <string name="key_hint_lists">◀ তালিকা</string>
+    <string name="channel_failed_short">চ্যানেলটি পাওয়া যাচ্ছে না</string>
+    <string name="auto_skip_countdown">%1$d সেকেন্ডে পরের চ্যানেলে যাচ্ছে…</string>
+    <string name="auto_skip_cancel_hint">থাকতে চাইলে যেকোনো বোতাম চাপুন</string>
+    <string name="lineup_chip_label">দেখাচ্ছে: %1$s</string>
+    <string name="channel_not_working_now">এখন চলছে না</string>
+    <string name="number_entry_hint">যেতে OK চাপুন</string>
+    <string name="included_in_simple_mode">সহজ মোডে চালু আছে</string>
+    <string name="simple_mode_quick_toggle">সহজ মোড</string>
+    <string name="simple_mode_quick_on">চালু — বড় লেখা, কম মেনু</string>
+    <string name="simple_mode_quick_off">বন্ধ — TellyBari আরও সহজ করুন</string>
+    <string name="track_single_audio">একটিই অডিও ট্র্যাক</string>
+    <string name="track_no_subtitles">সাবটাইটেল নেই</string>
+    <string name="hide_channel_summary">চ্যানেলটি তালিকা থেকে সরে যাবে। খুঁজলে তবুও পাওয়া যাবে।</string>
+    <string name="block_channel_summary">চ্যানেলটি কখনো চলবে না এবং সব জায়গা থেকে সরে যাবে। পিন থাকলে পিন লাগবে।</string>
+    <string name="reminder_permission_lead_in">অনুষ্ঠান শুরু হলে মনে করিয়ে দিতে TellyBari-কে নোটিফিকেশন দেখানোর অনুমতি দিন।</string>
+    <string name="reminder_set_for">%1$s-এর জন্য রিমাইন্ডার সেট হয়েছে</string>
+    <string name="guide_focused_time">%1$s · %2$s</string>
+    <string name="settings_playlists_summary">নিজের চ্যানেল তালিকা যোগ করুন (M3U ঠিকানা)</string>
+    <string name="source_status_loading">লোড হচ্ছে…</string>
+    <string name="source_status_failed">লোড করা যায়নি</string>
+    <string name="confirm_turn_off_builtin">অন্তর্নির্মিত চ্যানেল তালিকা বন্ধ করবেন? আবার চালু না করা পর্যন্ত এর চ্যানেলগুলো দেখা যাবে না।</string>
+    <string name="confirm_delete_source">এই উৎসটি মুছে ফেলবেন?</string>
 </resources>

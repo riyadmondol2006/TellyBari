@@ -164,7 +164,7 @@
     <string name="pin_locked_channel">This channel is locked</string>
 
     <!-- Advanced -->
-    <string name="settings_playlists">Channel lists (M3U)</string>
+    <string name="settings_playlists">Extra channel lists</string>
     <string name="settings_playlist_builtin">IPTV-org (built in)</string>
     <string name="settings_add_playlist">Add channel list</string>
     <string name="settings_playlist_name">Name</string>

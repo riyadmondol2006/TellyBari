@@ -216,4 +216,35 @@
     <string name="diag_last_error">Last problem</string>
     <string name="diag_log">Recent events</string>
     <string name="diag_none">None</string>
+
+    <!-- Elderly-friendliness review (Fable 5.2 + GPT-6.2): remote hints, recovery, discoverability -->
+    <string name="key_hint_change_channel">▲ ▼  Change channel</string>
+    <string name="key_hint_channel_list">◀  Channel list</string>
+    <string name="key_hint_options">▶  Options</string>
+    <string name="key_hint_ok_retry">OK  Try again</string>
+    <string name="key_hint_hold_ok_favorite">Hold OK  Add to Favorites</string>
+    <string name="key_hint_back_close">Back  Close</string>
+    <string name="key_hint_lists">◀ Lists</string>
+    <string name="channel_failed_short">Channel not available</string>
+    <string name="auto_skip_countdown">Going to the next channel in %1$d…</string>
+    <string name="auto_skip_cancel_hint">Press any button to stay</string>
+    <string name="lineup_chip_label">Showing: %1$s</string>
+    <string name="channel_not_working_now">Not working right now</string>
+    <string name="number_entry_hint">Press OK to go</string>
+    <string name="included_in_simple_mode">Included in Simple Mode</string>
+    <string name="simple_mode_quick_toggle">Simple Mode</string>
+    <string name="simple_mode_quick_on">On — bigger text, fewer menus</string>
+    <string name="simple_mode_quick_off">Off — make TellyBari easier to use</string>
+    <string name="track_single_audio">One audio track</string>
+    <string name="track_no_subtitles">No subtitles</string>
+    <string name="hide_channel_summary">Removes the channel from lists. Search can still find it.</string>
+    <string name="block_channel_summary">The channel never plays and is removed everywhere. Needs the PIN when one is set.</string>
+    <string name="reminder_permission_lead_in">To remind you when the programme starts, TellyBari needs permission to show notifications.</string>
+    <string name="reminder_set_for">Reminder set for %1$s</string>
+    <string name="guide_focused_time">%1$s · %2$s</string>
+    <string name="settings_playlists_summary">Add your own channel lists (M3U web addresses)</string>
+    <string name="source_status_loading">Loading…</string>
+    <string name="source_status_failed">Could not be loaded</string>
+    <string name="confirm_turn_off_builtin">Turn off the built-in channel list? You will not see its channels until you turn it back on.</string>
+    <string name="confirm_delete_source">Delete this source?</string>
 </resources>
