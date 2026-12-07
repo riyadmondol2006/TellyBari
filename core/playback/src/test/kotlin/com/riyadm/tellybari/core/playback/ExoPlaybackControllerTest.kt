@@ -279,6 +279,8 @@ class ExoPlaybackControllerTest {
         c.play(request(channel(1), stream(1, "/delay/200/ok/hls/index.m3u8")))
         c.stop()
         assertEquals(PlaybackState.Idle, c.state.value)
+        c.mediaSessionPlayer.play() // e.g. a Bluetooth device sending PLAY on connect
+        assertEquals(PlaybackState.Idle, c.state.value)
         pumpRealTime(400)
         advance(Duration.ofSeconds(30))
         assertEquals(PlaybackState.Idle, c.state.value)

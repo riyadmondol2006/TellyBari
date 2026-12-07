@@ -136,7 +136,10 @@ class ExoPlaybackController internal constructor(
 
         override fun onPlayRequested() {
             when (_state.value) {
-                is PlaybackState.Failed, PlaybackState.Idle -> retry()
+                // Restart a failed channel. After stop() (Idle) the app decided playback ends; a stray PLAY (some
+                // Bluetooth devices send one on connect) must not start audio in the background.
+                is PlaybackState.Failed -> retry()
+                PlaybackState.Idle -> log("media session play ignored while stopped")
                 else -> resume()
             }
         }
@@ -182,6 +185,8 @@ class ExoPlaybackController internal constructor(
             .setBandwidthMeter(DefaultBandwidthMeter.Builder(appContext).build())
             .setAudioAttributes(audioAttributes, /* handleAudioFocus = */ true)
             .setHandleAudioBecomingNoisy(true)
+            // CPU + Wi-Fi lock only while actually playing, so audio-only / PiP survive the screen turning off.
+            .setWakeMode(C.WAKE_MODE_NETWORK)
         env.configurePlayer(builder)
         return builder.build()
     }
