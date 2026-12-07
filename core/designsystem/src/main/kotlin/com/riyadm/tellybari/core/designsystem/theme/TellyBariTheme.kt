@@ -1,6 +1,7 @@
 package com.riyadm.tellybari.core.designsystem.theme
 
 import android.provider.Settings
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -8,11 +9,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.MotionPreference
 import com.riyadm.tellybari.core.model.ThemeMode
+import androidx.tv.material3.LocalContentColor as TvLocalContentColor
 import androidx.tv.material3.MaterialTheme as TvMaterialTheme
 import androidx.tv.material3.darkColorScheme as tvDarkColorScheme
 
@@ -88,12 +91,29 @@ fun TellyBariTheme(
                 ),
             ) {
                 // Material 3 (mobile) scheme too, for any shared component that uses androidx.compose.material3.
-                MaterialTheme(colorScheme = mobileScheme(c), content = content)
+                MaterialTheme(colorScheme = mobileScheme(c)) {
+                    ProvideContentColor(c.textPrimary, content)
+                }
             }
         } else {
-            MaterialTheme(colorScheme = mobileScheme(c), content = content)
+            MaterialTheme(colorScheme = mobileScheme(c)) {
+                ProvideContentColor(c.textPrimary, content)
+            }
         }
     }
+}
+
+/**
+ * Default content colour for text/icons outside of surfaces (Material 3 and TV Material both default to black).
+ * Design-system components derive secondary and accent colours from it.
+ */
+@Composable
+private fun ProvideContentColor(color: Color, content: @Composable () -> Unit) {
+    CompositionLocalProvider(
+        LocalContentColor provides color,
+        TvLocalContentColor provides color,
+        content = content,
+    )
 }
 
 private fun mobileScheme(c: TellyColors) = darkColorScheme(
@@ -120,6 +140,9 @@ private fun mobileScheme(c: TellyColors) = darkColorScheme(
     scrim = c.scrimStrong,
 )
 
+/** Simple Mode: thicker ring with a wider dark gap and a stronger scale, for viewers who sit far away. */
+private val SimpleModeFocus = TellyFocus(ringWidth = 4.dp, ringGap = 3.dp, scale = 1.04f, scaleLarge = 1.08f, scaleSmall = 1.1f)
+
 fun buildTheme(settings: AppSettings, isTv: Boolean, systemReducedMotion: Boolean): TellyTheme {
     val simple = settings.simpleMode
     val base = if (settings.theme == ThemeMode.TRUE_BLACK) TellyPalettes.TrueBlack else TellyPalettes.Dark
@@ -137,7 +160,7 @@ fun buildTheme(settings: AppSettings, isTv: Boolean, systemReducedMotion: Boolea
         spacing = TellySpacing(),
         radius = TellyRadius(),
         motion = if (reduced) TellyMotion.Reduced else TellyMotion(),
-        focus = if (simple) TellyFocus(ringWidth = 4.dp, scale = 1.05f, scaleLarge = 1.07f) else TellyFocus(),
+        focus = if (simple) SimpleModeFocus else TellyFocus(),
         isTv = isTv,
         simpleMode = simple,
     )

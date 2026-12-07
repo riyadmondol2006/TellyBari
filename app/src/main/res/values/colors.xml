@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!--
+  Brand colours for window/splash/launcher resources. Values mirror the Palette in
+  core/designsystem/.../theme/Tokens.kt (Compose UI never reads these; it uses Telly.colors).
+-->
+<!-- The full brand set is kept for platform surfaces (notifications, widgets) even where unused today. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
+    <!-- Ink900: app window and splash background. -->
     <color name="brand_background">#FF0B0E10</color>
+    <!-- Ink850: panels. -->
+    <color name="brand_surface">#FF101417</color>
+    <!-- Fog50: text on the brand background. -->
+    <color name="brand_on_background">#FFF2F6F5</color>
+    <!-- Teal400: primary accent. -->
     <color name="brand_accent">#FF19C3A6</color>
-    <color name="ic_launcher_background">#FF0B0E10</color>
+    <!-- Teal300 -> Teal500: the logo gradient. -->
+    <color name="brand_accent_bright">#FF4FE0C4</color>
+    <color name="brand_accent_deep">#FF10A88F</color>
 </resources>

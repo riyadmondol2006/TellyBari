@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings used by shared design-system components. Bengali translations live in values-bn. -->
+<resources>
+    <string name="telly_brand_name" translatable="false">TellyBari</string>
+
+    <!-- Badge text on live channels. Keep it short; shown in capitals. -->
+    <string name="telly_badge_live">LIVE</string>
+    <!-- Spoken by screen readers for the LIVE badge. -->
+    <string name="telly_cd_live">Live</string>
+    <!-- Spoken for a stream quality badge, e.g. "Quality: 1080p". -->
+    <string name="telly_cd_quality">Quality: %1$s</string>
+    <!-- Spoken for the favourite star. -->
+    <string name="telly_favorite">Favorite</string>
+    <!-- Label/description of the animated bars on the channel that is currently playing. -->
+    <string name="telly_now_playing">Now playing</string>
+    <!-- Spoken for a channel number badge, e.g. "Channel 12". -->
+    <string name="telly_cd_channel_number">Channel %1$d</string>
+    <!-- Spoken for a program progress bar, e.g. "40 percent watched". -->
+    <plurals name="telly_cd_program_progress">
+        <item quantity="one">%1$d percent watched</item>
+        <item quantity="other">%1$d percent watched</item>
+    </plurals>
+    <!-- Spoken for a channel logo image, e.g. "BBC News logo". -->
+    <string name="telly_cd_channel_logo">%1$s logo</string>
+    <!-- Loading indicator label. -->
+    <string name="telly_loading">Loading</string>
+</resources>
