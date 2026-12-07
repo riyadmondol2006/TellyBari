@@ -49,8 +49,9 @@ object TellyTypeScales {
         rowTitle = style(20.sp, FontWeight.Medium, 26.sp),
         body = style(18.sp, FontWeight.Normal, 26.sp),
         bodyStrong = style(18.sp, FontWeight.SemiBold, 26.sp),
-        caption = style(16.sp, FontWeight.Normal, 22.sp),
-        label = style(14.sp, FontWeight.SemiBold, 18.sp, 0.04.em),
+        // Readable from ~3 m by older viewers (UX review): nothing on TV is smaller than 16 sp.
+        caption = style(18.sp, FontWeight.Normal, 24.sp),
+        label = style(16.sp, FontWeight.SemiBold, 20.sp, 0.04.em),
         number = style(20.sp, FontWeight.SemiBold, 26.sp).copy(fontFeatureSettings = "tnum"),
     )
 

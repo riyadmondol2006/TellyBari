@@ -46,7 +46,8 @@ data class AppSettings(
     // --- Appearance ----------------------------------------------------------------------------------------------
     val theme: ThemeMode = ThemeMode.DARK,
     val textSize: TextSize = TextSize.DEFAULT,
-    val sidebarWidth: SidebarWidth = SidebarWidth.STANDARD,
+    /** Wide by default: full channel names are easier to read (UX review). */
+    val sidebarWidth: SidebarWidth = SidebarWidth.WIDE,
     val motion: MotionPreference = MotionPreference.SYSTEM,
     val density: UiDensity = UiDensity.COMFORTABLE,
 

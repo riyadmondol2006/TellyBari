@@ -37,7 +37,7 @@ class DefaultChannelRepository(
     private val dao get() = db.channelDao()
 
     override fun observeLineup(filter: ChannelFilter, sort: SortMode): Flow<List<Channel>> {
-        val hideUnavailable = settings.settings.map { it.hideUnavailableChannels }.distinctUntilChanged()
+        val hideUnavailable = settings.settings.map { it.hideUnavailableChannels || it.simpleMode }.distinctUntilChanged()
         return combine(hideUnavailable, tickerFlow(recheckMillis, clock)) { hide, now -> hide to now }
             .flatMapLatest { (hide, now) ->
                 val query = ChannelQueries.lineup(filter, sort, hideUnavailableAt = if (hide) now else null)

@@ -146,7 +146,9 @@ private val SimpleModeFocus = TellyFocus(ringWidth = 4.dp, ringGap = 3.dp, scale
 fun buildTheme(settings: AppSettings, isTv: Boolean, systemReducedMotion: Boolean): TellyTheme {
     val simple = settings.simpleMode
     val base = if (settings.theme == ThemeMode.TRUE_BLACK) TellyPalettes.TrueBlack else TellyPalettes.Dark
-    val colors = if (settings.highContrast || simple) TellyPalettes.highContrast(base) else base
+    val contrasted = if (settings.highContrast || simple) TellyPalettes.highContrast(base) else base
+    // On TV, secondary text is read from ~3 m over video: use the lighter grey (12.7:1 instead of 9.1:1).
+    val colors = if (isTv && !contrasted.isHighContrast) contrasted.copy(textSecondary = Palette.Fog200) else contrasted
     val reduced = simple || when (settings.motion) {
         MotionPreference.SYSTEM -> systemReducedMotion
         MotionPreference.REDUCED -> true

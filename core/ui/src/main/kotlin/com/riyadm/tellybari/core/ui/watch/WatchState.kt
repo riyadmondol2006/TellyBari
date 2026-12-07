@@ -62,6 +62,11 @@ data class WatchUiState(
     val sleepTimerEndsAt: Long? = null,
     /** A channel waiting for the parental PIN. */
     val pinRequestFor: Channel? = null,
+    /**
+     * Simple Mode: epoch millis when a failed channel will automatically move on to the next one (UI shows a
+     * countdown; any key cancels it). Null when no automatic skip is pending.
+     */
+    val autoSkipAt: Long? = null,
 )
 
 /** One-shot UI events. */

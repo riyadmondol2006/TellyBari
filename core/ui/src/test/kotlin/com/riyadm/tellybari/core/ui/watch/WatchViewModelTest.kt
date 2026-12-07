@@ -536,4 +536,105 @@ class WatchViewModelTest {
         assertNull("nothing left to play", vm.state.value.channel)
         assertEquals(PlaybackState.Idle, e.playback.state.value)
     }
+
+    // --- Elderly-friendliness review fixes ------------------------------------------------------------------------
+
+    @Test
+    fun simpleMode_failedChannelAutoSkipsAfterCountdown_boundedAndCancellable() = runTest(dispatcher) {
+        val e = Env(AppSettings(simpleMode = true))
+        e.seed(10)
+        e.store.history.value = listOf(1L)
+        (2L..10L).forEach { e.playback.outcomes[it] = FailureKind.FORBIDDEN }
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.zapNext() // channel 2 fails
+        runCurrent()
+        assertTrue(vm.state.value.autoSkipAt != null)
+        advanceTimeBy(WatchViewModel.AUTO_SKIP_DELAY_MS + 10)
+        runCurrent()
+        assertEquals("moved on by itself", 3L, vm.state.value.channel?.id)
+
+        // Any key cancels the countdown.
+        vm.cancelAutoSkip()
+        advanceTimeBy(WatchViewModel.AUTO_SKIP_DELAY_MS + 10)
+        runCurrent()
+        assertEquals(3L, vm.state.value.channel?.id)
+
+        // Budget: never more than MAX_AUTO_SKIPS in a row.
+        advanceTimeBy(1_000)
+        vm.zapNext() // manual: resets the budget, channel 4 fails
+        runCurrent()
+        repeat(WatchViewModel.MAX_AUTO_SKIPS + 3) {
+            advanceTimeBy(WatchViewModel.AUTO_SKIP_DELAY_MS + 400)
+            runCurrent()
+        }
+        assertEquals(4L + WatchViewModel.MAX_AUTO_SKIPS, vm.state.value.channel?.id)
+        assertNull(vm.state.value.autoSkipAt)
+    }
+
+    @Test
+    fun normalMode_neverAutoSkips() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(3)
+        e.store.history.value = listOf(1L)
+        e.playback.outcomes[2] = FailureKind.FORBIDDEN
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        advanceTimeBy(60_000)
+        assertEquals(2L, vm.state.value.channel?.id)
+        assertNull(vm.state.value.autoSkipAt)
+    }
+
+    @Test
+    fun numberEntry_waitsForSlowTyping() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(9999)
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        for (d in listOf(6, 1, 5, 3)) {
+            vm.onDigit(d)
+            advanceTimeBy(1_200) // about one key per second
+        }
+        assertEquals("6153", vm.state.value.numberEntry)
+        advanceTimeBy(WatchViewModel.NUMBER_TIMEOUT_MS)
+        runCurrent()
+        assertEquals(6153L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun returningAfterAFailedChannel_goesBackToTheLastChannelThatPlayed() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(3)
+        e.store.history.value = listOf(1L)
+        e.playback.outcomes[2] = FailureKind.FORBIDDEN
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertTrue(e.playback.state.value is PlaybackState.Failed)
+        vm.onBackground()
+        vm.onForeground()
+        runCurrent()
+        assertEquals(1L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun turningSimpleModeOn_switchesToFavorites() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(5)
+        e.store.history.value = listOf(1L)
+        e.store.favoriteIds.value = listOf(4L)
+        val vm = e.vm(this)
+        runCurrent()
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+        e.settings.settings.value = e.settings.settings.value.copy(simpleMode = true)
+        runCurrent()
+        assertTrue(vm.state.value.lineupFilter is ChannelFilter.Favorites)
+    }
 }

@@ -125,8 +125,9 @@ object TellyPalettes {
         surfaceRaised = Palette.Ink750,
         surfaceHigh = Palette.Ink700,
         // 80 % keeps Fog300 secondary text at >= 5.3:1 even over a pure-white video frame (70 % gave 3.6:1).
-        scrim = Color(0xCC070A0B),
-        scrimStrong = Color(0xE6070A0B),
+        // 88 % (UX review: 80 % let bright video bleed through panels). Fog300 stays >= 7:1 over a white frame.
+        scrim = Color(0xE0070A0B),
+        scrimStrong = Color(0xF0070A0B),
         outline = Palette.Ink600,
         outlineStrong = Palette.Ink500,
         textPrimary = Palette.Fog50,
@@ -153,8 +154,8 @@ object TellyPalettes {
         surface = Color(0xFF0A0B0C),
         surfaceRaised = Color(0xFF141718),
         surfaceHigh = Color(0xFF1C2022),
-        scrim = Color(0xCC000000),
-        scrimStrong = Color(0xF0000000),
+        scrim = Color(0xE0000000),
+        scrimStrong = Color(0xF5000000),
         surfaceFocused = Color(0xFF2A3135),
         isTrueBlack = true,
     )

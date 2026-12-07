@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -124,6 +125,11 @@ class WatchViewModel(
     private val foreground = MutableStateFlow(true)
     /** The tuned channel should restart when the app becomes visible again. */
     private var resumeOnForeground = false
+    /** The current channel had failed when the app was left: on return, go back to the last channel that played. */
+    private var failedWhenLeft = false
+    private var lastZapDirection = +1
+    private var autoSkipJob: Job? = null
+    private var autoSkips = 0
     private var unlockedThisSession = false
     private var offlineRetryJob: Job? = null
     private var offlineRetries = 0
@@ -142,6 +148,8 @@ class WatchViewModel(
         observeCurrentChannel()
         observeSettingsForPlayback()
         observeNetworkFailures()
+        observeSimpleModeAutoSkip()
+        observeSimpleModeToggle()
         startupJob = viewModelScope.launch { runStartup() }
     }
 
@@ -297,7 +305,19 @@ class WatchViewModel(
      * [fromFilter] makes Up/Down follow the list the channel was picked from.
      */
     fun tune(channel: Channel, fromFilter: ChannelFilter? = null, showBanner: Boolean = true, fromStartup: Boolean = false) {
+        tuneInternal(channel, fromFilter, showBanner, fromStartup, automatic = false)
+    }
+
+    private fun tuneInternal(
+        channel: Channel,
+        fromFilter: ChannelFilter?,
+        showBanner: Boolean,
+        fromStartup: Boolean,
+        automatic: Boolean,
+    ) {
         if (channel.isBlocked) return
+        cancelAutoSkip()
+        if (!automatic) autoSkips = 0
         if (!fromStartup && _state.value.startup !is StartupState.Ready) {
             // The user picked a channel while start-up was still searching: their choice wins.
             startupJob?.cancel()
@@ -368,12 +388,13 @@ class WatchViewModel(
 
     fun zapPrevious() = zap(-1)
 
-    private fun zap(direction: Int) {
+    private fun zap(direction: Int, automatic: Boolean = false) {
         if (_state.value.startup !is StartupState.Ready) return
+        lastZapDirection = if (direction >= 0) +1 else -1
         val current = _state.value.channel
         val target = Lineups.neighbor(lineup.value, current?.id, current?.number, direction) ?: return
         if (target.id == current?.id && lineup.value.size == 1) return
-        tune(target)
+        tuneInternal(target, fromFilter = null, showBanner = true, fromStartup = false, automatic = automatic)
     }
 
     /** Jump back to the channel watched before the current one. */
@@ -544,6 +565,8 @@ class WatchViewModel(
     /** Activity stopped (not in picture-in-picture): stop the stream so no audio keeps playing in the background. */
     fun onBackground() {
         foreground.value = false
+        cancelAutoSkip()
+        failedWhenLeft = playback.state.value is PlaybackState.Failed
         startJob?.cancel()
         playbackRecoveryJob?.cancel()
         if (_state.value.startup is StartupState.Ready && _state.value.channel != null) resumeOnForeground = true
@@ -557,7 +580,71 @@ class WatchViewModel(
         resumeOnForeground = false
         val channel = _state.value.channel ?: return
         lastTuneAt = null // a resume is not a rapid zap: start immediately
-        if (_state.value.startup is StartupState.Ready) tune(channel, showBanner = false)
+        if (_state.value.startup !is StartupState.Ready) return
+        if (failedWhenLeft) {
+            // Do not greet the viewer with the same error again: go back to the last channel that really played.
+            failedWhenLeft = false
+            viewModelScope.launch {
+                val last = history.lastWatched()?.takeUnless { it.isBlocked || it.id == channel.id }
+                if (last != null) tune(last) else tune(channel, showBanner = false)
+            }
+        } else {
+            tune(channel, showBanner = false)
+        }
+    }
+
+    /**
+     * Simple Mode: a channel that fails (for any reason other than no internet) moves on to the next channel after a
+     * visible countdown, at most [MAX_AUTO_SKIPS] times in a row, so a dead channel never strands the viewer.
+     */
+    private fun observeSimpleModeAutoSkip() {
+        viewModelScope.launch {
+            playback.state.collect { s ->
+                when {
+                    s is PlaybackState.Playing -> {
+                        autoSkips = 0
+                        cancelAutoSkip()
+                    }
+                    s is PlaybackState.Failed && s.kind != FailureKind.NO_NETWORK && settings.value.simpleMode &&
+                        foreground.value && _state.value.startup is StartupState.Ready &&
+                        s.channel.id == _state.value.channel?.id && autoSkips < MAX_AUTO_SKIPS &&
+                        lineup.value.size > 1 -> scheduleAutoSkip(s.channel.id)
+                    else -> Unit
+                }
+            }
+        }
+    }
+
+    private fun scheduleAutoSkip(failedChannelId: Long) {
+        autoSkipJob?.cancel()
+        _state.update { it.copy(autoSkipAt = now() + AUTO_SKIP_DELAY_MS) }
+        autoSkipJob = viewModelScope.launch {
+            delay(AUTO_SKIP_DELAY_MS)
+            _state.update { it.copy(autoSkipAt = null) }
+            val ps = playback.state.value
+            if (ps is PlaybackState.Failed && ps.channel.id == failedChannelId && foreground.value) {
+                autoSkips++
+                zap(lastZapDirection, automatic = true)
+            }
+        }
+    }
+
+    /** Any key press / touch on the error screen cancels a pending automatic skip. */
+    fun cancelAutoSkip() {
+        autoSkipJob?.cancel()
+        autoSkipJob = null
+        if (_state.value.autoSkipAt != null) _state.update { it.copy(autoSkipAt = null) }
+    }
+
+    /** Turning Simple Mode on mid-session puts favorites first right away (when there are any). */
+    private fun observeSimpleModeToggle() {
+        viewModelScope.launch {
+            settings.map { it.simpleMode }.distinctUntilChanged().drop(1).collect { simple ->
+                if (simple && favorites.observeFavorites(FavoriteGroup.DEFAULT_ID).first().isNotEmpty()) {
+                    setLineupFilter(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID))
+                }
+            }
+        }
     }
 
     private fun observeNetwork() {
@@ -629,14 +716,14 @@ class WatchViewModel(
         viewModelScope.launch {
             currentChannelId
                 .flatMapLatest { id -> if (id == null) emptyFlow() else channels.observeChannel(id) }
-                .filter { it != null }
+                .filterNotNull()
                 .collect { fresh ->
-                    if (fresh!!.isBlocked && _state.value.channel?.id == fresh.id) {
+                    if (fresh.isBlocked && _state.value.channel?.id == fresh.id) {
                         leaveBlockedChannel(fresh)
                         return@collect
                     }
                     _state.update { st ->
-                        if (st.channel?.id == fresh!!.id) {
+                        if (st.channel?.id == fresh.id) {
                             st.copy(channel = fresh, banner = st.banner?.let { b -> if (b.channel.id == fresh.id) b.copy(channel = fresh) else b })
                         } else st
                     }
@@ -678,8 +765,11 @@ class WatchViewModel(
         const val FIRST_LAUNCH_ATTEMPTS = 6
         const val RAPID_ZAP_WINDOW_MS = 450L
         const val ZAP_SETTLE_MS = 300L
-        const val NUMBER_TIMEOUT_MS = 1_600L
-        const val NUMBER_TIMEOUT_SIMPLE_MS = 2_800L
+        /** Restarted after every digit, so four-digit numbers can be typed at a relaxed pace; OK commits at once. */
+        const val NUMBER_TIMEOUT_MS = 3_000L
+        const val NUMBER_TIMEOUT_SIMPLE_MS = 5_000L
+        const val AUTO_SKIP_DELAY_MS = 6_000L
+        const val MAX_AUTO_SKIPS = 5
         const val HISTORY_AFTER_MS = 4_000L
         const val OFFLINE_RETRY_BASE_MS = 10_000L
         const val MAX_OFFLINE_RETRIES = 5
