@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
+import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.feature.tv.sidebar.SidebarSearchOrigin
 
@@ -68,6 +69,13 @@ class TvPlayerState {
     /** Search was opened from the channel list: when it closes with Back, the list focuses the control that opened it. */
     var sidebarReturnFromSearch: SidebarSearchOrigin? = null
 
+    /**
+     * The list the open channel list shows, when the viewer picked one in its Lists column (kept while Search opened from
+     * the list is on top). Null on a new open: the list then shows the Up/Down list. Looking at a list never changes
+     * Up/Down; OK on one of its channels does (TV review 5 E).
+     */
+    var sidebarBrowseFilter: ChannelFilter? = null
+
     // Focus memory (restored when an overlay is shown again).
     var sidebarFocusedChannelId: Long? = null
     var sidebarLastChannelSeen: Long? = null
@@ -84,6 +92,7 @@ class TvPlayerState {
         // A new open starts from the opening rule, not from wherever focus last wandered.
         if (o == PlayerOverlay.QUICK_ACTIONS && overlay != PlayerOverlay.QUICK_ACTIONS) quickFocusedItem = null
         if (o == PlayerOverlay.CONTROLS && overlay != PlayerOverlay.CONTROLS) controlsFocusedButton = null
+        if (o == PlayerOverlay.SIDEBAR && overlay != PlayerOverlay.SIDEBAR) sidebarBrowseFilter = null
         overlay = o
     }
 
@@ -103,6 +112,7 @@ class TvPlayerState {
     fun closeOverlays() {
         overlay = PlayerOverlay.NONE
         sidebarReturnFromSearch = null
+        sidebarBrowseFilter = null
     }
 
     companion object {

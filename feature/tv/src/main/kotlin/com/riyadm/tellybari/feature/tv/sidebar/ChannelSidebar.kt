@@ -99,6 +99,10 @@ import kotlinx.coroutines.launch
 
 /** Everything the sidebar shows. Plain data so the panel can be previewed and screenshot-tested with fakes. */
 data class SidebarData(
+    /**
+     * The channels of the list on screen ([filter]). It starts as the Up/Down list; picking another list in the Lists column
+     * only shows it — Up/Down follow it once OK tunes a channel from it (TV review 5 E).
+     */
     val lineup: List<Channel>,
     val filter: ChannelFilter,
     val favoriteGroups: List<FavoriteGroup>,
@@ -111,11 +115,14 @@ data class SidebarData(
     val playingFailed: Boolean = false,
     /** Settings › Channels › "Channel categories" (D42): without it the Lists column offers no Categories entry. */
     val showCategories: Boolean = false,
+    /** [filter]'s channels are still on their way; [lineup] is still the list shown before. */
+    val loading: Boolean = false,
 )
 
 /**
  * The channel sidebar (Left by default). Two zones:
- *  - the channel list ([SidebarData.lineup], the same list Up/Down zaps through), always visible, taking
+ *  - the channel list ([SidebarData.lineup]: it opens on the list Up/Down zap through; another list chosen in the Lists
+ *    column is shown without changing Up/Down until OK tunes one of its channels), always visible, taking
  *    [widthFraction] of the screen;
  *  - the filter column (All / Favorites / Recently watched / Categories / Countries / Languages / Search), which
  *    slides in when the viewer presses Left in the list and slides away again with Right or Back.
@@ -172,8 +179,17 @@ fun ChannelSidebar(
     val filterFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
     var searchBarFocused by remember { mutableStateOf(false) }
+    // Focus reaches the search bar by the viewer's own doing only: Back on a channel, a D-pad key (Up from the first row),
+    // or coming back from Search. Anything else is Android handing focus to the first focusable thing because the focused
+    // row left the list (a favourite removed inside Favorites, TV review 5 A): focus then goes on to the row in its place.
+    var searchFocusExpected by remember { mutableStateOf(returnFromSearch == SidebarSearchOrigin.SEARCH_BAR) }
     // While Up/Down is held: the row the last accelerated step aimed at (focus may still be on its way there).
     var heldTarget by remember { mutableIntStateOf(-1) }
+    // The focused row's position ("Row 1,182 of 11,423") shows only while a held key scrolls fast and a moment after,
+    // never in Simple Mode: at rest the header gives the list's size, never a number that looks like a channel's (TV review 5 N).
+    var fastScrollPulse by remember { mutableIntStateOf(0) }
+    var showPosition by remember { mutableStateOf(false) }
+    val simpleMode = Telly.simpleMode
     val currentData by rememberUpdatedState(data)
     val scope = rememberCoroutineScope()
     val paneTitle = filterLabel(data.filter)
@@ -203,6 +219,7 @@ fun ChannelSidebar(
             filterFocus.tryRequestFocus()
         } else if (returnFromSearch == SidebarSearchOrigin.SEARCH_BAR) {
             awaitFrame()
+            searchFocusExpected = true
             searchFocus.tryRequestFocus()
         } else {
             focusList(initialFocusChannelId)
@@ -212,10 +229,10 @@ fun ChannelSidebar(
     // After a filter is chosen, move into the new list as soon as it arrives. A big list (11k channels) can take a
     // while: focusing earlier would land on a row of the old list. Choosing the list already shown changes nothing,
     // hence the safety timeout.
-    LaunchedEffect(awaitingLineupFor, data.lineup) {
+    LaunchedEffect(awaitingLineupFor, data.lineup, data.loading) {
         val wanted = awaitingLineupFor ?: return@LaunchedEffect
         if (data.filter != wanted) return@LaunchedEffect
-        delay(if (data.lineup === lineupWhenChosen) LINEUP_WAIT_MAX_MS else LINEUP_SETTLE_MS)
+        delay(if (data.loading || data.lineup === lineupWhenChosen) LINEUP_WAIT_MAX_MS else LINEUP_SETTLE_MS)
         awaitingLineupFor = null
         if (currentData.lineup.isNotEmpty()) {
             focusList(currentData.playingChannelId)
@@ -249,16 +266,16 @@ fun ChannelSidebar(
     BackHandler(enabled = filtersOpen && facetPage != FacetPage.ROOT) { facetPage = FacetPage.ROOT }
     BackHandler(enabled = filtersOpen && facetPage == FacetPage.ROOT && data.lineup.isNotEmpty()) { focusList(lastFocusedId) }
     // Back on a channel goes to the search bar first; Back there closes the list (the player's own Back handling).
-    BackHandler(enabled = !filtersOpen && !searchBarFocused) { searchFocus.tryRequestFocus() }
+    BackHandler(enabled = !filtersOpen && !searchBarFocused) {
+        searchFocusExpected = true
+        searchFocus.tryRequestFocus()
+    }
 
     // The configured share of the screen (30-40 %), but never so narrow that names cannot be read on small canvases.
     val listWidth = (screenWidth * widthFraction).coerceAtLeast(minOf(MIN_LIST_WIDTH, screenWidth * 0.6f))
-    // Simple Mode's larger type needs a wider column so "Recently watched" and country names are not cut short.
-    val filterWidth = if (Telly.simpleMode) {
-        (screenWidth * FILTER_FRACTION_SIMPLE).coerceIn(280.dp, 400.dp)
-    } else {
-        (screenWidth * FILTER_FRACTION).coerceIn(260.dp, 340.dp)
-    }
+    // Larger type (Simple Mode, Large, Extra large) needs a wider column so "Recently watched" and country names are not
+    // cut short; names that still do not fit take a second line (TV review 5 G).
+    val filterWidth = filterColumnWidth(screenWidth, Telly.simpleMode, Telly.textScale)
 
     Row(
         modifier
@@ -311,6 +328,8 @@ fun ChannelSidebar(
                     .onPreviewKeyEvent { e ->
                         val code = e.key.nativeKeyCode
                         val down = e.type == KeyEventType.KeyDown
+                        // A D-pad move is the viewer's own: it may take focus to the search bar (Up from the first row).
+                        if (down && code in TvKeys.DPAD) searchFocusExpected = true
                         when {
                             down && code == KeyEvent.KEYCODE_DPAD_LEFT && !starFocused && !filtersOpen -> {
                                 if (e.nativeKeyEvent.repeatCount == 0) {
@@ -334,6 +353,10 @@ fun ChannelSidebar(
                                         val target = HeldKeyStep.target(from, if (code == KeyEvent.KEYCODE_DPAD_UP) -1 else 1, rows, lineup.size)
                                         heldTarget = target
                                         if (target != from) focusRequestId = lineup[target].id
+                                    }
+                                    if (!simpleMode) {
+                                        showPosition = true
+                                        fastScrollPulse++
                                     }
                                     true
                                 }
@@ -363,9 +386,9 @@ fun ChannelSidebar(
                     // "[◀] Lists": Left opens All / Favorites / Categories / Countries / Languages / Search. A hint, not a button.
                     if (!filtersOpen) KeyHintItem(KeyHint(listOf("◀"), stringResource(TvR.string.tv_lists_and_search)), style = Telly.type.label)
                 }
-                // "1182 of 11423" while a row of a long list is focused (where it helps), else "11423 channels".
+                // "Row 1,182 of 11,423" while a held key scrolls a long list fast (and a moment after), else "11423 channels".
                 val position = data.lineup.indexOfFirst { it.id == lastFocusedId }
-                    .takeIf { it >= 0 && listHasFocus && !filtersOpen && data.lineup.size >= POSITION_MIN_ROWS }
+                    .takeIf { it >= 0 && showPosition && listHasFocus && !filtersOpen && data.lineup.size >= POSITION_MIN_ROWS }
                 ListHeader(data, position = position)
                 // Always visible, so viewers can see that channels can be searched. Back from any channel (or Up from the
                 // first one, or Left then Search at the top of the Lists column) reaches it; Down goes back to the channel
@@ -377,7 +400,22 @@ fun ChannelSidebar(
                         .focusRequester(searchFocus)
                         .onFocusChanged {
                             searchBarFocused = it.isFocused
-                            if (it.isFocused) listOwnsFocus = false
+                            if (!it.isFocused) return@onFocusChanged
+                            val lineup = currentData.lineup
+                            when {
+                                searchFocusExpected || !listOwnsFocus -> listOwnsFocus = false
+                                // Parked here because the focused row left the list: the Lists column when nothing is
+                                // left, else the row now in its place (or the row itself, if it is still there).
+                                lineup.isEmpty() -> {
+                                    listOwnsFocus = false
+                                    filtersOpen = true
+                                }
+                                else -> focusRequestId = (
+                                    lineup.firstOrNull { c -> c.id == lastFocusedId }
+                                        ?: lineup[lastFocusedIndex.coerceIn(0, lineup.lastIndex)]
+                                    ).id
+                            }
+                            searchFocusExpected = false
                         }
                         .onPreviewKeyEvent { e ->
                             val lineup = currentData.lineup
@@ -432,6 +470,7 @@ fun ChannelSidebar(
                             lastFocusedId = id
                             lastFocusedIndex = index
                             listOwnsFocus = true
+                            searchFocusExpected = false
                             onFocusedChannel(id)
                         },
                         onStarFocus = { starFocused = it },
@@ -458,6 +497,11 @@ fun ChannelSidebar(
             awaitFrame()
             filterFocus.tryRequestFocus()
         }
+    }
+    LaunchedEffect(fastScrollPulse) {
+        if (!showPosition) return@LaunchedEffect
+        delay(POSITION_LINGER_MS)
+        showPosition = false
     }
 }
 
@@ -487,12 +531,26 @@ private const val XL_MIN_FRACTION = 0.45f
 
 private const val FILTER_FRACTION = 0.3f
 private const val FILTER_FRACTION_SIMPLE = 0.38f
+
+/**
+ * The Lists column's width: 30 % of the screen at Normal text, wider as the text grows (by the text scale; at least
+ * Simple Mode's 38 %), never more than 45 % (TV review 5 G: "Recently watched" and the focus ring were cut at Extra large).
+ */
+internal fun filterColumnWidth(screenWidth: Dp, simpleMode: Boolean, textScale: Float): Dp {
+    val fraction = maxOf(FILTER_FRACTION * textScale, if (simpleMode) FILTER_FRACTION_SIMPLE else 0f).coerceAtMost(FILTER_FRACTION_MAX)
+    val max = if (simpleMode || textScale > 1f) 440.dp else 340.dp
+    return (screenWidth * fraction).coerceIn(260.dp, max)
+}
+
+private const val FILTER_FRACTION_MAX = 0.45f
 private val MIN_LIST_WIDTH = 380.dp
 private const val LINEUP_SETTLE_MS = 120L
 private const val LINEUP_WAIT_MAX_MS = 3_000L
 private const val VISIBLE_DEBOUNCE_MS = 150L
-/** Lists at least this long show the focused row's position ("1182 of 11423") instead of only their size. */
+/** Lists at least this long show the focused row's position ("Row 1,182 of 11,423") while a held key scrolls them fast. */
 private const val POSITION_MIN_ROWS = 20
+/** How long the position stays after the last fast step (the key was let go). */
+private const val POSITION_LINGER_MS = 2_000L
 
 @Composable
 private fun ListHeader(data: SidebarData, position: Int?) {

@@ -43,8 +43,11 @@ private data class FilterEntry(
     val supporting: String? = null,
     val selected: Boolean? = null,
     val opensPage: Boolean = false,
-    /** A name that does not fit takes a second line ("Parliament & government", long country names). */
-    val wraps: Boolean = false,
+    /**
+     * A name that does not fit takes a second line ("Parliament & government", long country names, "Recently watched" at
+     * Extra large text) instead of being cut short.
+     */
+    val wraps: Boolean = true,
     val onClick: () -> Unit,
 )
 
@@ -103,18 +106,20 @@ internal fun FilterColumn(
         focusRequester.tryRequestFocus()
     }
 
-    Column(modifier.padding(start = Telly.spacing.tvSafeHorizontal / 2, top = Telly.spacing.tvSafeVertical)) {
+    Column(modifier.padding(start = Telly.spacing.tvSafeHorizontal / 2 - Telly.spacing.sm, top = Telly.spacing.tvSafeVertical)) {
         Text(
             text = stringResource(com.riyadm.tellybari.feature.tv.R.string.tv_lists),
             style = Telly.type.title,
             color = Telly.colors.textSecondary,
-            modifier = Modifier.padding(start = Telly.spacing.md, bottom = Telly.spacing.sm),
+            modifier = Modifier.padding(start = Telly.spacing.md + Telly.spacing.sm, bottom = Telly.spacing.sm),
         )
         LazyColumn(
             state = listState,
+            // Room on both sides for the focused row's ring and scale (wider rows scale further; Simple Mode's ring is wider),
+            // so the ring is never clipped on the right (TV review 5 G).
             contentPadding = PaddingValues(
-                start = Telly.spacing.sm,
-                end = Telly.spacing.sm,
+                start = Telly.spacing.listFocusPadding,
+                end = Telly.spacing.listFocusPadding,
                 top = Telly.spacing.sm,
                 bottom = Telly.spacing.sm + Telly.spacing.tvSafeVertical,
             ),
