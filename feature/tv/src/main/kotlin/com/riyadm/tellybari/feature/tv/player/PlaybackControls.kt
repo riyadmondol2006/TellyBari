@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -71,6 +72,7 @@ fun PlaybackControls(
     onGuide: () -> Unit,
     modifier: Modifier = Modifier,
     refocusToken: Any? = Unit,
+    buttonsGroup: FocusRequester = remember { FocusRequester() },
 ) {
     val c = Telly.colors
     val paused = (playback as? PlaybackState.Playing)?.isPaused == true
@@ -148,7 +150,7 @@ fun PlaybackControls(
                 Text(text = times.time(nowMillis), style = Telly.type.headline, color = c.textPrimary)
             }
             Row(
-                Modifier.containFocus(),
+                Modifier.focusRequester(buttonsGroup).focusRestorer().containFocus(),
                 horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

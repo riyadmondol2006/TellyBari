@@ -123,6 +123,7 @@ fun TvGuide(
     val dayLabel = dayLabel(state, times)
     val context = LocalContext.current
     var details by remember { mutableStateOf<Pair<Channel, Program>?>(null) }
+    val gridFocus = remember { FocusRequester() }
     Box(Modifier.fillMaxSize()) {
     TvScreen(
         title = stringResource(R.string.guide_title),
@@ -146,6 +147,7 @@ fun TvGuide(
             onTune = { onTune(it, state.filter) },
             detailsOpen = details != null,
             onShowDetails = { details = it },
+            gridFocus = gridFocus,
         )
     }
     // Drawn over the whole screen (not inside the screen's column, where it would have no room).
@@ -161,7 +163,10 @@ fun TvGuide(
                 details = null
                 onTune(ch, state.filter)
             },
-            onDismiss = { details = null },
+            onDismiss = {
+                gridFocus.tryRequestFocus()
+                details = null
+            },
             context = context,
         )
     }
@@ -187,9 +192,9 @@ private fun GuideBody(
     onTune: (Channel) -> Unit,
     detailsOpen: Boolean,
     onShowDetails: (Pair<Channel, Program>) -> Unit,
+    gridFocus: FocusRequester,
 ) {
     val scope = rememberCoroutineScope()
-    val gridFocus = remember { FocusRequester() }
     val nowButton = remember { FocusRequester() }
     var gridFocused by remember { mutableStateOf(false) }
     var cursorRow by rememberSaveable { mutableStateOf(-1) }

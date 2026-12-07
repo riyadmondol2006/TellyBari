@@ -112,6 +112,7 @@ fun PlayerScreen(
     val times = rememberTimeFormat(settings.displayZone())
     val mapper = remember { TvKeyMapper() }
     val rootFocus = remember { FocusRequester() }
+    val overlayGroup = remember { FocusRequester() }
 
     KeepScreenOnWhilePlaying(playback)
     WatchLifecycleEffect(vm)
@@ -142,6 +143,12 @@ fun PlayerScreen(
     fun closeOverlays() {
         player.closeOverlays()
         if (player.browsingFromStartup && vm.state.value.startup !is StartupState.Ready) player.browsingFromStartup = false
+    }
+
+    /** Closes a dialog, first handing focus back to the overlay that opened it (so nothing is left unfocused). */
+    fun dismissDialog() {
+        if (player.overlay == PlayerOverlay.QUICK_ACTIONS || player.overlay == PlayerOverlay.CONTROLS) overlayGroup.tryRequestFocus()
+        player.dialog = null
     }
 
     fun openScreen(route: TvRoute, code: Int?) {
@@ -212,7 +219,7 @@ fun PlayerScreen(
         val now = System.currentTimeMillis()
         when (TvBackPolicy.decide(backLayer, currentSettings, player.lastBackAt, now)) {
             BackDecision.CloseOverlay -> when {
-                player.dialog != null -> player.dialog = null
+                player.dialog != null -> dismissDialog()
                 player.overlay != PlayerOverlay.NONE -> closeOverlays()
                 failed != null -> player.dismissedFailure = failed
             }
@@ -329,6 +336,7 @@ fun PlayerScreen(
                 onInfo = { player.dialog = PlayerDialog.ChannelInfo(ch.id) },
                 onGuide = { nav.push(TvRoute.Guide) },
                 refocusToken = player.dialog == null,
+                buttonsGroup = overlayGroup,
             )
         }
 
@@ -365,6 +373,7 @@ fun PlayerScreen(
                 screenWidth = screenWidth,
                 nowMillis = nowMillis,
                 onClose = ::closeOverlays,
+                group = overlayGroup,
             )
         }
 
@@ -376,9 +385,9 @@ fun PlayerScreen(
                     settingsVm = settingsVm,
                     browseVm = browseVm,
                     toast = toast,
-                    onDismiss = { player.dialog = null },
+                    onDismiss = ::dismissDialog,
                 )
-                PlayerDialog.ExitConfirm -> ExitConfirmDialog(onExit = onExit, onStay = { player.dialog = null })
+                PlayerDialog.ExitConfirm -> ExitConfirmDialog(onExit = onExit, onStay = ::dismissDialog)
                 null -> Unit
             }
         }
@@ -482,6 +491,7 @@ private fun QuickActionsHost(
     screenWidth: androidx.compose.ui.unit.Dp,
     nowMillis: Long,
     onClose: () -> Unit,
+    group: FocusRequester,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val tracks by vm.tracks.collectAsStateWithLifecycle()
@@ -502,6 +512,7 @@ private fun QuickActionsHost(
         initialItem = player.quickFocusedItem,
         onFocusedItem = { player.quickFocusedItem = it },
         refocusToken = player.dialog == null,
+        rootGroup = group,
         callbacks = QuickActionsCallbacks(
             onFavorite = { vm.toggleFavorite() },
             onLastChannel = {

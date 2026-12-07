@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -110,6 +111,7 @@ fun TvSettings(
     var lastSectionKeyAt by remember { mutableLongStateOf(0L) }
     val sectionFocus = remember { SettingsSection.entries.associateWith { FocusRequester() } }
     val rightEntry = remember { FocusRequester() }
+    val rightGroup = remember { FocusRequester() }
 
     LaunchedEffect(Unit) { backup.refreshDownloadsBackups() }
 
@@ -192,6 +194,8 @@ fun TvSettings(
                     .weight(1f)
                     .fillMaxHeight()
                     .onFocusChanged { rightHasFocus = it.hasFocus }
+                    .focusRequester(rightGroup)
+                    .focusRestorer()
                     .onPreviewKeyEvent { e ->
                         if (e.type == KeyEventType.KeyDown && e.key.nativeKeyCode == KeyEvent.KEYCODE_DPAD_LEFT && pages.isEmpty()) {
                             focusSections()
@@ -396,7 +400,9 @@ fun TvSettings(
             onUnlocked = { parentalUnlocked = true },
             onGroupDeleted = { popPage() },
             onDismiss = {
+                // Hand focus back to the row that opened the dialog before the dialog leaves composition.
                 restoreKey = lastRightKey
+                rightGroup.tryRequestFocus()
                 dialog = null
             },
         )

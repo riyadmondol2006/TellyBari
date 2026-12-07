@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.pluralStringResource
@@ -100,6 +101,8 @@ fun QuickActionsPanel(
     modifier: Modifier = Modifier,
     /** Changes when focus must be put back on the remembered row (e.g. a dialog opened from here closed). */
     refocusToken: Any? = Unit,
+    /** Requesting focus on it puts focus back on the last focused row (used before a dialog closes). */
+    rootGroup: FocusRequester = remember { FocusRequester() },
 ) {
     val c = Telly.colors
     var page by remember { mutableStateOf(QuickPage.ROOT) }
@@ -120,7 +123,7 @@ fun QuickActionsPanel(
                 .containFocus(),
         ) {
             when (page) {
-                QuickPage.ROOT -> RootPage(data, rootFocusKey, callbacks, refocusToken, onOpen = { key, p ->
+                QuickPage.ROOT -> RootPage(data, rootFocusKey, callbacks, refocusToken, rootGroup, onOpen = { key, p ->
                     rootFocusKey = key
                     page = p
                 }, onFocused = {
@@ -214,6 +217,7 @@ private fun RootPage(
     focusKey: String,
     cb: QuickActionsCallbacks,
     refocusToken: Any?,
+    rootGroup: FocusRequester,
     onOpen: (String, QuickPage) -> Unit,
     onFocused: (String) -> Unit,
 ) {
@@ -271,7 +275,10 @@ private fun RootPage(
     val requester = remember { FocusRequester() }
     val target = all.firstOrNull { it.key == focusKey }?.key ?: all.first().key
     PanelTitle(stringResource(R.string.quick_actions_title), data.channel?.name)
-    LazyColumn(contentPadding = PaddingValues(vertical = Telly.spacing.sm, horizontal = Telly.spacing.xs), modifier = Modifier.fillMaxSize()) {
+    LazyColumn(
+        contentPadding = PaddingValues(vertical = Telly.spacing.sm, horizontal = Telly.spacing.xs),
+        modifier = Modifier.fillMaxSize().focusRequester(rootGroup).focusRestorer(),
+    ) {
         items(all, key = { it.key }) { item ->
             TellyListItem(
                 headline = item.label,
