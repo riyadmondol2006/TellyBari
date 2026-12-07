@@ -229,7 +229,39 @@ class TvScreenshotTest {
         languages = listOf(Facet("ben", 70)),
         nowPlaying = mapOf(1L to nowNext.now!!),
         playingChannelId = 1,
+        showCategories = true,
     )
+
+    /** D42 default: "Channel categories" off — the Lists column has no Categories entry. */
+    @Test
+    fun sidebar_filters_categoriesOff() = capture("sidebar_filters_categories_off") {
+        FakeVideo()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            ChannelSidebar(
+                data = sidebarData().copy(categories = emptyList(), showCategories = false),
+                screenWidth = maxWidth,
+                widthFraction = settings.sidebarWidth.fraction,
+                compactRows = false,
+                initialFocusChannelId = 1,
+                startInFilters = true,
+                onSelectFilter = {}, onTune = {}, onToggleFavorite = { _, _ -> }, onSearch = {}, onFocusedChannel = {}, onVisibleChannelsChanged = {},
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+        }
+    }
+
+    /** D42 default: channel info without the categories line. */
+    @Test
+    fun channelInfo_categoriesOff() = capture("channel_info_categories_off") {
+        FakeVideo()
+        ChannelInfoDialog(
+            channel = channels[3],
+            favoriteGroups = listOf(FavoriteGroup(1, "Favorites", 0), FavoriteGroup(2, "Evening", 1)),
+            memberOf = setOf(1L),
+            onDismiss = {},
+            actions = ChannelInfoActions({}, { _, _ -> }, { _, _ -> }, {}, {}),
+        )
+    }
 
     @Test
     fun quickActions() = capture("quick_actions") {
@@ -276,6 +308,7 @@ class TvScreenshotTest {
             memberOf = setOf(1L),
             onDismiss = {},
             actions = ChannelInfoActions({}, { _, _ -> }, { _, _ -> }, {}, {}),
+            showCategories = true,
         )
     }
 
@@ -669,6 +702,7 @@ class TvScreenshotTest {
             memberOf = setOf(1L),
             onDismiss = {},
             actions = ChannelInfoActions({}, { _, _ -> }, { _, _ -> }, {}, {}),
+            showCategories = true,
         )
     }
 

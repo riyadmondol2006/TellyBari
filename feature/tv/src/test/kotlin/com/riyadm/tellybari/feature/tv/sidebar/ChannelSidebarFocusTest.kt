@@ -21,6 +21,7 @@ import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.MotionPreference
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
@@ -45,9 +46,16 @@ class ChannelSidebarFocusTest {
     )
 
     private var lineup by mutableStateOf(emptyList<Channel>())
+    private var showCategories by mutableStateOf(false)
     private var backDispatcher: OnBackPressedDispatcher? = null
+    private val searches = mutableListOf<SidebarSearchOrigin>()
 
-    private fun show(initial: List<Channel>, focusId: Long) {
+    private fun show(
+        initial: List<Channel>,
+        focusId: Long,
+        startInFilters: Boolean = false,
+        returnFromSearch: SidebarSearchOrigin? = null,
+    ) {
         lineup = initial
         compose.setContent {
             backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
@@ -63,14 +71,16 @@ class ChannelSidebarFocusTest {
                             languages = emptyList(),
                             nowPlaying = emptyMap(),
                             playingChannelId = focusId,
+                            showCategories = showCategories,
                         ),
                         screenWidth = maxWidth,
                         widthFraction = 0.4f,
                         compactRows = false,
                         initialFocusChannelId = focusId,
-                        startInFilters = false,
-                        onSelectFilter = {}, onTune = {}, onToggleFavorite = { _, _ -> }, onSearch = {},
+                        startInFilters = startInFilters,
+                        onSelectFilter = {}, onTune = {}, onToggleFavorite = { _, _ -> }, onSearch = { searches += it },
                         onFocusedChannel = {}, onVisibleChannelsChanged = {},
+                        returnFromSearch = returnFromSearch,
                     )
                 }
             }
@@ -115,5 +125,50 @@ class ChannelSidebarFocusTest {
         compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
         compose.waitForIdle()
         compose.onNode(hasText("Second", substring = true) and isFocused()).assertExists()
+    }
+
+    // --- D42: the Lists column offers Categories only while "Channel categories" is on ---------------------------
+
+    @Test
+    fun listsColumnOffersCategoriesOnlyWhileTheyAreOn() {
+        show(listOf(ch(1, "First"), ch(2, "Second")), focusId = 1, startInFilters = true)
+        compose.onNode(hasText("Countries")).assertExists()
+        compose.onNode(hasText("Categories")).assertDoesNotExist()
+
+        showCategories = true
+        compose.waitForIdle()
+        compose.onNode(hasText("Categories")).assertExists()
+    }
+
+    // --- Back from Search returns to the control that opened it ----------------------------------------------------
+
+    @Test
+    fun searchOpenedOnTheBar_backFocusesTheBar_andDownReturnsToTheChannel() {
+        show(listOf(ch(1, "First"), ch(2, "Second"), ch(3, "Third")), focusId = 2)
+        compose.runOnIdle { backDispatcher!!.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        assertEquals(listOf(SidebarSearchOrigin.SEARCH_BAR), searches)
+    }
+
+    @Test
+    fun comingBackFromSearchOpenedOnTheBar_focusesTheBar() {
+        show(listOf(ch(1, "First"), ch(2, "Second"), ch(3, "Third")), focusId = 2, returnFromSearch = SidebarSearchOrigin.SEARCH_BAR)
+        compose.onNode(hasText("Search channels") and isFocused()).assertExists()
+        compose.onNode(hasText("All channels")).assertDoesNotExist() // the Lists column stays closed
+
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        compose.waitForIdle()
+        compose.onNode(hasText("Second", substring = true) and isFocused()).assertExists()
+    }
+
+    @Test
+    fun comingBackFromSearchOpenedInTheListsColumn_focusesItsSearchEntry() {
+        show(listOf(ch(1, "First"), ch(2, "Second")), focusId = 2, returnFromSearch = SidebarSearchOrigin.LISTS)
+        compose.onNode(hasText("Search channels") and isFocused()).assertExists()
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.waitForIdle()
+        assertEquals("the focused \"Search channels\" is the Lists column's entry", listOf(SidebarSearchOrigin.LISTS), searches)
     }
 }

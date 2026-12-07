@@ -30,4 +30,20 @@ class TvNavigatorTest {
         assertNull(decodeRoute("nonsense"))
         assertNull(decodeRoute("browse|fav:notanumber"))
     }
+
+    /** D42: turning "Channel categories" off takes open category lists off the stack; everything else stays. */
+    @Test
+    fun removeWhere_takesOnlyMatchingScreensAway_andReportsThem() {
+        val nav = TvNavigator()
+        val removed = mutableListOf<TvRoute>()
+        nav.onRemoved = { removed += it }
+        nav.push(TvRoute.Home)
+        nav.push(TvRoute.Browse(ChannelFilter.Category("news")))
+        nav.push(TvRoute.Settings)
+        nav.removeWhere { it is TvRoute.Browse && it.filter is ChannelFilter.Category }
+        assertEquals(listOf(TvRoute.Home, TvRoute.Settings), nav.routes.toList())
+        assertEquals(listOf<TvRoute>(TvRoute.Browse(ChannelFilter.Category("news"))), removed)
+        nav.pop()
+        assertEquals(TvRoute.Home, nav.top)
+    }
 }

@@ -128,6 +128,13 @@ private fun TvAppContent() {
         }
     }
 
+    // A category list stays open only while "Channel categories" is on (D42): turning it off (or a screen restored after
+    // it was turned off) takes it away, so Back never returns to a list that no longer exists.
+    val showCategories = vm.settings.collectAsStateWithLifecycle().value.showCategories
+    LaunchedEffect(showCategories) {
+        if (!showCategories) nav.removeWhere { it is TvRoute.Browse && it.filter is ChannelFilter.Category }
+    }
+
     LaunchedEffect(state.startDestination) {
         val destination = state.startDestination ?: return@LaunchedEffect
         if (startHandled) return@LaunchedEffect

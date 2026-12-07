@@ -55,9 +55,11 @@ internal fun FilterColumn(
     onSelect: (ChannelFilter) -> Unit,
     onSearch: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Coming back from Search opened here: focus "Search channels" (the first entry) instead of the current list. */
+    focusSearchEntry: Boolean = false,
 ) {
     val root = FacetPage.ROOT
-    val entries = when (page) {
+    val entries = when (page.takeUnless { it == FacetPage.CATEGORIES && !data.showCategories } ?: root) {
         FacetPage.CATEGORIES -> facetEntries(
             title = stringResource(R.string.filter_categories),
             facets = data.categories,
@@ -87,7 +89,11 @@ internal fun FilterColumn(
         )
         FacetPage.ROOT -> rootEntries(data, onSelect, onSearch, onPage)
     }
-    val initialIndex = entries.indexOfFirst { it.selected == true }.let { if (it < 0) 0 else it }
+    val initialIndex = if (focusSearchEntry && page == FacetPage.ROOT) {
+        entries.indexOfFirst { it.key == "search" }.coerceAtLeast(0)
+    } else {
+        entries.indexOfFirst { it.selected == true }.let { if (it < 0) 0 else it }
+    }
     val listState = remember(page) { LazyListState(firstVisibleItemIndex = (initialIndex - 3).coerceAtLeast(0)) }
 
     LaunchedEffect(page) {
@@ -161,7 +167,10 @@ private fun rootEntries(
         add(FilterEntry("all", stringResource(R.string.filter_all_channels), TellyIcons.ChannelList, selected = f == ChannelFilter.All) { onSelect(ChannelFilter.All) })
         addAll(favoriteEntries)
         add(FilterEntry("recent", stringResource(R.string.filter_recent), TellyIcons.History, selected = f == ChannelFilter.Recent) { onSelect(ChannelFilter.Recent) })
-        add(FilterEntry("categories", stringResource(R.string.filter_categories), TellyIcons.Category, supporting = category, selected = if (category != null) true else null, opensPage = true) { onPage(FacetPage.CATEGORIES) })
+        // Only while "Channel categories" is on (D42).
+        if (data.showCategories) {
+            add(FilterEntry("categories", stringResource(R.string.filter_categories), TellyIcons.Category, supporting = category, selected = if (category != null) true else null, opensPage = true) { onPage(FacetPage.CATEGORIES) })
+        }
         add(FilterEntry("countries", stringResource(R.string.filter_countries), TellyIcons.Globe, supporting = country, selected = if (country != null) true else null, opensPage = true) { onPage(FacetPage.COUNTRIES) })
         add(FilterEntry("languages", stringResource(R.string.filter_languages), TellyIcons.Language, supporting = language, selected = if (language != null) true else null, opensPage = true) { onPage(FacetPage.LANGUAGES) })
     }

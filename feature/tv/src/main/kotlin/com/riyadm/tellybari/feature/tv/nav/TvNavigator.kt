@@ -51,6 +51,13 @@ class TvNavigator {
         while (stack.isNotEmpty()) onRemoved?.invoke(stack.removeAt(stack.lastIndex))
     }
 
+    /** Takes every screen matching [predicate] off the stack (wherever it is); the others keep their order. */
+    fun removeWhere(predicate: (TvRoute) -> Boolean) {
+        for (i in stack.indices.reversed()) {
+            if (predicate(stack[i])) onRemoved?.invoke(stack.removeAt(i))
+        }
+    }
+
     companion object {
         /**
          * Keeps the open screens across an activity re-creation (changing the app language recreates the activity): the

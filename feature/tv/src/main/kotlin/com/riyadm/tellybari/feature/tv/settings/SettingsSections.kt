@@ -434,6 +434,13 @@ private fun channelItems(env: SettingsEnv): List<SettingItem> {
                 },
             )
         }) { v -> vm.update { it.copy(sortMode = v) } },
+        // Off by default (D42): category lists appear in the channel list, Home and channel info only when on.
+        SettingItem.Toggle(
+            "showCategories",
+            stringResource(R.string.settings_show_categories),
+            s.showCategories,
+            summary = stringResource(R.string.settings_show_categories_summary),
+        ) { on -> vm.update { it.copy(showCategories = on) } },
         SettingItem.Toggle(
             "hideUnavailable",
             stringResource(R.string.settings_hide_unavailable),

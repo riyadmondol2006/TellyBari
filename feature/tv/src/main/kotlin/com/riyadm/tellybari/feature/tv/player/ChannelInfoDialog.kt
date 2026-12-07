@@ -67,6 +67,8 @@ fun ChannelInfoDialog(
     memberOf: Set<Long>?,
     onDismiss: () -> Unit,
     actions: ChannelInfoActions,
+    /** Settings › Channels › "Channel categories" (D42): the categories line is shown only while it is on. */
+    showCategories: Boolean = false,
 ) {
     val c = Telly.colors
     var sub by remember { mutableStateOf(InfoSub.NONE) }
@@ -124,10 +126,12 @@ fun ChannelInfoDialog(
                     stringResource(R.string.info_languages),
                     channel.languages.map { languageLabel(it) }.joinToString(", ").ifEmpty { unavailable },
                 )
-                InfoRow(
-                    stringResource(R.string.info_categories),
-                    channel.categories.map { categoryLabel(it) }.joinToString(", ").ifEmpty { unavailable },
-                )
+                if (showCategories) {
+                    InfoRow(
+                        stringResource(R.string.info_categories),
+                        channel.categories.map { categoryLabel(it) }.joinToString(", ").ifEmpty { unavailable },
+                    )
+                }
                 InfoRow(stringResource(R.string.info_quality), channel.qualityLabel?.takeIf { it.isNotBlank() } ?: unavailable)
                 InfoRow(stringResource(R.string.info_sources), channel.streamCount.toString())
                 val notes = channel.isGeoBlocked || channel.isNot24x7 || !channel.isInPlaylist || channel.isTemporarilyUnavailable

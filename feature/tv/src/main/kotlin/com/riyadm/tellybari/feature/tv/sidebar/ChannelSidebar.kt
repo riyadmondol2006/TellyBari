@@ -109,6 +109,8 @@ data class SidebarData(
     val playingChannelId: Long?,
     /** The playing channel's streams failed: no now-playing bars on it, it says "Not working right now" instead. */
     val playingFailed: Boolean = false,
+    /** Settings › Channels › "Channel categories" (D42): without it the Lists column offers no Categories entry. */
+    val showCategories: Boolean = false,
 )
 
 /**
@@ -140,15 +142,22 @@ fun ChannelSidebar(
     onTune: (Channel) -> Unit,
     /** `held`: by holding OK on the row (false: OK on the star). */
     onToggleFavorite: (Channel, held: Boolean) -> Unit,
-    onSearch: () -> Unit,
+    /** Opens Search; says which control opened it, so coming back can focus that control again. */
+    onSearch: (SidebarSearchOrigin) -> Unit,
     onFocusedChannel: (Long) -> Unit,
     onVisibleChannelsChanged: (List<Long>) -> Unit,
     modifier: Modifier = Modifier,
+    /** The list reopens after Search (Back there): focus the control that opened it instead of a channel. */
+    returnFromSearch: SidebarSearchOrigin? = null,
 ) {
     val c = Telly.colors
     val motion = Telly.motion
-    var filtersOpen by remember { mutableStateOf(startInFilters || data.lineup.isEmpty()) }
+    var filtersOpen by remember {
+        mutableStateOf(startInFilters || data.lineup.isEmpty() || returnFromSearch == SidebarSearchOrigin.LISTS)
+    }
     var facetPage by remember { mutableStateOf(FacetPage.ROOT) }
+    // Back from Search opened in the Lists column: that column opens on its "Search channels" entry.
+    var focusSearchEntry by remember { mutableStateOf(returnFromSearch == SidebarSearchOrigin.LISTS) }
     var lastFocusedId by remember { mutableStateOf(initialFocusChannelId) }
     var focusRequestId by remember { mutableStateOf<Long?>(null) }
     var starFocused by remember { mutableStateOf(false) }
@@ -185,11 +194,16 @@ fun ChannelSidebar(
         filtersOpen = false
     }
 
-    // Initial focus: the playing / remembered channel, or the filter column when the list is empty.
+    // Initial focus: the playing / remembered channel, or the filter column when the list is empty. Back from Search
+    // returns to the control that opened it: the search bar (Down then goes to the channel focused before) or the
+    // Lists column's "Search channels".
     LaunchedEffect(Unit) {
         if (filtersOpen) {
             awaitFrame()
             filterFocus.tryRequestFocus()
+        } else if (returnFromSearch == SidebarSearchOrigin.SEARCH_BAR) {
+            awaitFrame()
+            searchFocus.tryRequestFocus()
         } else {
             focusList(initialFocusChannelId)
         }
@@ -260,15 +274,19 @@ fun ChannelSidebar(
             FilterColumn(
                 data = data,
                 page = facetPage,
-                onPage = { facetPage = it },
+                onPage = {
+                    focusSearchEntry = false
+                    facetPage = it
+                },
                 focusRequester = filterFocus,
+                focusSearchEntry = focusSearchEntry,
                 onSelect = { f ->
                     facetPage = FacetPage.ROOT
                     lineupWhenChosen = data.lineup
                     awaitingLineupFor = f
                     onSelectFilter(f)
                 },
-                onSearch = onSearch,
+                onSearch = { onSearch(SidebarSearchOrigin.LISTS) },
                 modifier = Modifier
                     .width(filterWidth)
                     .fillMaxHeight()
@@ -353,7 +371,7 @@ fun ChannelSidebar(
                 // first one, or Left then Search at the top of the Lists column) reaches it; Down goes back to the channel
                 // that was focused; Back again closes the list.
                 SidebarSearchBar(
-                    onClick = onSearch,
+                    onClick = { onSearch(SidebarSearchOrigin.SEARCH_BAR) },
                     modifier = Modifier
                         .padding(start = Telly.spacing.xs, end = Telly.spacing.lg, bottom = Telly.spacing.xs)
                         .focusRequester(searchFocus)
@@ -444,6 +462,15 @@ fun ChannelSidebar(
 }
 
 internal enum class FacetPage { ROOT, CATEGORIES, COUNTRIES, LANGUAGES }
+
+/** Where in the channel list Search was opened from. */
+enum class SidebarSearchOrigin {
+    /** The "Search channels" bar above the rows. */
+    SEARCH_BAR,
+
+    /** "Search channels" at the top of the Lists column. */
+    LISTS,
+}
 
 /**
  * The list's share of the screen: the viewer's choice, at least Wide in Simple Mode (its larger type) and at least
