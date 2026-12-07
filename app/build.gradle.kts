@@ -92,9 +92,10 @@ android {
 baselineProfile {
     automaticGenerationDuringBuild = false
     saveInSrc = true
-    // R8 puts the classes of the start-up profile (startup-prof.txt) together in the primary dex file, so cold start
-    // touches fewer pages of the APK: on slow eMMC storage page faults dominated start-up (docs/performance.md).
-    dexLayoutOptimization = true
+    // Dex layout from a start-up profile was measured (docs/performance.md): no clear gain over the Baseline Profile
+    // alone on the low-end emulator, +0.18 MB APK. So only baseline-prof.txt is committed (it includes the start-up
+    // rules); AGP would split the dex whenever a startup-prof.txt is present in the source set.
+    dexLayoutOptimization = false
 }
 
 dependencies {
