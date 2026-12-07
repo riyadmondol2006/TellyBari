@@ -20,6 +20,7 @@ import com.riyadm.tellybari.core.model.AspectMode
 import com.riyadm.tellybari.core.model.BackBehavior
 import com.riyadm.tellybari.core.model.BufferProfile
 import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.DecoderMode
 import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.LineupSetting
@@ -39,8 +40,12 @@ import com.riyadm.tellybari.core.model.withConfirmExit
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.appGraph
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.ui.watch.AllChannelsReason
+import com.riyadm.tellybari.core.ui.watch.Lineups
+import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.categoryLabel
+import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.text.countryLabel
 import com.riyadm.tellybari.core.ui.text.languageLabel
 import com.riyadm.tellybari.core.ui.text.latinPluralResource
@@ -67,6 +72,8 @@ class SettingsEnv(
     val clearImageCache: () -> Unit,
     /** A different app language was chosen: the activity is about to be recreated. */
     val onLanguageChosen: () -> Unit = {},
+    /** The list Up/Down use right now (Settings › General shows it, TV review 4 M2); null where not available. */
+    val watchVm: WatchViewModel? = null,
 )
 
 /** Simple Mode + "Hide technical settings" hides Advanced and the technical playback rows. */
@@ -225,13 +232,66 @@ private fun generalItems(env: SettingsEnv): List<SettingItem> {
                 ),
             )
         }
-        add(
-            enumChoice("lineup", stringResource(R.string.settings_default_lineup), s.defaultLineup, {
-                stringResource(if (it == LineupSetting.ALL) R.string.lineup_all else R.string.lineup_favorites)
-            }) { v -> vm.update { it.copy(defaultLineup = v) } },
-        )
+        add(upDownListItem(env, hasFavorites = favorites.isNotEmpty()))
         add(SettingItem.Action("home", stringResource(TvR.string.tv_open_home), icon = TellyIcons.Home, onClick = env.onOpenHome))
     }
+}
+
+/**
+ * "Up/Down changes channels in": shows the list Up/Down use right now (the banner's "Showing: …"), not only the saved
+ * choice, and says under it which list they start in (TV review 4, M2). Choosing applies now and at start.
+ */
+@Composable
+private fun upDownListItem(env: SettingsEnv, hasFavorites: Boolean): SettingItem.Choice {
+    val s = env.settings
+    val myFavorites = ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID)
+    val watchVm = env.watchVm
+    val watch = watchVm?.state?.collectAsStateWithLifecycle()?.value
+    val lineup = watchVm?.lineup?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val groups = watchVm?.favoriteGroups?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val saved = if (s.defaultLineup == LineupSetting.FAVORITES) myFavorites else ChannelFilter.All
+    // While the list cannot be used (D31) Up/Down go through all channels: say that, and why.
+    val inUse = when {
+        watch == null -> saved
+        watch.zapsThroughAllChannels -> ChannelFilter.All
+        else -> watch.lineupFilter
+    }
+    val groupName = (inUse as? ChannelFilter.Favorites)?.let { f ->
+        groups.firstOrNull { it.id == f.groupId && it.id != FavoriteGroup.DEFAULT_ID }?.name
+    }
+    val reason = if (watch?.zapsThroughAllChannels == true) {
+        val favoritesList = watch.lineupFilter is ChannelFilter.Favorites
+        stringResource(
+            when (Lineups.allChannelsReason(lineup)) {
+                AllChannelsReason.TOO_FEW -> if (favoritesList) R.string.zap_all_too_few_favorites else R.string.zap_all_too_few_in_list
+                AllChannelsReason.NONE_WORKING -> if (favoritesList) R.string.zap_all_favorites_not_playing else R.string.zap_all_list_not_playing
+            },
+        )
+    } else {
+        null
+    }
+    val startsWithFavorites = Lineups.startsWithFavorites(s.defaultLineup, s.simpleMode, s.startupBehavior, hasFavorites)
+    val atStart = stringResource(TvR.string.tv_lineup_at_start, stringResource(if (startsWithFavorites) R.string.filter_favorites else R.string.filter_all_channels))
+    return SettingItem.Choice(
+        key = "lineup",
+        title = stringResource(R.string.settings_default_lineup),
+        value = filterLabel(inUse, groupName),
+        options = listOf(
+            LineupSetting.ALL.name to stringResource(R.string.lineup_all),
+            LineupSetting.FAVORITES.name to stringResource(R.string.lineup_favorites),
+        ),
+        selectedId = when (inUse) {
+            ChannelFilter.All -> LineupSetting.ALL.name
+            myFavorites -> LineupSetting.FAVORITES.name
+            else -> null
+        },
+        summary = listOfNotNull(reason, atStart).joinToString("\n"),
+        onChoose = { id ->
+            val v = LineupSetting.valueOf(id)
+            env.vm.update { it.copy(defaultLineup = v) }
+            watchVm?.setLineupFilter(if (v == LineupSetting.FAVORITES) myFavorites else ChannelFilter.All)
+        },
+    )
 }
 
 @Composable

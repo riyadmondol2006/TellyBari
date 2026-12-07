@@ -4,7 +4,11 @@ import com.riyadm.tellybari.core.ui.ParentalPin
 import com.riyadm.tellybari.core.ui.fakes.channel
 import com.riyadm.tellybari.core.ui.home.HomeViewModel
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.Facet
+import com.riyadm.tellybari.core.model.FavoriteGroup
+import com.riyadm.tellybari.core.model.LineupSetting
+import com.riyadm.tellybari.core.model.StartupBehavior
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -25,6 +29,29 @@ class LineupsTest {
         assertTrue("all marked", Lineups.needsAllChannels(listOf(channel(1).copy(isTemporarilyUnavailable = true), dead2), null))
         assertEquals(AllChannelsReason.TOO_FEW, Lineups.allChannelsReason(listOf(channel(1))))
         assertEquals(AllChannelsReason.NONE_WORKING, Lineups.allChannelsReason(listOf(channel(1), dead2)))
+    }
+
+    @Test
+    fun listAfterPick_keepsTheUpDownListWhenItHasTheChannel() {
+        val favorites = ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID)
+        val news = ChannelFilter.Category("news")
+        val newsList = listOf(channel(1), channel(3))
+        assertNull("All channels has every channel", Lineups.listAfterPick(ChannelFilter.All, emptyList(), false, 7, favorites))
+        assertNull("in the list", Lineups.listAfterPick(news, newsList, false, 3, favorites))
+        assertEquals("not in the list", favorites, Lineups.listAfterPick(news, newsList, false, 7, favorites))
+        assertNull("Up/Down go through all channels anyway", Lineups.listAfterPick(news, newsList, true, 7, favorites))
+        assertNull("same list", Lineups.listAfterPick(favorites, emptyList(), false, 7, favorites))
+        assertEquals(ChannelFilter.All, Lineups.listAfterPick(news, newsList, false, 7, ChannelFilter.All))
+    }
+
+    @Test
+    fun startsWithFavorites_onlyWithFavorites_whenChosenOrSimpleMode() {
+        val resume = StartupBehavior.RESUME_LAST
+        assertFalse(Lineups.startsWithFavorites(LineupSetting.ALL, simpleMode = false, startup = resume, hasFavorites = true))
+        assertTrue(Lineups.startsWithFavorites(LineupSetting.FAVORITES, simpleMode = false, startup = resume, hasFavorites = true))
+        assertTrue(Lineups.startsWithFavorites(LineupSetting.ALL, simpleMode = true, startup = resume, hasFavorites = true))
+        assertTrue(Lineups.startsWithFavorites(LineupSetting.ALL, simpleMode = false, startup = StartupBehavior.FAVORITES, hasFavorites = true))
+        assertFalse("no favourites", Lineups.startsWithFavorites(LineupSetting.FAVORITES, simpleMode = true, startup = resume, hasFavorites = false))
     }
 
     @Test

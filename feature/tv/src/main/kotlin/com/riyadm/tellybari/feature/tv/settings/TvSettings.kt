@@ -191,6 +191,7 @@ fun TvSettings(
         onOpenHome = onOpenHome,
         clearImageCache = vm::clearImageCache,
         onLanguageChosen = { languageJustChanged = true },
+        watchVm = watchVm,
     )
 
     TvScreen(title = stringResource(R.string.settings_title), onBack = ::handleBack) {
@@ -643,7 +644,8 @@ private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsP
         is SettingItem.Choice -> TellyListItem(
             headline = item.title,
             headlineMaxLines = 2,
-            supporting = listOfNotNull(item.value, item.summary).joinToString(" · "),
+            // The value on its own line: a summary written after it read as part of the value.
+            supporting = listOfNotNull(item.value, item.summary).joinToString("\n"),
             supportingMaxLines = LocalSummaryLines.current,
             onClick = onOpenChoice,
             trailing = { Icon(TellyIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(22.dp)) },

@@ -89,4 +89,10 @@
     <!-- TV review 3: where the focused row is in a long channel list -->
     <string name="tv_list_position">%1$d of %2$d</string>
     <string name="tv_search_instruction">Type a channel name, then press the search key</string>
+
+    <!-- TV review 4 -->
+    <!-- Toast after tuning from the guide made Up/Down follow the guide's list: "Up/Down now goes through: Favorites". -->
+    <string name="tv_updown_list_now">Up/Down now goes through: %1$s</string>
+    <!-- Settings › General, under "Up/Down changes channels in" (which shows the list in use now). -->
+    <string name="tv_lineup_at_start">When TellyBari starts: %1$s</string>
 </resources>

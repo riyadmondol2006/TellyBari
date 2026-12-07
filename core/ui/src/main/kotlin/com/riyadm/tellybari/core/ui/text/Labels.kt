@@ -1,5 +1,6 @@
 package com.riyadm.tellybari.core.ui.text
 
+import android.content.res.Resources
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -135,4 +136,19 @@ fun filterLabel(filter: ChannelFilter, favoriteGroupName: String? = null): Strin
     is ChannelFilter.Category -> categoryLabel(filter.id)
     is ChannelFilter.Country -> countryLabel(filter.code)
     is ChannelFilter.Language -> languageLabel(filter.code)
+}
+
+/** Title for a lineup filter outside composition (a toast): the same text as the composable [filterLabel]. */
+fun filterLabel(resources: Resources, filter: ChannelFilter, favoriteGroupName: String? = null): String {
+    val locale = resources.configuration.locales.takeIf { !it.isEmpty }?.get(0) ?: Locale.ROOT
+    return when (filter) {
+        ChannelFilter.All -> resources.getString(R.string.filter_all_channels)
+        is ChannelFilter.Favorites -> favoriteGroupName?.takeIf { filter.groupId != FavoriteGroup.DEFAULT_ID }
+            ?: resources.getString(R.string.filter_favorites)
+        ChannelFilter.Recent -> resources.getString(R.string.filter_recent)
+        is ChannelFilter.Category -> Labels.categoryRes(filter.id)?.let(resources::getString)
+            ?: filter.id.replaceFirstChar { it.titlecase(locale) }
+        is ChannelFilter.Country -> Labels.countryName(filter.code, locale)
+        is ChannelFilter.Language -> Labels.languageName(filter.code, locale)
+    }
 }

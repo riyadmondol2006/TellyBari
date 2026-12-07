@@ -2,6 +2,7 @@ package com.riyadm.tellybari.core.ui.watch
 
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.ChannelFilter
+import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.FailureKind
 import com.riyadm.tellybari.core.model.RefreshFailure
 import com.riyadm.tellybari.core.model.RefreshResult
@@ -940,4 +941,74 @@ class WatchViewModelTest {
         runCurrent()
         assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
     }
+
+    // --- TV review 4, M2: tuning from the guide keeps the Up/Down list when it has the channel -----------------------
+
+    @Test
+    fun tuneFromList_channelInTheUpDownList_keepsTheList() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(6)
+        e.store.history.value = listOf(1L)
+        e.store.favoriteIds.value = listOf(2L, 4L)
+        val vm = e.vm(this)
+        runCurrent()
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+        // The guide opened on Favorites (D18); OK on favourite 4.
+        val switched = vm.tuneFromList(channel(4).copy(isFavorite = true), ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID))
+        runCurrent()
+        assertNull("All channels has it: nothing changes, nothing to say", switched)
+        assertEquals(4L, vm.state.value.channel?.id)
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertEquals("Up/Down still go through all channels", 5L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun tuneFromList_channelOutsideTheUpDownList_followsTheGuidesList_andSaysWhich() = runTest(dispatcher) {
+        val e = Env()
+        e.store.channels.value = listOf(
+            channel(1, categories = listOf("news")),
+            channel(2),
+            channel(3, categories = listOf("news")),
+            channel(4),
+            channel(5),
+        )
+        e.store.history.value = listOf(1L)
+        e.store.favoriteIds.value = listOf(2L, 4L)
+        val vm = e.vm(this)
+        runCurrent()
+        vm.setLineupFilter(ChannelFilter.Category("news"))
+        runCurrent()
+        val favorites = ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID)
+        val switched = vm.tuneFromList(channel(2).copy(isFavorite = true), favorites)
+        runCurrent()
+        assertEquals("News does not have 2: Up/Down follow the guide's Favorites", favorites, switched)
+        assertEquals(favorites, vm.state.value.lineupFilter)
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertEquals(4L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun tuneFromList_channelInAFilteredUpDownList_keepsIt() = runTest(dispatcher) {
+        val e = Env()
+        e.store.channels.value = listOf(
+            channel(1, categories = listOf("news")),
+            channel(2),
+            channel(3, categories = listOf("news")),
+        )
+        e.store.history.value = listOf(1L)
+        e.store.favoriteIds.value = listOf(3L)
+        val vm = e.vm(this)
+        runCurrent()
+        vm.setLineupFilter(ChannelFilter.Category("news"))
+        runCurrent()
+        assertNull(vm.tuneFromList(channel(3, categories = listOf("news")), ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID)))
+        runCurrent()
+        assertEquals(ChannelFilter.Category("news"), vm.state.value.lineupFilter)
+    }
 }
+
