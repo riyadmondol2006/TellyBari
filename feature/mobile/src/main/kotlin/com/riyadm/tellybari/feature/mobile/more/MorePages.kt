@@ -12,9 +12,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,7 +39,9 @@ import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.RefreshState
+import com.riyadm.tellybari.core.model.UpdateState
 import com.riyadm.tellybari.core.ui.R as UiR
+import com.riyadm.tellybari.core.ui.appGraph
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
@@ -51,6 +55,7 @@ import com.riyadm.tellybari.feature.mobile.common.redactUrl
 import com.riyadm.tellybari.feature.mobile.favorites.FavoriteGroupsEditor
 import com.riyadm.tellybari.feature.mobile.favorites.mobileFavoritesViewModel
 import com.riyadm.tellybari.feature.mobile.player.diagnosticsLines
+import kotlinx.coroutines.launch
 
 @Composable
 fun HiddenChannelsPage(s: SettingsContext) {
@@ -347,6 +352,7 @@ fun AboutPage(s: SettingsContext) {
             if (version != null) Text(stringResource(UiR.string.about_version, version), style = Telly.type.body, color = c.textSecondary)
             Text(stringResource(UiR.string.about_developer), style = Telly.type.body, color = c.textSecondary)
         }
+        UpdateRows(s)
         AboutBlock(stringResource(UiR.string.about_project), stringResource(UiR.string.about_license))
         AboutBlock(null, stringResource(UiR.string.about_iptv_org))
         AboutBlock(stringResource(UiR.string.about_privacy_title), stringResource(UiR.string.about_privacy))
@@ -356,6 +362,43 @@ fun AboutPage(s: SettingsContext) {
             onClick = { s.nav.push(com.riyadm.tellybari.feature.mobile.app.MoreRoute.LICENSES) },
         )
     }
+}
+
+/** "Check for updates" + the daily automatic check switch (only for builds that can update themselves). */
+@Composable
+private fun UpdateRows(s: SettingsContext) {
+    val updates = LocalContext.current.appGraph.updates
+    if (!updates.isSupported) return
+    val state by updates.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var manual by remember { mutableStateOf(false) }
+    val upToDate = stringResource(UiR.string.update_up_to_date)
+    val failed = stringResource(UiR.string.update_failed_network)
+    LaunchedEffect(state, manual) {
+        if (!manual) return@LaunchedEffect
+        when (val st = state) {
+            UpdateState.UpToDate -> { s.showMessage(upToDate); manual = false }
+            is UpdateState.Failed -> if (st.update == null) { s.showMessage(failed); manual = false }
+            is UpdateState.Available -> manual = false // the update popup takes over
+            else -> Unit
+        }
+    }
+    ActionRow(
+        title = stringResource(UiR.string.settings_check_updates),
+        summary = if (state is UpdateState.Checking) stringResource(UiR.string.update_checking) else null,
+        icon = TellyIcons.Download,
+        enabled = state !is UpdateState.Checking && state !is UpdateState.Downloading,
+        onClick = {
+            manual = true
+            scope.launch { updates.check(manual = true) }
+        },
+    )
+    SwitchRow(
+        title = stringResource(UiR.string.settings_auto_update),
+        summary = stringResource(UiR.string.settings_auto_update_summary),
+        checked = s.settings.autoUpdateCheck,
+        onChange = { on -> s.update { it.copy(autoUpdateCheck = on) } },
+    )
 }
 
 @Composable
