@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,6 +21,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
+import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.EpgSource
 import com.riyadm.tellybari.core.model.PlaylistSource
@@ -135,7 +137,7 @@ private fun PinFlowDialog(flow: PinFlow, vm: SettingsViewModel, toast: TvToastSt
                 PinStep.CONFIRM -> R.string.pin_confirm
             },
         ),
-        message = stringResource(R.string.settings_parental_pin),
+        message = stringResource(TvR.string.tv_pin_purpose),
         maxDigits = 4,
         masked = true,
         error = error,
@@ -347,7 +349,14 @@ private fun RestoreListDialog(backup: BackupController, onDismiss: () -> Unit) {
         initialFocus = first,
         maxWidth = 720.dp,
     ) {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
+        val backupsState = rememberLazyListState()
+        LazyColumn(
+            state = backupsState,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 320.dp)
+                .scrollEdgeFade(backupsState, Telly.colors.surface, Telly.spacing.listEdgeFade),
+        ) {
             itemsIndexed(backup.downloadsBackups, key = { _, b -> b.uri.toString() }) { i, b ->
                 TellyListItem(
                     headline = b.name,

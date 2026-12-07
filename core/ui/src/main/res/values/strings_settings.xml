@@ -112,6 +112,7 @@
     <string name="settings_large_text">Large text</string>
     <string name="settings_longer_overlay">Show channel info longer</string>
     <string name="settings_confirm_exit">Ask before exiting</string>
+    <string name="settings_skip_failed_zapping">Skip channels that don\'t work when changing channels</string>
     <string name="settings_hide_technical">Hide technical settings</string>
 
     <!-- Remote -->
@@ -151,7 +152,6 @@
     <string name="settings_timezone_device">Device time zone</string>
 
     <!-- Parental -->
-    <string name="settings_parental_pin">PIN lock</string>
     <string name="settings_parental_set_pin">Set a PIN</string>
     <string name="settings_parental_change_pin">Change PIN</string>
     <string name="settings_parental_remove_pin">Turn off PIN lock</string>

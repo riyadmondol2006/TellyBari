@@ -2,6 +2,8 @@ package com.riyadm.tellybari.feature.tv.nav
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import com.riyadm.tellybari.core.model.ChannelFilter
 
 /** Full-screen destinations drawn over the always-present player. The player itself is the implicit root. */
@@ -47,5 +49,56 @@ class TvNavigator {
 
     fun popToPlayer() {
         while (stack.isNotEmpty()) onRemoved?.invoke(stack.removeAt(stack.lastIndex))
+    }
+
+    companion object {
+        /**
+         * Keeps the open screens across an activity re-creation (changing the app language recreates the activity): the
+         * viewer stays in Settings instead of dropping back to live TV.
+         */
+        val Saver: Saver<TvNavigator, Any> = listSaver(
+            save = { nav -> nav.stack.map { encodeRoute(it) } },
+            restore = { saved -> TvNavigator().apply { saved.mapNotNull { decodeRoute(it) }.forEach { stack.add(it) } } },
+        )
+    }
+}
+
+/** A route as a plain string (for saved instance state). */
+internal fun encodeRoute(route: TvRoute): String = when (route) {
+    TvRoute.Home -> "home"
+    TvRoute.Guide -> "guide"
+    TvRoute.Settings -> "settings"
+    TvRoute.Search -> "search"
+    is TvRoute.Browse -> "browse|" + encodeFilter(route.filter)
+}
+
+internal fun decodeRoute(saved: String): TvRoute? = when {
+    saved == "home" -> TvRoute.Home
+    saved == "guide" -> TvRoute.Guide
+    saved == "settings" -> TvRoute.Settings
+    saved == "search" -> TvRoute.Search
+    saved.startsWith("browse|") -> decodeFilter(saved.removePrefix("browse|"))?.let { TvRoute.Browse(it) }
+    else -> null
+}
+
+internal fun encodeFilter(f: ChannelFilter): String = when (f) {
+    ChannelFilter.All -> "all"
+    ChannelFilter.Recent -> "recent"
+    is ChannelFilter.Favorites -> "fav:" + f.groupId
+    is ChannelFilter.Category -> "cat:" + f.id
+    is ChannelFilter.Country -> "country:" + f.code
+    is ChannelFilter.Language -> "lang:" + f.code
+}
+
+internal fun decodeFilter(saved: String): ChannelFilter? {
+    val value = saved.substringAfter(':', "")
+    return when (saved.substringBefore(':')) {
+        "all" -> ChannelFilter.All
+        "recent" -> ChannelFilter.Recent
+        "fav" -> value.toLongOrNull()?.let { ChannelFilter.Favorites(it) }
+        "cat" -> ChannelFilter.Category(value)
+        "country" -> ChannelFilter.Country(value)
+        "lang" -> ChannelFilter.Language(value)
+        else -> null
     }
 }
