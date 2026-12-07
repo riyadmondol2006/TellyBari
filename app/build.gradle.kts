@@ -44,7 +44,8 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
+            // Override with -Ptellybari.debugSuffix=.lead to install a second debug copy side by side.
+            applicationIdSuffix = providers.gradleProperty("tellybari.debugSuffix").getOrElse(".debug")
             versionNameSuffix = "-debug"
         }
         release {
