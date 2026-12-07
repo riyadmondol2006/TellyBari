@@ -115,11 +115,15 @@ object TellySurfaceDefaults {
         )
     }
 
-    /** A primary button that is outlined at rest (high contrast) and filled only while focused. */
+    /**
+     * A primary button on TV: at rest it looks like any other button (quiet fill, plain text) and only while focused does
+     * it take the accent fill — so the focused button is the only one that stands out (review 5 re-check: an outlined or
+     * filled accent button at rest still looked chosen next to the focused one).
+     */
     @Composable
     fun outlinedPrimaryButtonColors(): TellySurfaceColors {
         val c = Telly.colors
-        return primaryButtonColors().copy(container = Color.Transparent, content = c.accentBright, selectedContainer = Color.Transparent)
+        return primaryButtonColors().copy(container = c.surfaceHigh, content = c.textPrimary, selectedContainer = c.surfaceHigh)
     }
 
     @Composable

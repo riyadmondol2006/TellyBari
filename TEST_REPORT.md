@@ -249,6 +249,16 @@ modules (`--rerun-tasks`): no compiler warnings.
   notes, Simple Mode fix first; reopened on the same channel (first frame 1.9 s). Google TV emulator `1.0.145 → 1.0.176`
   with the remote (silent install). On the release build, Settings › About › Check for updates now keeps
   "Up to date · checked at 10:22 PM" under the row (L3, which debug builds cannot show).
+- Review 5 re-checks on the debug build of the same code (1.0.230-debug), each by the original reviewer on its own
+  emulator: **Opus 5.5** (1080p) — all 16 of its findings PASS (H1 favourite removal tried 8 times: focus never went to
+  Search; H2, M1–M7, L1–L5, L7, L8), 9 new findings (2 medium, rest low); scores 8 overall / 7 elderly / 8 navigation.
+  **GPT-6.2** (720p low-end) — 8 PASS, 1 PARTIAL (the guide's semantic click action: the dump shows clickable and the
+  named programme but not action labels; the code sets `onClick(label = activateLabel)`); 2 new low findings; scores
+  8 overall / 8 elderly / 9 navigation / 8 low-end-720p.
+- Lead, the two new medium findings, fixed and checked on emulator-5554 with the remote: the exit dialog in normal
+  contrast now fills only the focused button (Keep watching focused: filled + ring, Exit quiet; Exit focused: Exit ringed,
+  Keep watching quiet — D48); Channel info at Extra large + Simple Mode: focusing "Hide channel" brings its explanation
+  ("Removes the channel from lists. Search can still find it.") fully into view. Remaining lows: KNOWN_ISSUES.
 
 ## 3. Measurements (actual, with context)
 

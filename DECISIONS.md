@@ -385,3 +385,11 @@ reaches nothing; Exit is one Down away) and ignores the arrows for 0.5 s after i
 press meant for the picture never lands on Exit. In high contrast the focused button is near-white, and a primary button
 filled in the accent at rest looked selected too: on TV an unfocused primary button is now outlined, so only the focused
 button is filled (phones keep filled primary buttons; they have no focus).
+
+### D48 — On TV only the focused button is filled (2026-12-08, review 5 re-check)
+A primary button filled in the accent at rest looked chosen next to the focused one: in high contrast first (review 5,
+then outlined there), and in normal contrast on the exit dialog in the re-check, where an outlined "Keep watching" still
+looked selected while Exit had focus — a risk of leaving the app by mistake. On TV an unfocused primary button now rests
+like any other button (quiet fill, plain text) and takes the accent fill only while focused, in every contrast mode.
+Touch screens have no focus, so phone primary buttons stay filled.
+

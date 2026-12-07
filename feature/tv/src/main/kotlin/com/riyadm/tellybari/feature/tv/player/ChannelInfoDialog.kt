@@ -12,8 +12,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,10 +50,11 @@ import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.categoryLabel
 import com.riyadm.tellybari.core.ui.text.countryLabel
 import com.riyadm.tellybari.core.ui.text.languageLabel
+import com.riyadm.tellybari.feature.tv.R as TvR
 import com.riyadm.tellybari.feature.tv.components.DigitEntryDialog
 import com.riyadm.tellybari.feature.tv.components.TvDialog
 import com.riyadm.tellybari.feature.tv.input.TvKeys
-import com.riyadm.tellybari.feature.tv.R as TvR
+import kotlinx.coroutines.android.awaitFrame
 
 class ChannelInfoActions(
     val onToggleFavorite: () -> Unit,
@@ -203,14 +207,23 @@ fun ChannelInfoDialog(
                 modifier = Modifier.onFocusChanged { if (it.isFocused) explained = R.string.block_channel_summary else if (explained == R.string.block_channel_summary) explained = null },
             )
         }
-        // What Hide / Block do, for the focused one. Space is kept so the dialog does not change size.
+        // What Hide / Block do, for the focused one. Space is kept so the dialog does not change size. When the dialog
+        // scrolls (Extra large text) the explanation is brought into view with its button, or it stayed cut off below.
+        val explanationView = remember { BringIntoViewRequester() }
+        LaunchedEffect(explained) {
+            if (explained != null) {
+                awaitFrame()
+                explanationView.bringIntoView()
+            }
+        }
         Text(
             text = explained?.let { stringResource(it) }.orEmpty(),
             style = Telly.type.caption,
             color = c.textSecondary,
             minLines = 2,
-            maxLines = 2,
+            maxLines = 4,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.bringIntoViewRequester(explanationView),
         )
     }
 }

@@ -136,7 +136,25 @@ shown in the app (AGENTS.md rule 6).
   render the device clock's programme times, so they fail `-Proborazzi.verify=true` at some times of day (seen on
   2026-12-07 ~20:05: only the times differed). `liveTv_simpleMode_phone_font15` is clock-dependent too: on 2026-12-08
   ~03:50 its "Now · 9:30 PM – 10:30 PM · 48 min left" wrapped one word more than the baseline's "5:30 PM – 6:30 PM", and
-  nothing else differed. Owned by the phone UI. The `:core:designsystem` baselines pass again.
+  nothing else differed. Owned by the phone UI. The `:core:designsystem` baselines pass again. On 2026-12-08 ~04:15 seven
+  phone renders failed for the clock only (`guide_phone_font13/15`, `guideAgenda_phone`, `guide_smallPhone_font20`,
+  `guide_simpleMode_phone`, `liveTv_simpleMode_smallPhone_font20`, `liveTv_bengali_phone_font15`). CI does not compare
+  screenshots, so releases are unaffected; the lasting fix is a fixed clock for the phone screenshot tests (one clock
+  through the view models and the guide/player composables).
+
+- **Accepted for 1.0 (low findings from the review 5 re-checks, 2026-12-08):**
+  - A toast placed beside the Lists column (e.g. "Removed from Favorites. To add it back…") wraps into a narrow
+    column of one or two words per line.
+  - The "Up/Down now goes through…" toast can cover the banner's Now/Next lines for a few seconds.
+  - Focus rings are cut flat at the top of the list for the first row in Simple Mode (channel list) and on Settings pages
+    at Extra large; in Options at Extra large in Simple Mode the focused row's ring touches the right screen edge.
+  - The Countries page at Extra large can show an orphan "N channels" line under the title and a sliced row at the
+    bottom (the Lists column does not scroll by whole rows).
+  - After removing the bottom favourite, the "Search channels" bar was seen ringed for ~0.7 s once in 8 tries before
+    focus reached the row (Search never opened).
+  - Turning Simple Mode off returns Up/Down from Favorites to All channels without a message.
+  - The guide's red "now" line is drawn over cell text.
+  - While typing in TV Search, the on-screen keyboard covers part of the results (Back closes it and shows them all).
 
 - **Extra large text (D40):** Channel info is taller than the screen and scrolls (Down from the first buttons reaches
   Hide / Block / Close); the channel list shows three rows in Simple Mode. In Options at Extra large in Simple Mode, with
