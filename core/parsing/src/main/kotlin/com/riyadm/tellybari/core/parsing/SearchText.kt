@@ -67,7 +67,11 @@ object SearchText {
     fun tokens(folded: String): List<String> = if (folded.isEmpty()) emptyList() else folded.split(' ').filter { it.isNotEmpty() }
 }
 
-/** How well a channel matched a query; lower ordinal = better. */
+/**
+ * How well a channel matched a query; lower ordinal = better. [NAME_PREFIX]: the query begins the name or any word of
+ * it ("news" in "News 12+" and in "ABC News" alike), so such channels are listed together by channel number.
+ * [WORD_PREFIX]: every query word begins some word of the name, tvg-id, country or categories.
+ */
 enum class MatchRank { NUMBER, EXACT_NAME, NAME_PREFIX, WORD_PREFIX, CONTAINS }
 
 /**
@@ -75,7 +79,8 @@ enum class MatchRank { NUMBER, EXACT_NAME, NAME_PREFIX, WORD_PREFIX, CONTAINS }
  * - [number]: the query is only digits and equals the channel number;
  * - every query token is a prefix of some token of the haystack (name, tvg-id, country, categories);
  * - or the whole folded query occurs inside the folded name.
- * Ranking: exact number, exact name, name prefix, word prefix, contains.
+ * Ranking: exact number, exact name, the query beginning the name or a word of it, word prefix, contains; channels of
+ * equal rank are listed by channel number (the order of the remote).
  */
 class SearchQuery(raw: String) {
     val folded: String = SearchText.fold(raw.take(MAX_QUERY_LENGTH))
@@ -88,7 +93,7 @@ class SearchQuery(raw: String) {
         if (isEmpty) return null
         if (number != null && number == channelNumber) return MatchRank.NUMBER
         if (foldedName == folded) return MatchRank.EXACT_NAME
-        if (foldedName.startsWith(folded)) return MatchRank.NAME_PREFIX
+        if (foldedName.startsWith(folded) || " $foldedName".contains(" $folded")) return MatchRank.NAME_PREFIX
         val haystackTokens = SearchText.tokens(foldedName) + SearchText.tokens(foldedHaystack)
         if (tokens.all { q -> haystackTokens.any { it.startsWith(q) } }) return MatchRank.WORD_PREFIX
         if (foldedName.contains(folded)) return MatchRank.CONTAINS
