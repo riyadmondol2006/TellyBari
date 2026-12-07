@@ -36,8 +36,10 @@ class DefaultChannelRepository(
 
     private val dao get() = db.channelDao()
 
+    private val hideUnavailable: Flow<Boolean>
+        get() = settings.settings.map { it.hideUnavailableChannels || it.simpleMode }.distinctUntilChanged()
+
     override fun observeLineup(filter: ChannelFilter, sort: SortMode): Flow<List<Channel>> {
-        val hideUnavailable = settings.settings.map { it.hideUnavailableChannels || it.simpleMode }.distinctUntilChanged()
         return combine(hideUnavailable, unavailabilityExpiries()) { hide, now -> hide to now }
             .flatMapLatest { (hide, now) ->
                 val query = ChannelQueries.lineup(filter, sort, hideUnavailableAt = if (hide) now else null)
@@ -98,11 +100,20 @@ class DefaultChannelRepository(
         return StreamHealthPolicy.order(db.streamDao().forChannel(channelId), now).map { it.toModel() }
     }
 
-    override fun observeCategories(): Flow<List<Facet>> = dao.observeCategoryFacets().map { it.toFacets() }
+    override fun observeCategories(): Flow<List<Facet>> = facets(dao::observeCategoryFacets)
 
-    override fun observeCountries(): Flow<List<Facet>> = dao.observeCountryFacets().map { it.toFacets() }
+    override fun observeCountries(): Flow<List<Facet>> = facets(dao::observeCountryFacets)
 
-    override fun observeLanguages(): Flow<List<Facet>> = dao.observeLanguageFacets().map { it.toFacets() }
+    override fun observeLanguages(): Flow<List<Facet>> = facets(dao::observeLanguageFacets)
+
+    /** Facet counts with the same visibility as [observeLineup] (channels that do not work left out when it hides them). */
+    private fun facets(query: (Long?) -> Flow<List<FacetRow>>): Flow<List<Facet>> =
+        hideUnavailable
+            .flatMapLatest { hide -> if (hide) unavailabilityExpiries().map<Long, Long?> { it } else flowOf(null) }
+            .distinctUntilChanged()
+            .flatMapLatest { hideAt -> query(hideAt) }
+            .map { it.toFacets() }
+            .distinctUntilChanged()
 
     override fun observeHiddenChannels(): Flow<List<Channel>> =
         dao.observeHidden().map { rows -> rows.map { it.toModel(clock.nowMillis()) } }
