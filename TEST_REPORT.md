@@ -63,6 +63,9 @@ Acceptance flow from the product brief (§43), all passed:
   granted and the user is back in TellyBari, and Try again reuses the verified download. The fix is covered by
   compile + unit tests; it can only be exercised on a device that has not yet granted the permission, so it will be
   re-checked on the next fresh install.
+- Lead, second in-app update (Pixel 6): `1.0.105 → 1.0.106`. TellyBari was now the installer of record, so Android
+  showed no confirmation of its own; only Play Protect asked again ("App scan recommended"). Installed and restarted
+  itself on the same channel (first frame 2.2 s after open).
 
 ## 3. Measurements (actual, with context)
 

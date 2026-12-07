@@ -30,7 +30,15 @@ release. Nothing may be published without the maintainer's explicit approval.
 - ⬜ Formal trademark search for "TellyBari" (docs/NAMING.md)
 
 ## Store / distribution (only after approval)
-- ⬜ Repository created and pushed (maintainer)
-- ⬜ GitHub release with signed APK + checksums
+- ✅ Repository created and pushed (maintainer) — github.com/riyadmondol2006/TellyBari
+- ✅ GitHub release with signed APK + checksums — automatic on every push to `main` (.github/workflows/release.yml)
+- ✅ In-app update verified on a Pixel 6: 1.0.104 → 1.0.105 → 1.0.106 (TEST_REPORT.md)
+- ⬜ **Android developer verification (maintainer only).** Google requires apps installed outside Google Play to be
+  registered by a verified developer on certified Android devices: enforced in Brazil, Indonesia, Singapore and
+  Thailand since 30 Sep 2026, global rollout planned for 2027. Without registration, installs and in-app updates of
+  TellyBari will be blocked there (adb still works). Register the developer account in the Android Developer Console
+  and register package `com.riyadm.tellybari` with the release signing key's certificate (SHA-256 `e443c869…`).
+  Source: android-developers.googleblog.com/2026/03/android-developer-verification-rolling-out-to-all-developers.html
+- ⬜ Optional: submit the APK to Google Play Protect review so the "App scan recommended" dialog shows less often.
 - ⬜ F-Droid metadata (no proprietary dependencies; anti-features: NonFreeNet? — review IPTV-org content policy)
 - ⬜ Screenshots and listing text (store name "TellyBari: Live TV & IPTV")

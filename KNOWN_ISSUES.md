@@ -24,7 +24,11 @@ shown in the app (AGENTS.md rule 6).
   user is back in the app, and continues the installation itself with the file it already downloaded and verified.
 - On phones with Google Play Protect, the first sideloaded update can show "App scan recommended" (Play Protect has
   not seen the app before). "Scan app" or "More details › Install without scanning" both continue. This dialog belongs
-  to Google Play and TellyBari cannot change it.
+  to Google Play and TellyBari cannot change it. It appeared for both test updates (1.0.105 and 1.0.106), because every
+  release is a new file to Play Protect.
+- Google's Android developer verification (enforced in some countries since 30 Sep 2026, global rollout planned for
+  2027) will block installs and updates of unregistered sideloaded apps on certified devices. The maintainer has to
+  register TellyBari once (RELEASE_CHECKLIST.md › Store / distribution).
 - When TellyBari was installed by adb or a file manager, Android shows its own confirmation for the first update.
   After that TellyBari is the installer of record and Android 12+ may install later updates without asking.
 - Settings › About (TV) and More › About (phone) have "Check for updates" and the automatic-check switch.
