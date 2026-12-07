@@ -41,8 +41,11 @@ phones, tablets, Android TV and Google TV.
   Bluetooth remotes work too. Number keys jump straight to a channel.
 - **Simple Mode for seniors** — bigger text, high contrast, fewer menus, favourites first, longer channel info,
   automatic skipping of channels that are not working. Ideal for grandparents and anyone with weak eyesight.
-- **10,000+ free channels** organised by **category, country and language**, with favourites, recently watched and
-  fast search (Bangla / Bengali and other scripts included). Your own country's channels are numbered first.
+- **10,000+ free channels** organised by **country and language**, with favourites, recently watched and fast search
+  (Bangla / Bengali and other scripts included). Your own country's channels are numbered first.
+- **Optional channel categories** — turn on Settings › Channels › *Channel categories* for 16 tidy lists such as News,
+  Sports, Movies, Kids and Music (off by default). The built-in channels' categories were curated with AI help: a
+  best effort, not data from the broadcasters.
 - **TV guide (EPG)** — XMLTV program guide with now/next, a classic TV grid and reminders.
 - **M3U / M3U8 playlists and XMLTV** — add your own IPTV playlist and guide URLs (http/https).
 - **Reliable streaming** with AndroidX Media3 / ExoPlayer: HLS, DASH, MPEG-TS and progressive streams, automatic retry

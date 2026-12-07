@@ -137,6 +137,38 @@ baselines unchanged; the clock-dependent guide renders happened to pass at this 
 module (`:core:model`, `:core:designsystem`, `:core:ui`, `:feature:tv` main and unit-test sources, `:feature:mobile` main;
 `--rerun-tasks`): no compiler warnings.
 
+### Google TV emulator — channel categories and Search Back (debug build `1.0.205-debug`, branch `feature/channel-categories`, 2026-12-08)
+Remote keys only (`adb -s emulator-5554 shell input keyevent`), real IPTV-org list, the app's database pulled with
+`run-as … cat` and read with sqlite on the host. Full list: docs/tv-ui.md › Testing › "Channel categories and Search
+Back". In short, verified: the **upgrade** from `1.0.181-debug` (installed with `install -r` over its data) re-imported
+the built-in list ~10 s after the first start (logcat `Updated(itemCount=11423)`) and the database then held exactly the
+16 curated ids, e.g. `20minutestv.fr` general → news, `2x2.ru` entertainment → kids, `48hours.us@us` series →
+documentary, as in the asset; the switch is **off by default** (Settings › Channels, Lists column, channel info, Home);
+**on** shows the 16 categories in display order with General last and channel 2144 "20 Minutes TV" as News; turning it
+**off while News was the Up/Down list** showed "Channel categories are off — showing all channels" and Down went to 2143
+(entertainment) — All channels; **Back from Search** returns to the search bar (or the Lists column's "Search channels");
+a **fresh install** imported once and auto-played. Found and fixed during the run: "Parliament & government" was cut in
+the Lists column. New screenshots in docs/screenshots/tv/: `sidebar_lists_categories_off_1080p`,
+`settings_channel_categories_off_1080p`, `sidebar_categories_curated_1080p`, `channel_info_curated_news_1080p`,
+`settings_categories_turned_off_toast_1080p`, `search_back_to_search_bar_1080p`, `search_back_to_lists_column_1080p`
+(256-colour palette). Not run on the emulator: Bengali / Simple Mode / Extra large with the new switch, 640 × 360 dp and
+720p tvdpi, the parental-lock carry-over (unit-tested), a release build. The phone was not used (Robolectric only).
+
+Automated (JVM, this machine, same branch): `./gradlew testDebugUnitTest :core:parsing:test -Proborazzi.verify=true` —
+all pass, 619 tests: :core:parsing 67 (1 skipped), :core:data 62 (1 skipped), :core:playback 73, :core:designsystem 29,
+:core:ui 80, :feature:tv 133, :feature:mobile 175. New: `CategoryTaxonomyTest` 6, `CuratedCategoriesTest` 6,
+`CategoryListsTest` 4, `WatchViewModelTest` +4, `ChannelSidebarFocusTest` +4, `TvNavigatorTest` +1,
+`CategoriesPhoneTest` 5 (the guide test fails without the change). Existing tests updated: `PlaylistRefreshTest` (the
+built-in list's categories are now folded: "General;News" → news, "Undefined" → general), `LineupsTest` (display order),
+four `WatchViewModelTest` cases that use a category list turn the switch on, `bengali_numbersUseLatinDigits` turns it on.
+Roborazzi: TV +2 renders (`sidebar_filters_categories_off`, `channel_info_categories_off`), no TV baseline changed;
+phone +1 render (`category_picker_phone`) and 3 baselines re-recorded on purpose (`channel_info_sheet_phone_font20`,
+`settings_channels_phone_font20`, `home_phone`); the clock-dependent phone guide renders passed at this time of day.
+`./gradlew :core:data:lintDebug :core:ui:lintDebug :feature:tv:lintDebug :feature:mobile:lintDebug :app:lintDebug`: no
+issues in `:core:ui`, `:feature:tv`, `:feature:mobile`; the 5 warnings in `:core:data` (the update repository's
+SharedPreferences) and 8 in `:app` (dependency versions, icon density folders) are in files this branch does not touch. Recompiling every
+touched module's main and unit-test sources (`--rerun`): no compiler warnings.
+
 ### Pixel 6 — release and debug builds
 - Mobile engineer's full pass (tabs, portrait/landscape/fullscreen without interruption, swipe zapping, slide-in panel,
   PiP auto-enter / next / close, search, filters, favorites incl. drag reorder persisted across restart, long-press

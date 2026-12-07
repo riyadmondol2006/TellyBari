@@ -174,6 +174,9 @@ The owner found no search in the TV channel list: it was the last entry of the L
 search". Back on a channel moves focus to the search bar and Back there closes the list (the owner's choice), so search
 is one key away from anywhere in an 11k-row list. *Trade-off:* closing the list from a channel takes two Back presses
 instead of one; the footer shows "[Back] Close" on the search bar so the second press is expected.
+*Since 2026-12-08:* Back from Search opened in the channel list returns to the control that opened it — the search bar
+(Down then goes to the channel focused before) or the Lists column's "Search channels" — not to a channel row
+(`SidebarSearchOrigin`, reported by the TV review 4 pass).
 
 
 ### D31 — Up/Down never do nothing: a list they cannot use falls back to all channels (2026-12-07, TV review 3)
@@ -249,6 +252,9 @@ otherwise Up/Down follow the guide's list and the TV says so once: "Up/Down now 
 start-up uses) and, while a list cannot be used, why all channels are used. Choosing All channels or Favorites only there
 applies now as well as at start. *Trade-off:* a list chosen in the channel list or the guide is still not saved for the
 next start; the row says which list start-up uses.
+*Since 2026-12-08* phones use the same rule: the phone guide made the list it shows (Favorites first) the list that
+swipes and Previous / Next go through; it now tunes with `tuneFromList` (`MobileNav.watchFromGuide`) and says "Changing
+channels now goes through: …" when the list changes.
 
 ### D40 — TV text size: Normal / Large / Extra large; layouts adapt at Extra large (2026-12-07, TV review 4)
 TV offered only a Large text switch (1.15×) in "Easier to see and use", although `TextSize.EXTRA_LARGE` (1.3×) existed.
@@ -277,3 +283,34 @@ hint (D30 is kept: Back on a channel focuses the search bar, Back there closes t
 Settings › About shows its logo in the fixed title row (as a list row it was sliced under the title when the page
 scrolled). *Trade-off:* the footer takes two lines in the default list width, one channel row fewer.
 
+### D42 — Curated channel categories, off by default (2026-12-08, owner request)
+The owner asked to organise and categorise all channels properly, with the categories option off by default and turned
+on in Settings. IPTV-org's own categories are uneven (in December 2026, 2,729 of its 11,423 channels were only "General"
+and 1,534 had none; 29 overlapping ids such as comedy / family / culture). TellyBari now has 16 plain categories
+(`CategoryTaxonomy` in `:core:parsing`, ids in `KnownCategories.displayOrder`), shown in this order: News, Sports, Movies,
+Series, Entertainment, Kids, Music, Documentary, Lifestyle, Education, Religious, Business, Shopping, Parliament &
+government, Weather, General last. The curated file `core/data/src/main/assets/channel_categories.tsv` (1,470 rows) was
+made by Claude Haiku agents judging each channel's name, country and playlist hint (tools/categories/README.md): an
+informed best effort, **not data from the broadcasters**.
+- **Import rule:** for the built-in IPTV-org list only, a channel's categories are its curated row (by channel key), else
+  `CategoryTaxonomy.fold(playlist categories)` — the same rule as `tools/categories/merge.py`: IPTV-org ids mapped into
+  the 16 (animation → kids, comedy / family / culture / interactive → entertainment, cooking / travel / outdoor / auto /
+  relax → lifestyle, science → documentary, classic → movies, public → general), unknown ids dropped, "general" only when
+  nothing specific remains, at most two. User-added playlists keep their own group titles.
+- **Existing installs:** the file is read once per process off the main thread (at most 256 KB, invalid rows skipped);
+  its version (fold-rule version + content hash) is stored with the import (`meta` `categories.version`). A different
+  version makes the built-in list stale, so the next start downloads and merges it in full even when IPTV-org's file did
+  not change (no ETag, no same-hash shortcut) — on the emulator ~10 s after the first start of the new version.
+- **Parental locks** match category ids. A lock on an id the fold replaces (e.g. "animation") also locks its curated id
+  ("kids") when the list is imported with new categories; nothing is unlocked, so no lock silently stops applying.
+- **Setting:** `AppSettings.showCategories` (additive, default false), Settings › Channels › "Channel categories — Show
+  lists such as News, Sports and Movies" on TV and phones. While off there is no category entry point: TV Lists column
+  "Categories ▸", Home's "Browse by category" (TV and phone), the phone's Categories chip and picker, and the categories
+  line of channel info. The guide's list choices follow the Up/Down list. A category list in use when the switch is
+  turned off — Up/Down, the guide, a category screen on the TV stack (also one restored after a re-creation), Simple
+  Mode's remembered list — becomes All channels, and a short message says so once: "Channel categories are off — showing
+  all channels" (like D31's). Search still matches the curated ids, and Parental controls › Locked categories lists every
+  category whether the switch is on or off.
+*Trade-off:* some channels will sit in a debatable category, and channels IPTV-org adds later get only the folded
+playlist categories until the file is regenerated; since the switch is off by default nobody sees the lists unless they
+ask for them. The first start of a version with new categories costs one extra full download (~2.7 MB) and import.
