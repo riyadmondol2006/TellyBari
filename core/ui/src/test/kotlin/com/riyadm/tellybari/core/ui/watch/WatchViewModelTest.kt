@@ -573,20 +573,173 @@ class WatchViewModelTest {
         assertNull(vm.state.value.autoSkipAt)
     }
 
-    @Test
-    fun normalMode_neverAutoSkips() = runTest(dispatcher) {
-        val e = Env()
-        e.seed(3)
+    // --- Automatic skip outside Simple Mode (TV review 2, H3) ---------------------------------------------------------
+
+    /** Channels 1..[n]; 1 plays and is the resume channel; [dead] fail with FORBIDDEN. */
+    private fun skipEnv(n: Int, dead: List<Long>, settings: AppSettings = AppSettings()): Env {
+        val e = Env(settings)
+        e.seed(n)
         e.store.history.value = listOf(1L)
-        e.playback.outcomes[2] = FailureKind.FORBIDDEN
+        dead.forEach { e.playback.outcomes[it] = FailureKind.FORBIDDEN }
+        return e
+    }
+
+    @Test
+    fun normalMode_zappingOntoADeadChannel_skipsAfterTheCountdown_inTheZapDirection() = runTest(dispatcher) {
+        val e = skipEnv(5, dead = listOf(4L))
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.zapPrevious() // 1 -> 5 (wraps)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.zapPrevious() // 5 -> 4, which fails
+        runCurrent()
+        assertEquals(4L, vm.state.value.channel?.id)
+        assertTrue("countdown shown", vm.state.value.autoSkipAt != null)
+        advanceTimeBy(WatchViewModel.AUTO_SKIP_DELAY_MS + 10)
+        runCurrent()
+        assertEquals("continued downwards", 3L, vm.state.value.channel?.id)
+        assertNull(vm.state.value.autoSkipAt)
+    }
+
+    @Test
+    fun normalMode_settingOff_neverAutoSkips() = runTest(dispatcher) {
+        val e = skipEnv(3, dead = listOf(2L), AppSettings(skipFailedWhenZapping = false))
         val vm = e.vm(this)
         runCurrent()
         advanceTimeBy(1_000)
         vm.zapNext()
         runCurrent()
         advanceTimeBy(60_000)
+        runCurrent()
         assertEquals(2L, vm.state.value.channel?.id)
         assertNull(vm.state.value.autoSkipAt)
+    }
+
+    @Test
+    fun normalMode_settingTurnedBackOn_skipsAgain() = runTest(dispatcher) {
+        val e = skipEnv(4, dead = listOf(2L, 3L), AppSettings(skipFailedWhenZapping = false))
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.zapNext() // 2 fails, no skip
+        runCurrent()
+        assertNull(vm.state.value.autoSkipAt)
+        e.settings.settings.value = e.settings.settings.value.copy(skipFailedWhenZapping = true)
+        advanceTimeBy(1_000)
+        vm.zapNext() // 3 fails, skipped to 4
+        runCurrent()
+        assertTrue(vm.state.value.autoSkipAt != null)
+        advanceTimeBy(WatchViewModel.AUTO_SKIP_DELAY_MS + 10)
+        runCurrent()
+        assertEquals(4L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun normalMode_channelsChosenDirectly_keepThePanel() = runTest(dispatcher) {
+        val e = skipEnv(30, dead = listOf(7L, 12L, 20L))
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        // Number entry.
+        vm.onDigit(7)
+        vm.commitNumberEntry()
+        runCurrent()
+        assertEquals(7L, vm.state.value.channel?.id)
+        assertTrue("it really failed", e.playback.state.value is PlaybackState.Failed)
+        assertNull("number entry is a direct choice", vm.state.value.autoSkipAt)
+        // Channel list / guide / search / favourites all tune a picked channel.
+        advanceTimeBy(1_000)
+        vm.tune(channel(12), fromFilter = ChannelFilter.All)
+        runCurrent()
+        assertTrue(e.playback.state.value is PlaybackState.Failed)
+        assertNull("a picked channel is a direct choice", vm.state.value.autoSkipAt)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(12L, vm.state.value.channel?.id)
+        // Last channel.
+        vm.previousChannel()
+        runCurrent()
+        assertEquals(7L, vm.state.value.channel?.id)
+        assertTrue(e.playback.state.value is PlaybackState.Failed)
+        assertNull(vm.state.value.autoSkipAt)
+    }
+
+    @Test
+    fun normalMode_resumingADeadChannel_keepsThePanel() = runTest(dispatcher) {
+        val e = skipEnv(3, dead = listOf(1L))
+        val vm = e.vm(this)
+        runCurrent()
+        assertEquals(1L, vm.state.value.channel?.id)
+        assertTrue(e.playback.state.value is PlaybackState.Failed)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(1L, vm.state.value.channel?.id)
+        assertNull(vm.state.value.autoSkipAt)
+    }
+
+    @Test
+    fun normalMode_pressingAKeyToStay_makesItAChoice_soAFailedRetryShowsThePanel() = runTest(dispatcher) {
+        val e = skipEnv(3, dead = listOf(2L))
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertTrue(vm.state.value.autoSkipAt != null)
+        vm.cancelAutoSkip() // "Press any button to stay"
+        assertNull(vm.state.value.autoSkipAt)
+        // The viewer tries again (OK) and it fails again: no new countdown.
+        e.playback.state.value = PlaybackState.Failed(channel(2), FailureKind.FORBIDDEN, "again")
+        runCurrent()
+        assertNull(vm.state.value.autoSkipAt)
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals(2L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun normalMode_consecutiveSkipsAreBounded() = runTest(dispatcher) {
+        val e = skipEnv(20, dead = (2L..20L).toList())
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.zapNext() // 2 fails
+        runCurrent()
+        repeat(WatchViewModel.MAX_AUTO_SKIPS + 3) {
+            advanceTimeBy(WatchViewModel.AUTO_SKIP_DELAY_MS + 400)
+            runCurrent()
+        }
+        assertEquals(2L + WatchViewModel.MAX_AUTO_SKIPS, vm.state.value.channel?.id)
+        assertNull(vm.state.value.autoSkipAt)
+    }
+
+    @Test
+    fun normalMode_mediaSessionSkip_countsAsZapping() = runTest(dispatcher) {
+        val e = skipEnv(3, dead = listOf(2L))
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        e.playback.skipHandler!!.invoke(+1)
+        runCurrent()
+        assertTrue(vm.state.value.autoSkipAt != null)
+    }
+
+    @Test
+    fun simpleMode_stillSkipsChannelsChosenDirectly_evenWithTheSettingOff() = runTest(dispatcher) {
+        val e = skipEnv(5, dead = listOf(3L), AppSettings(simpleMode = true, skipFailedWhenZapping = false))
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        vm.onDigit(3)
+        vm.commitNumberEntry()
+        runCurrent()
+        assertEquals(3L, vm.state.value.channel?.id)
+        assertTrue(vm.state.value.autoSkipAt != null)
+        advanceTimeBy(WatchViewModel.AUTO_SKIP_DELAY_MS + 10)
+        runCurrent()
+        assertEquals(4L, vm.state.value.channel?.id)
     }
 
     @Test

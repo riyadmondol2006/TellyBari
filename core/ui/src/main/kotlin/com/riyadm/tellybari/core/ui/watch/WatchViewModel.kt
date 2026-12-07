@@ -130,6 +130,11 @@ class WatchViewModel(
     private var lastZapDirection = +1
     private var autoSkipJob: Job? = null
     private var autoSkips = 0
+    /**
+     * The tuned channel was reached by changing channels (zapping or an automatic skip), not chosen directly. Only such
+     * a channel is skipped automatically outside Simple Mode. Cleared when the viewer chooses to stay on it.
+     */
+    private var reachedByZap = false
     private var unlockedThisSession = false
     private var offlineRetryJob: Job? = null
     private var offlineRetries = 0
@@ -148,7 +153,7 @@ class WatchViewModel(
         observeCurrentChannel()
         observeSettingsForPlayback()
         observeNetworkFailures()
-        observeSimpleModeAutoSkip()
+        observeAutoSkip()
         observeSimpleModeToggle()
         startupJob = viewModelScope.launch { runStartup() }
     }
@@ -305,7 +310,7 @@ class WatchViewModel(
      * [fromFilter] makes Up/Down follow the list the channel was picked from.
      */
     fun tune(channel: Channel, fromFilter: ChannelFilter? = null, showBanner: Boolean = true, fromStartup: Boolean = false) {
-        tuneInternal(channel, fromFilter, showBanner, fromStartup, automatic = false)
+        tuneInternal(channel, fromFilter, showBanner, fromStartup, automatic = false, byZap = false)
     }
 
     private fun tuneInternal(
@@ -314,10 +319,12 @@ class WatchViewModel(
         showBanner: Boolean,
         fromStartup: Boolean,
         automatic: Boolean,
+        byZap: Boolean,
     ) {
         if (channel.isBlocked) return
-        cancelAutoSkip()
+        clearAutoSkip()
         if (!automatic) autoSkips = 0
+        reachedByZap = byZap
         if (!fromStartup && _state.value.startup !is StartupState.Ready) {
             // The user picked a channel while start-up was still searching: their choice wins.
             startupJob?.cancel()
@@ -394,7 +401,7 @@ class WatchViewModel(
         val current = _state.value.channel
         val target = Lineups.neighbor(lineup.value, current?.id, current?.number, direction) ?: return
         if (target.id == current?.id && lineup.value.size == 1) return
-        tuneInternal(target, fromFilter = null, showBanner = true, fromStartup = false, automatic = automatic)
+        tuneInternal(target, fromFilter = null, showBanner = true, fromStartup = false, automatic = automatic, byZap = true)
     }
 
     /** Jump back to the channel watched before the current one. */
@@ -565,7 +572,7 @@ class WatchViewModel(
     /** Activity stopped (not in picture-in-picture): stop the stream so no audio keeps playing in the background. */
     fun onBackground() {
         foreground.value = false
-        cancelAutoSkip()
+        clearAutoSkip()
         failedWhenLeft = playback.state.value is PlaybackState.Failed
         startJob?.cancel()
         playbackRecoveryJob?.cancel()
@@ -594,18 +601,22 @@ class WatchViewModel(
     }
 
     /**
-     * Simple Mode: a channel that fails (for any reason other than no internet) moves on to the next channel after a
-     * visible countdown, at most [MAX_AUTO_SKIPS] times in a row, so a dead channel never strands the viewer.
+     * A channel that fails (for any reason other than no internet) moves on to the next channel after a visible
+     * countdown, at most [MAX_AUTO_SKIPS] times in a row, so a dead channel never strands the viewer:
+     * - in Simple Mode always;
+     * - otherwise only when it was reached by changing channels and [AppSettings.skipFailedWhenZapping] is on. A channel
+     *   chosen directly (number, list, guide, search, resume) keeps the "not working" panel.
+     * The skip continues in the direction of the last channel change.
      */
-    private fun observeSimpleModeAutoSkip() {
+    private fun observeAutoSkip() {
         viewModelScope.launch {
             playback.state.collect { s ->
                 when {
                     s is PlaybackState.Playing -> {
                         autoSkips = 0
-                        cancelAutoSkip()
+                        clearAutoSkip()
                     }
-                    s is PlaybackState.Failed && s.kind != FailureKind.NO_NETWORK && settings.value.simpleMode &&
+                    s is PlaybackState.Failed && s.kind != FailureKind.NO_NETWORK && skipsFailedChannel() &&
                         foreground.value && _state.value.startup is StartupState.Ready &&
                         s.channel.id == _state.value.channel?.id && autoSkips < MAX_AUTO_SKIPS &&
                         lineup.value.size > 1 -> scheduleAutoSkip(s.channel.id)
@@ -615,6 +626,12 @@ class WatchViewModel(
         }
     }
 
+    /** Whether the tuned channel, should it fail, is skipped automatically (see [observeAutoSkip]). */
+    private fun skipsFailedChannel(): Boolean {
+        val s = settings.value
+        return s.simpleMode || (reachedByZap && s.skipFailedWhenZapping)
+    }
+
     private fun scheduleAutoSkip(failedChannelId: Long) {
         autoSkipJob?.cancel()
         _state.update { it.copy(autoSkipAt = now() + AUTO_SKIP_DELAY_MS) }
@@ -622,15 +639,23 @@ class WatchViewModel(
             delay(AUTO_SKIP_DELAY_MS)
             _state.update { it.copy(autoSkipAt = null) }
             val ps = playback.state.value
-            if (ps is PlaybackState.Failed && ps.channel.id == failedChannelId && foreground.value) {
+            if (ps is PlaybackState.Failed && ps.channel.id == failedChannelId && foreground.value && skipsFailedChannel()) {
                 autoSkips++
                 zap(lastZapDirection, automatic = true)
             }
         }
     }
 
-    /** Any key press / touch on the error screen cancels a pending automatic skip. */
+    /**
+     * Any key press / touch while the countdown runs: the viewer stays on this channel. Outside Simple Mode that makes
+     * it a channel they chose, so trying it again and failing shows the panel instead of a new countdown.
+     */
     fun cancelAutoSkip() {
+        if (autoSkipJob?.isActive == true || _state.value.autoSkipAt != null) reachedByZap = false
+        clearAutoSkip()
+    }
+
+    private fun clearAutoSkip() {
         autoSkipJob?.cancel()
         autoSkipJob = null
         if (_state.value.autoSkipAt != null) _state.update { it.copy(autoSkipAt = null) }
