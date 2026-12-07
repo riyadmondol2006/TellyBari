@@ -73,6 +73,7 @@ import com.riyadm.tellybari.feature.mobile.channels.LocalFailedChannelId
 import com.riyadm.tellybari.feature.mobile.common.ConfirmDialog
 import com.riyadm.tellybari.feature.mobile.common.LocalImmersive
 import com.riyadm.tellybari.feature.mobile.common.PinDialog
+import com.riyadm.tellybari.feature.mobile.common.latinString
 import com.riyadm.tellybari.feature.mobile.common.place
 import com.riyadm.tellybari.feature.mobile.favorites.FavoritesScreen
 import com.riyadm.tellybari.feature.mobile.guide.GuideScreen
@@ -128,6 +129,8 @@ fun MobileApp() {
     val pipSupported = remember(context) { isPictureInPictureSupported(context) }
     val holder = rememberSaveableStateHolder()
     var immersive by remember { mutableStateOf(false) }
+    // The Live TV channel information was scrolled out of view (stacked card): the banner on the video is shown again.
+    var channelInfoHidden by remember { mutableStateOf(false) }
 
     KeepScreenOnWhilePlaying(playback)
     WatchLifecycleEffect(vm)
@@ -314,7 +317,7 @@ fun MobileApp() {
             LaunchedEffect(vm) {
                 vm.events.collect { e ->
                     when (e) {
-                        is WatchEvent.Message -> showMessage(resources.getString(e.text, *e.args.toTypedArray()))
+                        is WatchEvent.Message -> showMessage(resources.latinString(e.text, *e.args.toTypedArray()))
                         WatchEvent.SleepTimerEnded -> {
                             showMessage(goodnight)
                             delay(3_000)
@@ -358,7 +361,13 @@ fun MobileApp() {
                 if (!fullscreen) {
                     holder.SaveableStateProvider(app.tab) {
                         when (app.tab) {
-                            MobileTab.LIVE -> LiveTvScreen(vm = vm, settingsVm = settingsVm, geometry = g, nav = nav)
+                            MobileTab.LIVE -> LiveTvScreen(
+                                vm = vm,
+                                settingsVm = settingsVm,
+                                geometry = g,
+                                nav = nav,
+                                onChannelInfoHidden = { channelInfoHidden = it },
+                            )
                             MobileTab.CHANNELS -> ChannelsScreen(
                                 vm = vm,
                                 padding = g.contentPadding,
@@ -415,6 +424,8 @@ fun MobileApp() {
                 panelOpen = app.panelOpen,
                 actions = playerActions,
                 modifier = Modifier.place(g.playerRect),
+                // Inline and beside the lineup the Live TV card shows the channel (unless scrolled away).
+                channelOnScreen = app.tab == MobileTab.LIVE && !channelInfoHidden,
             )
 
             if (startupBlocking && !inPip) {

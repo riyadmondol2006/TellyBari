@@ -71,9 +71,12 @@ import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.guideZone
 import com.riyadm.tellybari.feature.mobile.common.isLargeText
+import com.riyadm.tellybari.feature.mobile.common.latinStringResource
 import com.riyadm.tellybari.feature.mobile.common.minutesLeft
 import com.riyadm.tellybari.feature.mobile.common.redactUrl
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
+import com.riyadm.tellybari.feature.mobile.live.isPlaying
+import com.riyadm.tellybari.feature.mobile.live.qualityOf
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -125,11 +128,36 @@ fun PlaybackStatus(playback: PlaybackState, channel: Channel?, compact: Boolean,
     }
 }
 
-/** Channel banner after a channel change: number, logo, name, LIVE, now/next (or "unavailable"), first-run hint. */
+/**
+ * Channel banner after a channel change: number, logo, name (up to two lines), LIVE while the channel plays, now/next
+ * (or "unavailable"), first-run hint. With [hintOnly] (the channel card under the video already shows the channel)
+ * only the first-run hint is shown.
+ */
 @Composable
-fun ChannelBannerOverlay(banner: ChannelBanner, nowNext: NowNext, settings: AppSettings, fullscreen: Boolean) {
+fun ChannelBannerOverlay(
+    banner: ChannelBanner,
+    nowNext: NowNext,
+    playback: PlaybackState,
+    settings: AppSettings,
+    fullscreen: Boolean,
+    hintOnly: Boolean = false,
+) {
     val c = Telly.colors
+    if (hintOnly) {
+        if (banner.showHint) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .videoScrim(ScrimEdge.Bottom, c.scrimStrong)
+                    .padding(start = Telly.spacing.lg, end = Telly.spacing.lg, top = Telly.spacing.xl, bottom = Telly.spacing.sm),
+            ) {
+                Text(text = stringResource(UiR.string.hint_touch), style = Telly.type.bodyStrong, color = c.accentBright, maxLines = 3)
+            }
+        }
+        return
+    }
     val channel = banner.channel
+    val playing = isPlaying(channel, playback)
     val fmt = rememberTimeFormatter(settings.guideZone())
     val now = rememberNow()
     val program = nowNext.now?.takeIf { it.isLiveAt(now) }
@@ -171,7 +199,8 @@ fun ChannelBannerOverlay(banner: ChannelBanner, nowNext: NowNext, settings: AppS
                         text = channel.name,
                         style = if (fullscreen) Telly.type.headline else Telly.type.title,
                         color = c.textPrimary,
-                        maxLines = 1,
+                        // Two lines: with large text one line cut even short names ("Demo Ne…").
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
@@ -180,12 +209,12 @@ fun ChannelBannerOverlay(banner: ChannelBanner, nowNext: NowNext, settings: AppS
                             horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            LiveBadge()
-                            channel.qualityLabel?.let { QualityBadge(it) }
+                            if (playing) LiveBadge()
+                            qualityOf(channel, playback)?.let { QualityBadge(it) }
                         }
                     }
                 }
-                if (!fullscreen) LiveBadge()
+                if (!fullscreen && playing) LiveBadge()
             }
             if (program != null) {
                 Text(
@@ -269,7 +298,7 @@ fun PlaybackErrorOverlay(
     val title = stringResource(if (compactInline) UiR.string.channel_failed_short else Labels.failureMessage(kind))
     val icon = if (kind == FailureKind.NO_NETWORK) TellyIcons.WifiOff else TellyIcons.Warning
     val seconds = rememberSecondsUntil(autoSkipAt)
-    val countdown = seconds?.let { stringResource(UiR.string.auto_skip_countdown, it.coerceAtLeast(1)) }
+    val countdown = seconds?.let { latinStringResource(UiR.string.auto_skip_countdown, it.coerceAtLeast(1)) }
     val retry = stringResource(UiR.string.action_retry)
     val next = stringResource(UiR.string.action_next_channel)
     val list = stringResource(R.string.mobile_channel_list_button)
@@ -433,8 +462,8 @@ fun AdjustIndicator(zone: GestureZone, level: Float, modifier: Modifier = Modifi
     val c = Telly.colors
     val percent = (level * 100).roundToInt()
     val text = when (zone) {
-        GestureZone.BRIGHTNESS -> stringResource(R.string.mobile_brightness, percent)
-        else -> stringResource(R.string.mobile_volume, percent)
+        GestureZone.BRIGHTNESS -> latinStringResource(R.string.mobile_brightness, percent)
+        else -> latinStringResource(R.string.mobile_volume, percent)
     }
     Column(
         modifier
@@ -539,7 +568,7 @@ fun SleepRemainingText(endsAt: Long?, modifier: Modifier = Modifier) {
     val minutes = sleepMinutesLeft(endsAt) ?: return
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
         Icon(TellyIcons.SleepTimer, contentDescription = null, tint = Telly.colors.textPrimary, modifier = Modifier.size(18.dp))
-        Text(stringResource(UiR.string.sleep_remaining, minutes), style = Telly.type.caption, color = Telly.colors.textPrimary)
+        Text(latinStringResource(UiR.string.sleep_remaining, minutes), style = Telly.type.caption, color = Telly.colors.textPrimary)
     }
 }
 

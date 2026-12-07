@@ -54,6 +54,9 @@ class PlayerActions(
  * The single video surface of the mobile UI plus its overlays. It is composed once, unconditionally, by
  * MobileApp; only its size/position ([mode]) changes, so switching tabs, rotating or entering picture-in-picture
  * never recreates the surface or interrupts playback.
+ *
+ * [channelOnScreen]: the Live TV channel card next to the video shows the tuned channel, so the channel banner on
+ * the video (the same number, name and programme) is left out; only its first-run hint is still shown.
  */
 @Composable
 fun PlayerHost(
@@ -63,6 +66,7 @@ fun PlayerHost(
     panelOpen: Boolean,
     actions: PlayerActions,
     modifier: Modifier = Modifier,
+    channelOnScreen: Boolean = false,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
@@ -83,6 +87,7 @@ fun PlayerHost(
                     fullscreen = mode == PlayerMode.FULLSCREEN,
                     panelOpen = panelOpen,
                     actions = actions,
+                    bannerHintOnly = mode != PlayerMode.FULLSCREEN && channelOnScreen,
                 )
             }
         }
@@ -95,6 +100,7 @@ private fun PlayerOverlay(
     fullscreen: Boolean,
     panelOpen: Boolean,
     actions: PlayerActions,
+    bannerHintOnly: Boolean,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -177,13 +183,14 @@ private fun PlayerOverlay(
             DiagnosticsOverlay(vm, Modifier.align(Alignment.TopStart))
         }
         AnimatedVisibility(
-            visible = state.banner != null && !controlsVisible && failed == null && !panelOpen,
+            visible = state.banner.let { it != null && (!bannerHintOnly || it.showHint) } &&
+                !controlsVisible && failed == null && !panelOpen,
             enter = fadeIn(tween(motion.duration(motion.medium), easing = motion.enter)),
             exit = fadeOut(tween(motion.duration(motion.fast), easing = motion.exit)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             val banner = state.banner
-            if (banner != null) ChannelBannerOverlay(banner, nowNext, settings, fullscreen)
+            if (banner != null) ChannelBannerOverlay(banner, nowNext, playback, settings, fullscreen, hintOnly = bannerHintOnly)
         }
         if (failed != null) {
             PlaybackErrorOverlay(

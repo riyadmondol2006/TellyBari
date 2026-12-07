@@ -50,6 +50,7 @@ import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.feature.mobile.R
+import com.riyadm.tellybari.feature.mobile.common.latinStringResource
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import com.riyadm.tellybari.feature.mobile.layout.MobileTab
 import com.riyadm.tellybari.feature.mobile.player.rememberSecondsUntil
@@ -205,7 +206,7 @@ fun MiniPlayerBar(
         is PlaybackState.Connecting -> stringResource(UiR.string.playback_connecting)
         is PlaybackState.Buffering -> stringResource(UiR.string.playback_buffering)
         is PlaybackState.Failed -> if (skipSeconds != null) {
-            stringResource(UiR.string.auto_skip_countdown, skipSeconds.coerceAtLeast(1))
+            latinStringResource(UiR.string.auto_skip_countdown, skipSeconds.coerceAtLeast(1))
         } else {
             stringResource(UiR.string.channel_not_working_now)
         }

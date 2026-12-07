@@ -26,8 +26,10 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -57,12 +59,21 @@ import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.fadeScrollEnd
 import com.riyadm.tellybari.feature.mobile.common.guideZone
 import com.riyadm.tellybari.feature.mobile.common.isLargeText
+import com.riyadm.tellybari.feature.mobile.common.latinStringResource
 import com.riyadm.tellybari.feature.mobile.common.minutesLeft
 import com.riyadm.tellybari.feature.mobile.common.mobileButtonLabelFits
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
 import com.riyadm.tellybari.feature.mobile.player.rememberNow
 import java.time.LocalDate
 import kotlin.math.max
+
+/**
+ * True while [channel] is really playing (also when paused). LIVE is shown only then — not while the stream is still
+ * connecting, loading again or has failed, where it would contradict "Connecting…" or "Not working right now"
+ * (the TV interface does the same).
+ */
+fun isPlaying(channel: Channel, playback: PlaybackState): Boolean =
+    playback is PlaybackState.Playing && playback.channel.id == channel.id
 
 /** Picture quality to show: the real decoded size while playing, otherwise what the playlist declares. */
 fun qualityOf(channel: Channel, playback: PlaybackState): String? {
@@ -161,7 +172,7 @@ fun ChannelCardInfo(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ChannelNumberBadge(channel.number, emphasized = true)
-                    LiveBadge()
+                    if (isPlaying(channel, playback)) LiveBadge()
                     qualityOf(channel, playback)?.let { QualityBadge(it) }
                 }
                 Text(
@@ -170,7 +181,11 @@ fun ChannelCardInfo(
                     color = c.textPrimary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() },
+                    // Announced on every channel change: the banner on the video is left out while this card shows.
+                    modifier = Modifier.semantics {
+                        heading()
+                        liveRegion = LiveRegionMode.Polite
+                    },
                 )
             }
             FavoriteToggle(isFavorite = channel.isFavorite, onToggle = onToggleFavorite)
@@ -225,7 +240,7 @@ fun ChannelCardInfo(
 @Composable
 private fun nowLine(start: String, end: String, minutes: Int): String =
     stringResource(UiR.string.program_now) + " · " + stringResource(UiR.string.program_time_range, start, end) + " · " +
-        stringResource(UiR.string.program_minutes_left, minutes)
+        latinStringResource(UiR.string.program_minutes_left, minutes)
 
 /** "Showing: Favorites": which list Previous / Next go through, when it is not All channels. */
 @Composable

@@ -21,7 +21,8 @@ guide/                        touch program guide (Grid), GuideAgenda, ProgramSh
 more/                         More tab, every settings section, sources (Sources: pure + tested), diagnostics, About,
                               licences, backup/restore
 common/                       MobileButton / MobileListItem / MobileErrorPanel (grow and wrap with large text),
-                              ListScroll + KeepItemVisible (tested), sheets, dialogs, time formatting, URL redaction
+                              ListScroll + KeepItemVisible (tested), sheets, dialogs, time formatting, URL redaction,
+                              LatinDigits (numbers in 0–9 in every language; tested)
 ```
 
 ## Layout: one video surface, never recreated
@@ -68,8 +69,12 @@ Portrait: player, then the **current channel card** (pinned: it does not scroll 
 quick actions, the filter chips and the lineup. When the card does not fit (large text, small phones) it is stacked
 instead: see below.
 
-- **Card**: number, logo, name (up to 3 lines), LIVE, quality (measured decoded size while playing, otherwise what the
-  playlist declares), now/next with time range, minutes left and progress, or "Program information unavailable";
+- **Card**: number, logo, name (up to 3 lines; a polite live region, so TalkBack says the new channel on every change —
+  the banner on the video, which used to say it, is not shown while the card is), LIVE **only while the channel is
+  playing** (not while it connects or loads again, and not when it failed: "LIVE" next to "Connecting…" or "Not
+  working right now" contradicted the message; the TV does the same), quality (measured decoded size while playing,
+  otherwise what the playlist declares), now/next with time range, minutes left and progress, or "Program information
+  unavailable";
   playlist notes ("Not on air all day", "Not working right now" for a channel that failed); **"Showing: <filter>"**
   (`lineup_chip_label` + `filterLabel`) when the lineup is not All channels; and large labelled **◀ Previous / Next ▶**
   buttons (TalkBack: "Previous channel" / "Next channel") that go through the lineup.
@@ -85,7 +90,12 @@ instead: see below.
   squeezed or cut: it scrolls with the quick actions, chips and lineup) and Previous / Next (plus Try again / Channel
   list for a failed channel at large text) are pinned at the bottom above the navigation, where they never move; the
   list's bottom edge fades while there is more. The list then opens at the top, on the information, and stays there on
-  Previous / Next; once the viewer has scrolled into the lineup the playing row is followed as usual. The decision
+  Previous / Next; once the viewer has scrolled into the lineup the playing row is followed as usual. When the
+  information alone fills the list (less than 32 dp of anything after it would show — 360 × 640 dp at 2.0, Simple Mode
+  and Bengali there), a **"Channel list ⌄"** button appears under the list, above Previous / Next (TalkBack: "Scroll
+  down to the channel list"): it scrolls to the playing channel with one row above it and disappears once more of the
+  list is in view. Before, the list looked like it ended with the information (review 3: "the channel list
+  disappears"). The decision
   depends on text size, language and window only — never on the channel — so the layout does not switch while
   zapping. In practice: stacked at system font size 2.0 on a 411 × 914 dp phone (English, Bengali, Simple Mode), on
   1280 × 800 dp tablets in landscape at 2.0, and on 360 × 640 dp phones at every size (there the old card cut its
@@ -107,10 +117,15 @@ instead: see below.
 ### Player overlays
 
 - **Tap** shows controls (auto-hide after 4 s, 8 s in Simple Mode; not while paused or failed).
-  Inline: LIVE, sleep-timer minutes, PiP, options, previous / play-pause / next, full screen.
+  Inline: LIVE (only while the channel plays), sleep-timer minutes, PiP, options, previous / play-pause / next, full
+  screen.
   Fullscreen: back, number + name + current programme, favorite, PiP, options, previous / play-pause / next,
   "Channels" (slide-in panel), exit full screen.
-- **Channel banner** on every channel change (number, logo, name, LIVE, now/next; the first-run touch hint).
+- **Channel banner** on every channel change (number, logo, name in up to two lines, LIVE while playing, now/next; the
+  first-run touch hint) — only where the channel card is not on screen: fullscreen, and Live TV with the stacked
+  information scrolled away. In portrait and beside the lineup the card under / next to the video already shows the
+  same, so the video shows only the first-run hint (review 3: the channel appeared twice, and at 2.0 the strip cut the
+  name to "Demo Ne…").
 - **Status**: "Connecting…" / "Trying another source…" / "Loading…" pill; "Paused" pill.
 - **Failure**: plain-language `Labels.failureMessage` + **Try again** / **Next channel** / **Channel list** (fullscreen:
   stacked large buttons, Channel list opens the slide-in panel; inline: a compact version, Channel list opens the
@@ -261,32 +276,59 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
   controls visible longer and hides technical settings; the lineup starts in Favorites (WatchViewModel).
 - All strings are in `strings.xml` (shared in `:core:ui`, mobile-only in `feature/mobile/src/main/res`) with Bengali
   translations; the brand stays "TellyBari" (D10).
+- **Numbers are always 0–9**, in Bengali too (they match the channel numbers, the clock times and the remote).
+  Android's `getString(id, args)` writes `%d` in the UI language ("আর ৩৬ মিনিট" next to "1:30 PM"), so every phone
+  call site that puts a number into a sentence uses `common/LatinDigits.kt`: `latinStringResource` /
+  `latinPluralStringResource` / `Resources.latinString` / `latinQuantityString` (the localized pattern and plural form
+  from the resources, numbers formatted with `Locale.ROOT`; names and titles inserted unchanged) and `latinDigits` for
+  platform text such as `DateUtils` "৫ মিনিট আগে". Used for minutes left, the skip countdown (video and mini player),
+  sleep timer, brightness / volume percent, "Trying channel x of y", channel / source counts (search, pickers,
+  settings, extra lists), seconds and hours choices, "Last updated …", "There is no channel n", "Moved to position n"
+  and "Track n". Times and dates already used 0–9 (`java.time` formats with standard digits). A shared helper in
+  `:core:ui` is planned; these private ones can be swapped for it one to one. Still in Bengali digits, outside this
+  module: the update prompt's "Downloading… n%" (`:core:ui` `UpdatePrompt`) and the spoken-only descriptions
+  "Channel n" / "n percent watched" (`:core:designsystem`).
 
 ## Testing (what actually ran)
 
-**JVM unit tests** — `./gradlew :feature:mobile:testDebugUnitTest` (62 JVM tests, all pass): `MobileGeometryTest` (12),
+**JVM unit tests** — `./gradlew :feature:mobile:testDebugUnitTest` (65 JVM tests, all pass): `MobileGeometryTest` (12),
 `GestureMathTest` (11), `GuideMathTest` (8), `CardFitTest` (7), `ListScrollTest` (7), `GuideDefaultsTest` (5),
-`SourcesTest` (5), `ReorderTest` (4), `FormatTest` (2), `AutoSkipTest` (1).
+`SourcesTest` (5), `ReorderTest` (4), `LatinDigitsTest` (3), `FormatTest` (2), `AutoSkipTest` (1).
 
-**Robolectric + Roborazzi screenshot tests** — `MobileScreenshotTest` (38, pass, also with `-Proborazzi.verify=true`):
+**Robolectric + Roborazzi screenshot tests** — `MobileScreenshotTest` (40, pass, also with `-Proborazzi.verify=true`):
 the real `MobileApp` (real ViewModels and layout) against a fake `AppGraph` with synthetic "Demo …" channels, at
 411 × 914 dp: Live TV (normal, Simple Mode, Bengali, 1280 × 800 dp tablet landscape), Channels, Favorites, Guide, More,
-Home, start-up loading, no working channel; **at system font scale 1.3 and 2.0** (`RuntimeEnvironment.setFontScale`):
+Home, start-up loading, no working channel; **Bengali number check** (`bengali_numbersUseLatinDigits`: no text on Live
+TV, the sleep timer sheet, the category picker, Settings › Channels and › Playback contains a Bengali digit; it first
+checks that Android itself writes `%d` in Bengali digits there, so the check is not vacuous) and a failed channel in
+Bengali with the countdown; **at system font scale 1.3 and 2.0** (`RuntimeEnvironment.setFontScale`):
 Live TV, Live TV Simple Mode, Channels, Favorites, Guide (Agenda by default), Guide grid, More, no working channel,
 Bengali Live TV, tablet landscape, phone landscape Channels and Guide; **at 1.5**: Live TV, Channels, Guide; plus a failed channel in Simple Mode with the
-countdown (1.0 and 2.0), the Agenda at 1.0, Accessibility in Simple Mode, Extra channel lists with the three statuses
+countdown (1.0 and 2.0; no LIVE badge may be on screen), the Agenda at 1.0, Accessibility in Simple Mode, Extra channel
+lists with the three statuses
 (1.3), and the reminder lead-in and in-sheet confirmation (whole-screen captures, sheets are separate windows).
-`LargeTextScreenshotTest` (56, pass, also with `-Proborazzi.verify=true`; shared set-up in `ScreenshotHarness`) adds,
+`LargeTextScreenshotTest` (58, pass, also with `-Proborazzi.verify=true`; shared set-up in `ScreenshotHarness`) adds,
 at font scale 2.0 unless noted: fullscreen controls (English, Bengali), the slide-in channel panel, a failed channel in
 fullscreen (1.0 and 2.0); the options, sleep timer, now/next, channel info, long-press actions and program details
 sheets (options also in Bengali); the exit, PIN and new-group dialogs; the shared **update prompt** (`UpdatePrompt` from
 `:core:ui`, English, Bengali, phone sideways); every More › Settings page (General also in Bengali) and About; Home;
 start-up loading; Favorites › Edit order; Simple Mode Live TV at 1.5; Bengali Live TV at 1.3 and 1.5 and Bengali
 Channels, Favorites, Guide and More; a **small phone** (360 × 640 dp): Live TV at 1.0, 1.3, 1.5 and 2.0, Simple Mode,
-Bengali, a failed channel, Channels, Guide, More, Favorites; a **portrait tablet** (800 × 1280 dp) at 2.0, the
+Bengali, a failed channel, Channels, Guide, More, Favorites, and at 2.0 after "Channel list ⌄" and after a following
+Next (banner on the video); a **portrait tablet** (800 × 1280 dp) at 2.0, the
 landscape tablet at 1.5 and Bengali Simple Mode at 2.0, the tablet guide at 2.0; Favorites and More with the phone held
 sideways. Baselines in `feature/mobile/src/test/screenshots/`. The video area is black (no Media3 in tests); guide data is
 generated around the real time, so comparisons allow 2 % changed pixels. Every PNG was looked at.
+
+Review 3 (phone) re-recorded only the baselines its changes affect, each in the commit that changed it — Latin digits:
+`live_tv_bengali_*` (6), `channels_bengali_phone_font20` ("10টি চ্যানেল"), new `failed_channel_simple_mode_bengali_phone`;
+LIVE only while playing: `failed_channel_simple_mode_phone`, `failed_channel_simple_mode_bengali_phone`; banner not
+repeated: 22 `live_tv_*`, `exit_dialog_phone_font20`, `update_dialog_phone_font20`, `update_dialog_bengali_phone_font20`;
+"Channel list ⌄": `live_tv_small_phone_font20`, `live_tv_simple_mode_small_phone_font20`,
+`live_tv_bengali_small_phone_font20`, new `live_tv_small_phone_font20_channel_list` and `…_next_banner`. Renders that
+differed only by the clock were not re-recorded (the guide renders, `more_bengali_phone_font20`, whose baseline still
+shows an older `:core:ui` Bengali label for Appearance, within the 2 % threshold). Robolectric only: nothing in this
+pass ran on a phone or emulator.
 
 **Pixel 6, elderly-friendliness pass (debug build `com.riyadm.tellybari.debug`, live IPTV-org data, system font size
 left at 1.0)**: fresh install → first channel 1180 played with the lineup already scrolled to 1180 (1179 above);

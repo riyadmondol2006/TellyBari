@@ -72,6 +72,7 @@ import com.riyadm.tellybari.feature.mobile.channels.LocalChannelRowLogo
 import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
+import com.riyadm.tellybari.feature.mobile.common.latinString
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import kotlinx.coroutines.delay
 
@@ -159,7 +160,7 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
     val moveTo: (Int, Int) -> Unit = { from, to ->
         if (to in channels.indices && from in channels.indices) {
             favVm.move(from, to)
-            announcement = resources.getString(R.string.mobile_moved_to, to + 1)
+            announcement = resources.latinString(R.string.mobile_moved_to, to + 1)
         }
     }
     val remove: (Channel) -> Unit = { ch ->
