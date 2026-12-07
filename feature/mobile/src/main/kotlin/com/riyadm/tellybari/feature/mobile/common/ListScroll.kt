@@ -54,16 +54,19 @@ object ListScroll {
  * Keeps the row [index] of [listState] visible: runs once for every new [trigger] (e.g. the tuned channel id and
  * the filter), waiting until the row exists and has been laid out. [index] returns null/-1 while the row is not
  * in the list (then nothing happens). Short moves animate (instant under reduced motion); far jumps do not.
+ * Nothing moves while [hold] returns true (e.g. the list shows the channel information at its top).
  */
 @Composable
-fun KeepItemVisible(listState: LazyListState, trigger: Any?, context: Int = 1, index: () -> Int?) {
+fun KeepItemVisible(listState: LazyListState, trigger: Any?, context: Int = 1, hold: () -> Boolean = { false }, index: () -> Int?) {
     val reduced = Telly.motion.reduced
     val currentIndex by rememberUpdatedState(index)
+    val currentHold by rememberUpdatedState(hold)
     LaunchedEffect(listState, trigger) {
         val first = snapshotFlow {
             currentIndex()?.takeIf { it >= 0 && listState.layoutInfo.totalItemsCount > it }
         }.filterNotNull().first()
         suspend fun ensure(i: Int) {
+            if (currentHold()) return
             val info = listState.layoutInfo
             val action = ListScroll.keepVisible(
                 index = i,
