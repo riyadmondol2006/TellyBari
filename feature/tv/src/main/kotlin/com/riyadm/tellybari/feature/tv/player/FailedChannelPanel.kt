@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -38,20 +39,23 @@ import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.FailureKind
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.Labels
+import com.riyadm.tellybari.feature.tv.components.KeyHint
+import com.riyadm.tellybari.feature.tv.components.KeyHintItem
 import com.riyadm.tellybari.feature.tv.components.KeyHintRow
 import kotlinx.coroutines.delay
 
 /**
  * "This channel is not working" over the (black) video. Deliberately has **no buttons**: the remote works exactly as
- * in fullscreen and the panel says so with large key chips ("OK  Try again", "▲ ▼  Change channel", "◀  Channel list",
- * "▶  Options"). In Simple Mode a countdown says when the next channel will be tried; any key cancels it.
+ * in fullscreen and the panel says so with large key hints ([OK] Try again, [▲][▼] Change channel, [◀] Channel list,
+ * [▶] Options). When the channel is skipped automatically (Simple Mode, or reached by changing channels) a countdown
+ * says when the next channel will be tried; any key cancels it.
  */
 @Composable
 fun FailedChannelPanel(
     channel: Channel,
     kind: FailureKind,
-    hints: List<String>,
-    /** Simple Mode: seconds until the next channel is tried automatically, or null. */
+    hints: List<KeyHint>,
+    /** Seconds until the next channel is tried automatically, or null. */
     autoSkipSeconds: Int?,
     modifier: Modifier = Modifier,
 ) {
@@ -70,7 +74,8 @@ fun FailedChannelPanel(
                 text = "${channel.number}  ${channel.name}",
                 style = if (compact) Telly.type.bodyStrong else Telly.type.title,
                 color = c.textSecondary,
-                maxLines = 1,
+                maxLines = 2,
+                textAlign = TextAlign.Center,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!compact) {
@@ -102,7 +107,7 @@ fun FailedChannelPanel(
             KeyHintRow(
                 hints = hints,
                 style = if (compact) Telly.type.bodyStrong else Telly.type.title,
-                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl, Alignment.CenterHorizontally),
                 modifier = Modifier.padding(top = Telly.spacing.sm),
             )
         }
@@ -138,11 +143,11 @@ private fun AutoSkipCountdown(seconds: Int, compact: Boolean) {
 
 /**
  * What stays on screen after Back on a failed channel: never a blank black screen, but a small strip at the top left
- * saying the channel is not available and which keys lead on ("Channel not available · ▲ ▼ Change channel · ◀ Channel
- * list"). It keeps clear of the top-right corner, where typed channel numbers appear.
+ * saying the channel is not available and which keys lead on ("Channel not available · [OK] Try again · [▲][▼] Change
+ * channel · [◀] Channel list"). It keeps clear of the top-right corner, where typed channel numbers appear.
  */
 @Composable
-fun FailedChannelStrip(channel: Channel, hints: List<String>, modifier: Modifier = Modifier) {
+fun FailedChannelStrip(channel: Channel, hints: List<KeyHint>, modifier: Modifier = Modifier) {
     val c = Telly.colors
     val shape = RoundedCornerShape(Telly.radius.lg)
     BoxWithConstraints(
@@ -162,13 +167,20 @@ fun FailedChannelStrip(channel: Channel, hints: List<String>, modifier: Modifier
             horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
         ) {
             Icon(TellyIcons.TvOff, contentDescription = null, tint = c.warning, modifier = Modifier.size(24.dp))
-            Text(
-                text = (listOf("${channel.number}  " + stringResource(R.string.channel_failed_short)) + hints).joinToString("   ·   "),
-                style = Telly.type.bodyStrong,
-                color = c.textPrimary,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
+                verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${channel.number}  " + stringResource(R.string.channel_failed_short),
+                    style = Telly.type.bodyStrong,
+                    color = c.textPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                for (h in hints) KeyHintItem(h, style = Telly.type.bodyStrong)
+            }
         }
     }
 }

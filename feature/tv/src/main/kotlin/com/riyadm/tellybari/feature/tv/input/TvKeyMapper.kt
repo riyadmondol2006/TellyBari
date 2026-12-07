@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.BackBehavior
 import com.riyadm.tellybari.core.model.RemoteAction
+import com.riyadm.tellybari.core.model.asksBeforeExit
 
 /*
  * Remote-control mapping for the player screen, kept free of Compose so it can be unit-tested on the JVM.
@@ -18,6 +19,8 @@ import com.riyadm.tellybari.core.model.RemoteAction
  * - Keys that open an overlay act once per physical press (repeat 0 only); see [KeyGate] for swallowing the rest
  *   of that press after the overlay has taken focus.
  * - HOME, POWER, VOLUME, MUTE, BACK and anything unknown are never handled here.
+ * - Just after the playback controls hid by themselves, D-pad presses are ignored for a moment ([TvKeyMapper.map]'s
+ *   `guardDirections`): a press meant for the bar must not change the channel or open a panel.
  */
 
 /** Who owns the remote on the player screen right now. */
@@ -42,6 +45,12 @@ enum class PlayerLayer {
      * channel, Left/Right/Menu their configured actions, digits), except that an OK click means Try again.
      */
     ERROR,
+
+    /**
+     * The failed channel's panel was put away with Back: a small "Channel not available" strip remains. Keys work as on
+     * [ERROR] (OK = Try again), but Back follows the fullscreen exit rules.
+     */
+    ERROR_STRIP,
 
     /** A full-screen panel with its own buttons ("Choose a channel to start watching"): the D-pad moves between them. */
     PANEL,
@@ -146,11 +155,16 @@ class TvKeyMapper {
         okLongPressFired = false
     }
 
-    fun map(key: RemoteKey, layer: PlayerLayer, settings: AppSettings): TvKeyAction {
+    /**
+     * [guardDirections]: the controls have just hidden by themselves; D-pad arrows on the live picture do nothing until
+     * the guard ends (see [com.riyadm.tellybari.core.designsystem.theme.TellyTimeouts.afterAutoHideKeyGuardMs]).
+     */
+    fun map(key: RemoteKey, layer: PlayerLayer, settings: AppSettings, guardDirections: Boolean = false): TvKeyAction {
         val code = key.code
         if (code in TvKeys.SYSTEM) return TvKeyAction.NotHandled
         return when (layer) {
-            PlayerLayer.FULLSCREEN, PlayerLayer.NUMBER_ENTRY, PlayerLayer.ERROR -> mapFullscreen(key, layer, settings)
+            PlayerLayer.FULLSCREEN, PlayerLayer.NUMBER_ENTRY, PlayerLayer.ERROR, PlayerLayer.ERROR_STRIP ->
+                if (guardDirections && code in TvKeys.DPAD) TvKeyAction.Consumed else mapFullscreen(key, layer, settings)
             PlayerLayer.STARTUP, PlayerLayer.DIALOG -> if (code in TvKeys.DPAD || code in TvKeys.OK) {
                 TvKeyAction.NotHandled
             } else {
@@ -184,7 +198,7 @@ class TvKeyMapper {
                     when {
                         !click -> TvKeyAction.Consumed // stray KEY_UP, or the end of a long press
                         layer == PlayerLayer.NUMBER_ENTRY -> TvKeyAction.CommitNumber
-                        layer == PlayerLayer.ERROR -> TvKeyAction.Retry
+                        layer == PlayerLayer.ERROR || layer == PlayerLayer.ERROR_STRIP -> TvKeyAction.Retry
                         else -> TvKeyAction.Remote(RemoteAction.TOGGLE_CONTROLS)
                     }
                 }
@@ -328,8 +342,9 @@ object TvBackPolicy {
 
     fun decide(layer: PlayerLayer, settings: AppSettings, lastBackAtMillis: Long?, nowMillis: Long): BackDecision = when (layer) {
         PlayerLayer.NUMBER_ENTRY -> BackDecision.CancelNumberEntry
-        PlayerLayer.FULLSCREEN, PlayerLayer.STARTUP -> when {
-            settings.confirmExit || settings.backBehavior == BackBehavior.CONFIRM_DIALOG -> BackDecision.ShowExitDialog
+        PlayerLayer.FULLSCREEN, PlayerLayer.STARTUP, PlayerLayer.ERROR_STRIP -> when {
+            // "Ask before exiting" is on by default on TV (AppSettings.asksBeforeExit).
+            settings.asksBeforeExit(isTv = true) || settings.backBehavior == BackBehavior.CONFIRM_DIALOG -> BackDecision.ShowExitDialog
             settings.backBehavior == BackBehavior.EXIT_IMMEDIATELY -> BackDecision.Exit
             lastBackAtMillis != null && nowMillis - lastBackAtMillis in 0..EXIT_WINDOW_MS -> BackDecision.Exit
             else -> BackDecision.ShowExitHint

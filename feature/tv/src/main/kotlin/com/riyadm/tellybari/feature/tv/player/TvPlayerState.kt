@@ -4,11 +4,31 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import com.riyadm.tellybari.core.playback.PlaybackState
 
 /** Panels that can be open over live video. At most one at a time. */
 enum class PlayerOverlay { NONE, CONTROLS, SIDEBAR, QUICK_ACTIONS }
+
+/**
+ * How the viewer can undo a favourite they just removed, so the "Removed from Favorites" toast can say it. Set by the
+ * control that toggled the favourite, just before the toggle.
+ */
+enum class FavoriteUndo {
+    /** Holding OK again on the same channel (fullscreen, a list row that stays). */
+    HOLD_OK,
+
+    /** Pressing OK again on the same button / row (controls, Options, channel info, the star). */
+    PRESS_OK,
+
+    /** Another remote button mapped to "Favorite": press it again. */
+    SAME_BUTTON,
+
+    /** The row left the list (removed inside Favorites): find it in All channels. */
+    FROM_LIST,
+}
 
 /** Modal dialogs on the player. */
 sealed interface PlayerDialog {
@@ -35,6 +55,12 @@ class TvPlayerState {
     /** Changes on every key press inside the controls, restarting their auto-hide timer. */
     var controlsActivity by mutableLongStateOf(0L)
 
+    /** Uptime millis when the controls last hid by themselves (arrows are ignored for a moment after that). */
+    var controlsAutoHiddenAt: Long = Long.MIN_VALUE / 2
+
+    /** What the next "Removed from Favorites" toast should say about undoing it. */
+    var favoriteUndo: FavoriteUndo = FavoriteUndo.HOLD_OK
+
     /** Open the sidebar straight into the filter column (e.g. from "Browse channels"). */
     var sidebarStartInFilters by mutableStateOf(false)
 
@@ -52,5 +78,26 @@ class TvPlayerState {
 
     fun closeOverlays() {
         overlay = PlayerOverlay.NONE
+    }
+
+    companion object {
+        /**
+         * Keeps the open overlay and its focus memory across an activity re-creation (e.g. a language change made in
+         * Settings opened from Options: Back then returns to Options, on the Settings row).
+         */
+        val Saver: Saver<TvPlayerState, Any> = listSaver(
+            save = { p ->
+                listOf(p.overlay.name, p.quickFocusedItem, p.controlsFocusedButton, p.sidebarFocusedChannelId, p.sidebarLastChannelSeen)
+            },
+            restore = { v ->
+                TvPlayerState().apply {
+                    overlay = runCatching { PlayerOverlay.valueOf(v[0] as String) }.getOrDefault(PlayerOverlay.NONE)
+                    quickFocusedItem = v[1] as String?
+                    controlsFocusedButton = v[2] as String?
+                    sidebarFocusedChannelId = v[3] as Long?
+                    sidebarLastChannelSeen = v[4] as Long?
+                }
+            },
+        )
     }
 }

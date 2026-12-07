@@ -46,11 +46,41 @@
     <string name="tv_about_license_title">License</string>
     <string name="tv_about_channels_title">Channels</string>
     <string name="tv_apache_license">Apache License 2.0</string>
-    <!-- Remote help (elderly-friendliness review) -->
-    <!-- Key legend chip for a non-default "Press and hold OK" setting, e.g. "Hold OK  Open program guide". -->
-    <string name="tv_key_hint_hold_ok">Hold OK  %1$s</string>
-    <!-- Heading of the key legend in the playback controls: what the keys do once the controls are closed. -->
-    <string name="tv_legend_while_watching">While watching</string>
+    <!-- Remote help. Each hint is a key (drawn as a small keycap, never a button) followed by plain text. -->
+    <!-- Name of the Back key on the remote, written on a keycap. -->
+    <string name="tv_key_back">Back</string>
+    <!-- Name of the Menu key on the remote, written on a keycap. -->
+    <string name="tv_key_menu">Menu</string>
+    <string name="tv_hint_change_channel">Change channel</string>
+    <string name="tv_hint_channel_list">Channel list</string>
+    <string name="tv_hint_options">Options</string>
+    <string name="tv_hint_try_again">Try again</string>
+    <string name="tv_hint_close">Close</string>
+    <!-- After an "OK" keycap: holding OK on the focused channel adds / removes it. -->
+    <string name="tv_hint_hold_add_favorite">Hold to add to Favorites</string>
+    <string name="tv_hint_hold_remove_favorite">Hold to remove from Favorites</string>
+    <!-- After an "OK" keycap, for a non-default "Press and hold OK" setting, e.g. "Hold: Open program guide". -->
+    <string name="tv_hint_hold_action">Hold: %1$s</string>
+    <!-- Playback controls: after the "◀ ▶" keycaps and the "OK" keycap. -->
+    <string name="tv_hint_choose_button">Choose a button</string>
+    <string name="tv_hint_select">Select</string>
+    <!-- One-line pointer to Simple Mode, shown on the first channel banner of the first few launches:
+         "Bigger and simpler:" [▶] "Options › Simple Mode". -->
+    <string name="tv_simple_mode_tip">Bigger and simpler:</string>
+    <string name="tv_simple_mode_tip_path">Options › Simple Mode</string>
+
+    <!-- Favorites -->
+    <string name="tv_favorites_empty">No favorites yet. Press and hold OK on a channel to add it.</string>
+    <string name="tv_favorite_removed_hold_again">Removed from Favorites. Hold OK again to add it back.</string>
+    <string name="tv_favorite_removed_press_again">Removed from Favorites. Press OK again to add it back.</string>
+    <string name="tv_favorite_removed_same_button">Removed from Favorites. Press the same button again to add it back.</string>
+    <string name="tv_favorite_removed_from_list">Removed from Favorites. To add it back, find it in All channels and hold OK.</string>
+
+    <!-- Settings -->
+    <string name="tv_skip_failed_summary">With ▲ ▼ or CH+ / CH−, a channel that does not play moves on after a few seconds. A channel you pick yourself stays.</string>
+    <string name="tv_language_changed">Language changed</string>
+    <!-- Under "Enter PIN" / "Choose a 4-digit PIN": what the PIN is for. -->
+    <string name="tv_pin_purpose">For locked channels and parental controls</string>
 
     <!-- Guide: title of the choice of channels the guide lists (Favorites, Recently watched, All channels…). -->
     <string name="tv_guide_choose_list">Channels in the guide</string>
