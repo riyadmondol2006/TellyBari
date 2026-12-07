@@ -101,6 +101,42 @@ hints, the connecting banner without LIVE, Options ×3 for the status lines and 
 `./gradlew :feature:tv:lintDebug :core:ui:lintDebug :core:designsystem:lintDebug`: no issues. Recompiling every touched
 module (main and unit-test sources): no compiler warnings.
 
+### Google TV emulator — TV review 4 fixes (debug build `1.0.181-debug`, branch `feature/tv-review4-fixes`, 2026-12-07)
+Remote keys only (`adb -s emulator-5554 shell input keyevent`, `--longpress` for hold OK), text via `input text`; a fresh
+install of the debug app (first launch auto-played 1180), real IPTV-org list, logcat for playback. Full list of what was
+pressed and seen: docs/tv-ui.md › Testing › "TV review 4 fixes". In short, verified: M1 (moving onto the star then
+reopening → Pause; Next activated → reopens on Next; star activated → reopens on Pause; Simple Mode → Pause), M2 (guide on
+Favorites, OK on 1180 with All channels as the list → no message, Down → logcat `play: ch 1179`; News as the list, OK on
+1181 → "Up/Down now goes through: Favorites" + "Showing: ★ Favorites"; Settings › General shows the list in use and "When
+TellyBari starts: All channels"; choosing All channels applies), M3 (Text size Normal / Large / Extra large; Extra large
+and Simple Mode + Extra large, also in Bengali: Settings, channel list, Options, guide, Search, number entry, failed
+panel; Simple Mode offers Large / Extra large only), M5 / L11 (header, footer "[OK] … · [Back] Search", search bar "[Back]
+Close", whole rows; Bengali too), L6, L7 (Bengali summary in full at Extra large), L8, L9, L10, L12, About logo (scrolled to
+the last row). Not verifiable on a debug build: M4 (update row hidden; the Bengali strings were checked in the APK with
+`aapt2 dump resources`). The emulator stopped moving focus on D-pad arrows in every app right after the in-app switch to
+Bengali (Back still worked; dumps in docs/tv-ui.md); `adb reboot` fixed it (KNOWN_ISSUES).
+New real-app screenshots in docs/screenshots/tv/: `controls_moved_onto_star_1080p`, `controls_reopen_on_pause_1080p`,
+`guide_tune_updown_now_favorites_1080p`, `settings_updown_list_in_use_1080p`, `settings_text_size_choices_1080p`,
+`sidebar_header_footer_back_search_1080p`, `sidebar_search_bar_back_close_1080p`,
+`quick_actions_first_row_status_lines_1080p`, `channel_error_countdown_xl_simple_1080p`, `sidebar_xl_whole_rows_1080p`,
+`guide_xl_simple_compact_1080p`, `search_xl_whole_rows_1080p`, `settings_about_logo_xl_1080p`,
+`sidebar_xl_simple_bengali_1080p`, `settings_skip_failed_bengali_xl_simple_1080p`,
+`settings_text_size_simple_bengali_1080p` (stored with a 256-colour palette).
+Not run on the emulator for these changes: 640 × 360 dp and 720p tvdpi canvases, physical remotes, TalkBack, a release build.
+
+Automated (JVM, this machine, same branch): `./gradlew testDebugUnitTest :core:parsing:test -Proborazzi.verify=true` —
+all pass, 580 tests: :core:parsing 61 (1 skipped), :core:data 56 (1 skipped), :core:playback 73, :core:designsystem 29,
+:core:ui 72, :feature:tv 126 (incl. Roborazzi: 18 new Extra large renders `xl_*` — banner, channel list, Lists column,
+error panel, Options, controls, channel info, Home, number entry, start-up, exit, PIN, update popup; Bengali and Simple
+Mode among them — and 11 baselines re-recorded on purpose: the channel list ×5 for the header / footer, the error panel ×3
+for the countdown, Options ×2 for the status lines, channel info for the scrolling dialog), :feature:mobile 163 (phone
+baselines unchanged; the clock-dependent guide renders happened to pass at this time of day). New unit tests:
+`ControlsStartTest` 7, `TextSizeChoiceTest` 3, `WholeRowsTest` 3 (Robolectric; fails without `WholeRows`),
+`LineupsTest` +2, `WatchViewModelTest` +3; `QuickActionsStartTest` rewritten (4).
+`./gradlew :feature:tv:lintDebug :core:ui:lintDebug :core:designsystem:lintDebug`: no issues. Recompiling every touched
+module (`:core:model`, `:core:designsystem`, `:core:ui`, `:feature:tv` main and unit-test sources, `:feature:mobile` main;
+`--rerun-tasks`): no compiler warnings.
+
 ### Pixel 6 — release and debug builds
 - Mobile engineer's full pass (tabs, portrait/landscape/fullscreen without interruption, swipe zapping, slide-in panel,
   PiP auto-enter / next / close, search, filters, favorites incl. drag reorder persisted across restart, long-press
@@ -247,7 +283,7 @@ An independent reviewer (separate agent, code-only, no access to the lead's conc
 |---|---|---|---|---|
 | Fable 5.2, first review | pre-release develop | 7 | 6 | findings fixed in the TV/mobile UX passes (D16–D18) |
 | GPT, second opinion | pre-release develop | 8 | 7 | findings merged into the same passes |
-| Fable 5.2, review 4 on emulator-5554 after a cleared-data first launch (remote keys only) + screenshots + code + DECISIONS | release 1.0.176 | 8 | 8 | power users 8, TV navigation 8.5, readability 8.5, phone 7.5, accessibility 7.5, Bengali 8; no blocker or high; 5 medium (controls may open on the Favorite button, tuning from the guide narrows Up/Down, text tops out at 1.15× on TV, Bengali "up to date" reads as "update available", Back depth in the list — disagrees with D30), 9 low — being fixed. It also saw the emulator's arrows and OK stop in every app after a language switch; the lead could not reproduce it (switched to Bengali and back, arrows/OK/Back worked in Settings, live TV and the exit dialog; no IME shown) |
+| Fable 5.2, review 4 on emulator-5554 after a cleared-data first launch (remote keys only) + screenshots + code + DECISIONS | release 1.0.176 | 8 | 8 | power users 8, TV navigation 8.5, readability 8.5, phone 7.5, accessibility 7.5, Bengali 8; no blocker or high; 5 medium (controls may open on the Favorite button, tuning from the guide narrows Up/Down, text tops out at 1.15× on TV, Bengali "up to date" reads as "update available", Back depth in the list — disagrees with D30), 9 low — fixed on `feature/tv-review4-fixes` (D33 updated, D38–D41; D30 kept with a "[Back] Search" footer), not yet re-reviewed. It also saw the emulator's arrows and OK stop in every app after a language switch; the lead could not reproduce it (switched to Bengali and back, arrows/OK/Back worked in Settings, live TV and the exit dialog; no IME shown) |
 | Fable 5.2, review 3 on emulator-5554 after a cleared-data first launch (remote keys only) + screenshots + code | release 1.0.142 | 8 | 7.5 | power users 8.5, TV navigation 8.5, readability 8, phone 7.5, accessibility 7.5, Bengali 8; 1 high (Simple Mode with one dead favourite leaves Up/Down doing nothing), 6 medium, 8 low — fixed on `feature/tv-review3-fixes` (D31–D36), not yet re-reviewed |
 | Fable 5.2, re-review on emulator-5554 (remote keys only) + screenshots + code | release 1.0.118 | 7.5 | 7 | power users 8, TV navigation 7.5, readability 8, phone 7, accessibility 8, Bengali 7.5 (limited judgement); 3 high, 7 medium, 5 low findings (focus lost after removing the last favourite, controls auto-hide changing what Right does, dead channels outside Simple Mode, clipping at the bottom edge, phone layout at font scale 2.0, …) — being fixed |
 
