@@ -27,6 +27,10 @@ Release-note-bn: টিভির পর্দার নিচে আর কি�
 Add them only for changes a viewer would notice. A release without any `Release-note:` trailer shows no "What's new"
 section. The full list of commit subjects still goes on the GitHub release page.
 
+The popup shows at most 8 lines, newest commit first (and about 600 characters). When a push carries many notes, end it
+with a short summary commit (`git commit --allow-empty`) whose trailers list the 4–8 most important changes, most
+important first.
+
 ## Translations
 Shared strings: `core/ui/src/main/res/values/strings*.xml`. Feature strings: `feature/*/src/main/res/values`.
 Add a `values-<lang>` folder and list the locale in `app/src/main/res/xml/locales_config.xml` and
