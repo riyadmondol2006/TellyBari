@@ -33,6 +33,7 @@ import com.riyadm.tellybari.core.ui.text.languageLabel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
+import com.riyadm.tellybari.feature.mobile.common.fadeScrollEnd
 import java.text.Collator
 
 enum class FacetKind { CATEGORY, COUNTRY, LANGUAGE, GROUP }
@@ -51,6 +52,7 @@ fun channelCountText(resources: Resources, count: Int): String =
 /**
  * All / Favorites / Recent / Categories / Countries / Languages. The last three (and Favorites when there are
  * several groups) open a picker with channel counts. The selected chip shows a check mark and the chosen name.
+ * [fadeEnd] fades the chips out at the end edge while more can be scrolled to (rows that end next to other controls).
  */
 @Composable
 fun LineupFilterRow(
@@ -60,12 +62,15 @@ fun LineupFilterRow(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = Telly.spacing.lg),
     showRecent: Boolean = true,
+    fadeEnd: Boolean = false,
 ) {
     var picker by rememberSaveable { mutableStateOf<FacetKind?>(null) }
     val groupName = (filter as? ChannelFilter.Favorites)?.let { f -> facets.groups.firstOrNull { it.id == f.groupId }?.name }
+    val scroll = rememberScrollState()
     Row(
         modifier = modifier
-            .horizontalScroll(rememberScrollState())
+            .then(if (fadeEnd) Modifier.fadeScrollEnd(scroll, vertical = false) else Modifier)
+            .horizontalScroll(scroll)
             .padding(contentPadding),
         horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
     ) {

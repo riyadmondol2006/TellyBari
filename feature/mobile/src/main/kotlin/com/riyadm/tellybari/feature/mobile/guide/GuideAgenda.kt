@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -80,6 +82,11 @@ fun GuideLayoutToggle(layout: GuideLayout, onLayout: (GuideLayout) -> Unit, modi
  * on-air / ended state as text, a reminder bell, and a visible "Details" action (the whole row opens the details
  * sheet, where Watch and Remind me are). Previous / next channel buttons and a channel picker choose the channel;
  * it starts on the playing channel. Reads the guide directly for the whole day (one channel only, so it is cheap).
+ * Opens at the programme on air, with the list starting at a whole row.
+ *
+ * [header] (the guide's title, layout, day and filter rows) is given when it should scroll with the programmes
+ * instead of staying on screen (large text in a short window: a fixed header would leave the list only a sliver).
+ * The channel row then scrolls too.
  */
 @Composable
 fun GuideAgenda(
@@ -93,6 +100,7 @@ fun GuideAgenda(
     bottomPadding: androidx.compose.ui.unit.Dp,
     onSelectChannel: (Channel) -> Unit,
     onDetails: (Program, Channel) -> Unit,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val channel = channels.firstOrNull { it.id == selectedChannelId }
         ?: channels.firstOrNull { it.id == playingChannelId }
@@ -110,7 +118,7 @@ fun GuideAgenda(
     }
     var picker by rememberSaveable { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize()) {
+    val channelHeader = @Composable {
         AgendaChannelHeader(
             channel = channel,
             playing = channel.id == playingChannelId,
@@ -120,34 +128,56 @@ fun GuideAgenda(
             onNext = { channels.getOrNull(index + 1)?.let(onSelectChannel) },
             onPick = { picker = true },
         )
+    }
+    Column(Modifier.fillMaxSize()) {
+        if (header == null) channelHeader()
         val list = programs
-        when {
-            list == null -> TellyLoadingIndicator(modifier = Modifier.padding(Telly.spacing.xl))
-            list.isEmpty() -> Text(
-                stringResource(R.string.mobile_guide_no_programs_day),
-                style = Telly.type.body,
-                color = Telly.colors.textSecondary,
-                modifier = Modifier.padding(Telly.spacing.xl),
-            )
-            else -> {
-                val listState = rememberLazyListState()
-                KeepItemVisible(listState, trigger = Triple(channel.id, day, list.size)) {
-                    GuideMath.agendaFocusIndex(list, System.currentTimeMillis()).takeIf { it >= 0 }
+        val status: (@Composable () -> Unit)? = when {
+            list == null -> ({ TellyLoadingIndicator(modifier = Modifier.padding(Telly.spacing.xl)) })
+            list.isEmpty() -> ({
+                Text(
+                    stringResource(R.string.mobile_guide_no_programs_day),
+                    style = Telly.type.body,
+                    color = Telly.colors.textSecondary,
+                    modifier = Modifier.padding(Telly.spacing.xl),
+                )
+            })
+            else -> null
+        }
+        if (status != null) {
+            if (header != null) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    header()
+                    channelHeader()
+                    status()
                 }
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.xs, bottom = bottomPadding),
-                ) {
-                    itemsIndexed(list, key = { _, p -> p.id }) { _, p ->
-                        AgendaRow(
-                            program = p,
-                            now = now,
-                            reminder = p.id in reminders,
-                            fmt = fmt,
-                            onClick = { onDetails(p, channel) },
-                        )
-                    }
+            } else {
+                status()
+            }
+        } else if (list != null) {
+            // Rows before the first programme when the headers scroll with the list.
+            val lead = if (header != null) 2 else 0
+            val listState = rememberLazyListState()
+            KeepItemVisible(listState, trigger = Triple(channel.id, day, list.size), snap = true) {
+                GuideMath.agendaFocusIndex(list, System.currentTimeMillis()).takeIf { it >= 0 }?.plus(lead)
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.xs, bottom = bottomPadding),
+            ) {
+                if (header != null) {
+                    item(key = "guide-header", contentType = "guide-header") { header() }
+                    item(key = "channel-header", contentType = "channel-header") { channelHeader() }
+                }
+                itemsIndexed(list, key = { _, p -> p.id }) { _, p ->
+                    AgendaRow(
+                        program = p,
+                        now = now,
+                        reminder = p.id in reminders,
+                        fmt = fmt,
+                        onClick = { onDetails(p, channel) },
+                    )
                 }
             }
         }

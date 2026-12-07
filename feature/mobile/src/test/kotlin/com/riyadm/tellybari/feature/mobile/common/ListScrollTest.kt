@@ -41,4 +41,17 @@ class ListScrollTest {
         assertEquals(Action.To(0), ListScroll.keepVisible(0, visible, 0, 1000))
         assertEquals(Action.To(40), ListScroll.keepVisible(42, emptyList(), 0, 1000, context = 2))
     }
+
+    @Test
+    fun snap_partlyVisibleRowStartsTheListAtAWholeRow() {
+        // Item 12 is cut at the bottom of a 950 px viewport: jump so the row above it is the first one.
+        assertEquals(Action.To(11), ListScroll.keepVisible(12, visible, 0, 950, snap = true))
+        val shifted = visible.map { it.copy(start = it.start - 40, end = it.end - 40) }
+        assertEquals(Action.To(2), ListScroll.keepVisible(3, shifted, 0, 1000, snap = true))
+    }
+
+    @Test
+    fun snap_fullyVisibleRowStillStaysWhereItIs() {
+        assertEquals(Action.None, ListScroll.keepVisible(5, visible, 0, 1000, snap = true))
+    }
 }
