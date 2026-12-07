@@ -38,12 +38,14 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
+import com.riyadm.tellybari.core.designsystem.theme.TellyTypeScales
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.core.ui.R as UiR
@@ -51,6 +53,7 @@ import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import com.riyadm.tellybari.feature.mobile.layout.MobileTab
 import com.riyadm.tellybari.feature.mobile.player.rememberSecondsUntil
+import kotlin.math.min
 
 val MobileTab.icon: ImageVector
     get() = when (this) {
@@ -113,24 +116,37 @@ private fun NavItem(tab: MobileTab, selected: Boolean, onClick: () -> Unit, modi
             textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis,
             autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.7f, maxFontSize = style.fontSize, stepSize = 0.5.sp),
-            modifier = Modifier.padding(horizontal = Telly.spacing.xxs),
+            // At least 8 dp between the labels of neighbouring items.
+            modifier = Modifier.padding(horizontal = Telly.spacing.xs),
         )
     }
 }
 
 /**
- * Navigation labels follow the system font size up to [NAV_LABEL_MAX_FONT_SCALE] (a five-item bar has about 80 dp per
- * label); beyond that they stay at that size, which is still larger than the default and readable.
+ * Navigation labels grow with the text size (system font size × the app's text size and Simple Mode) up to
+ * [NAV_LABEL_MAX_SCALE] × the default label size, and stay there beyond it. A five-item bar has about 80 dp per item;
+ * at that size the longest labels ("Favorites", Bengali) still fit on one line with a clear gap, so neighbouring
+ * labels never run into each other. Only these labels are capped: the text of the screens keeps growing.
  */
-const val NAV_LABEL_MAX_FONT_SCALE = 1.5f
+const val NAV_LABEL_MAX_SCALE = 1.3f
 
+/** [base] (the label style at the current text size) capped at [NAV_LABEL_MAX_SCALE] × the default label size. */
 @Composable
 private fun navLabelStyle(base: TextStyle): TextStyle {
-    val fontScale = LocalDensity.current.fontScale
-    if (fontScale <= NAV_LABEL_MAX_FONT_SCALE) return base
-    val f = NAV_LABEL_MAX_FONT_SCALE / fontScale
-    return base.copy(fontSize = base.fontSize * f, lineHeight = base.lineHeight * f)
+    val density = LocalDensity.current
+    val default = TellyTypeScales.Mobile.label
+    val maxSize = default.fontSize.value * NAV_LABEL_MAX_SCALE
+    // Rendered sizes in dp (Android 14+ scales large text non-linearly, so compare what is actually drawn).
+    if (with(density) { base.fontSize.toDp() }.value <= maxSize) return base
+    return base.copy(
+        fontSize = with(density) { maxSize.dp.toSp() },
+        lineHeight = with(density) { (default.lineHeight.value * NAV_LABEL_MAX_SCALE).dp.toSp() },
+    )
 }
+
+/** Height in dp of one line of a navigation label (capped like [navLabelStyle]); used to size the bottom bar. */
+fun navLabelLineHeightDp(density: Density, label: TextStyle): Float =
+    min(with(density) { label.lineHeight.toDp() }.value, TellyTypeScales.Mobile.label.lineHeight.value * NAV_LABEL_MAX_SCALE)
 
 /** Phone portrait navigation. */
 @Composable
