@@ -2,10 +2,10 @@ package com.riyadm.tellybari.core.playback
 
 import android.app.PendingIntent
 import android.content.Context
-import android.net.Uri
 import android.os.Looper
 import android.util.Log
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -630,6 +630,9 @@ class ExoPlaybackController internal constructor(
                     refreshPlayingState()
                 }
 
+                // Errors arrive through onPlayerError; IDLE alone (our own stop()) needs nothing.
+                Player.STATE_IDLE -> Unit
+
                 Player.STATE_ENDED -> {
                     // A short feed can end before the 1 Hz check ran; if its audio clearly played, it did start.
                     if (!a.started) audioProgressStart(a)?.let { markStarted(s, a, it) }
@@ -730,7 +733,7 @@ class ExoPlaybackController internal constructor(
             .setDisplayTitle(channel.name)
             .setMediaType(MediaMetadata.MEDIA_TYPE_TV_CHANNEL)
             .setIsPlayable(true)
-            .apply { channel.logoUrl?.takeIf(StreamTypes::isAllowedScheme)?.let { setArtworkUri(Uri.parse(it)) } }
+            .apply { channel.logoUrl?.takeIf(StreamTypes::isAllowedScheme)?.let { setArtworkUri(it.toUri()) } }
             .build()
         val item = MediaItem.Builder()
             .setUri(stream.url.trim())

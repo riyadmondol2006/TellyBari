@@ -68,6 +68,7 @@ internal class PlaybackEnvironment(
     }
 }
 
+@OptIn(UnstableApi::class)
 internal object UserAgents {
     /** e.g. "TellyBari/1.0.0 (Android) Media3/1.11.1". Identifies the app, never the user or device. */
     fun default(context: Context): String {
