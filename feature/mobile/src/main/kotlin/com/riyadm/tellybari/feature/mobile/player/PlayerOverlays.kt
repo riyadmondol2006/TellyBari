@@ -75,6 +75,8 @@ import com.riyadm.tellybari.feature.mobile.common.latinStringResource
 import com.riyadm.tellybari.feature.mobile.common.minutesLeft
 import com.riyadm.tellybari.feature.mobile.common.redactUrl
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
+import com.riyadm.tellybari.feature.mobile.live.isPlaying
+import com.riyadm.tellybari.feature.mobile.live.qualityOf
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -126,11 +128,15 @@ fun PlaybackStatus(playback: PlaybackState, channel: Channel?, compact: Boolean,
     }
 }
 
-/** Channel banner after a channel change: number, logo, name, LIVE, now/next (or "unavailable"), first-run hint. */
+/**
+ * Channel banner after a channel change: number, logo, name, LIVE while the channel plays, now/next (or
+ * "unavailable"), first-run hint.
+ */
 @Composable
-fun ChannelBannerOverlay(banner: ChannelBanner, nowNext: NowNext, settings: AppSettings, fullscreen: Boolean) {
+fun ChannelBannerOverlay(banner: ChannelBanner, nowNext: NowNext, playback: PlaybackState, settings: AppSettings, fullscreen: Boolean) {
     val c = Telly.colors
     val channel = banner.channel
+    val playing = isPlaying(channel, playback)
     val fmt = rememberTimeFormatter(settings.guideZone())
     val now = rememberNow()
     val program = nowNext.now?.takeIf { it.isLiveAt(now) }
@@ -181,12 +187,12 @@ fun ChannelBannerOverlay(banner: ChannelBanner, nowNext: NowNext, settings: AppS
                             horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            LiveBadge()
-                            channel.qualityLabel?.let { QualityBadge(it) }
+                            if (playing) LiveBadge()
+                            qualityOf(channel, playback)?.let { QualityBadge(it) }
                         }
                     }
                 }
-                if (!fullscreen) LiveBadge()
+                if (!fullscreen && playing) LiveBadge()
             }
             if (program != null) {
                 Text(

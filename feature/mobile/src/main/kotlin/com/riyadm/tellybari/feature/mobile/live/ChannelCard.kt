@@ -65,6 +65,14 @@ import com.riyadm.tellybari.feature.mobile.player.rememberNow
 import java.time.LocalDate
 import kotlin.math.max
 
+/**
+ * True while [channel] is really playing (also when paused). LIVE is shown only then — not while the stream is still
+ * connecting, loading again or has failed, where it would contradict "Connecting…" or "Not working right now"
+ * (the TV interface does the same).
+ */
+fun isPlaying(channel: Channel, playback: PlaybackState): Boolean =
+    playback is PlaybackState.Playing && playback.channel.id == channel.id
+
 /** Picture quality to show: the real decoded size while playing, otherwise what the playlist declares. */
 fun qualityOf(channel: Channel, playback: PlaybackState): String? {
     val measured = (playback as? PlaybackState.Playing)?.takeIf { it.channel.id == channel.id }?.video?.qualityLabel
@@ -162,7 +170,7 @@ fun ChannelCardInfo(
                     itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ChannelNumberBadge(channel.number, emphasized = true)
-                    LiveBadge()
+                    if (isPlaying(channel, playback)) LiveBadge()
                     qualityOf(channel, playback)?.let { QualityBadge(it) }
                 }
                 Text(

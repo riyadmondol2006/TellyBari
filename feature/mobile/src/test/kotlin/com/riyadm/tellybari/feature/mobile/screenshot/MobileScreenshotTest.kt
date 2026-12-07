@@ -265,6 +265,8 @@ class MobileScreenshotTest : ScreenshotHarness() {
     fun failedChannel_simpleMode_phone() {
         launch(graph(settings = Deterministic.copy(simpleMode = true), failing = setOf(4)))
         tapLineupChannel("Demo Music Hits")
+        // "Not working right now": no LIVE anywhere (it would contradict the message).
+        liveBadges().assertCountEquals(0)
         capture("failed_channel_simple_mode_phone")
     }
 

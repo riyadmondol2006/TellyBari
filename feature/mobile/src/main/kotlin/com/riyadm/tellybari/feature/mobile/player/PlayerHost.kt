@@ -183,7 +183,7 @@ private fun PlayerOverlay(
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             val banner = state.banner
-            if (banner != null) ChannelBannerOverlay(banner, nowNext, settings, fullscreen)
+            if (banner != null) ChannelBannerOverlay(banner, nowNext, playback, settings, fullscreen)
         }
         if (failed != null) {
             PlaybackErrorOverlay(

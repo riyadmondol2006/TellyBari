@@ -36,6 +36,7 @@ import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.QuickSheet
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.live.isPlaying
 
 /**
  * On-video controls (shown on tap, hidden after a few seconds). Every gesture has a button here:
@@ -197,7 +198,7 @@ fun PlayerControls(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
             ) {
-                LiveBadge()
+                if (isPlaying(channel, playback)) LiveBadge()
                 SleepRemainingText(sleepEndsAt)
             }
             Row(
