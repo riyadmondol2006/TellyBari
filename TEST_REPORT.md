@@ -142,6 +142,10 @@ module (main and unit-test sources): no compiler warnings.
   list on channel 14; Back → focus on "Search channels" with the footer "[Back] Close"; Down → back on channel 14; Back →
   search bar; OK → Search screen with the system keyboard shown (`mInputShown=true`); Back, Back → player with the list
   still open and the search bar focused; one more Back → list closed.
+- Lead, release 1.0.176 (review 3 fixes): Pixel 6 `1.0.142 → 1.0.176` in the app — popup listed the 8 curated viewer
+  notes, Simple Mode fix first; reopened on the same channel (first frame 1.9 s). Google TV emulator `1.0.145 → 1.0.176`
+  with the remote (silent install). On the release build, Settings › About › Check for updates now keeps
+  "Up to date · checked at 10:22 PM" under the row (L3, which debug builds cannot show).
 
 ## 3. Measurements (actual, with context)
 
