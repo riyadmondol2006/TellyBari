@@ -97,4 +97,6 @@
     <string name="tv_lineup_at_start">When TellyBari starts: %1$s</string>
     <!-- Settings › Text size, in Simple Mode (which never uses Normal). -->
     <string name="tv_text_size_simple_minimum">Simple Mode uses at least Large</string>
+    <!-- Channel list footer: "[Back] Search" (Back on a channel goes to the search bar). -->
+    <string name="tv_hint_search">Search</string>
 </resources>

@@ -55,7 +55,6 @@ import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.RemoteAction
-import com.riyadm.tellybari.core.model.SidebarWidth
 import com.riyadm.tellybari.core.model.UiDensity
 import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.core.ui.R
@@ -93,6 +92,7 @@ import com.riyadm.tellybari.feature.tv.nav.TvNavigator
 import com.riyadm.tellybari.feature.tv.nav.TvRoute
 import com.riyadm.tellybari.feature.tv.sidebar.ChannelSidebar
 import com.riyadm.tellybari.feature.tv.sidebar.SidebarData
+import com.riyadm.tellybari.feature.tv.sidebar.sidebarWidthFraction
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.delay
 import com.riyadm.tellybari.feature.tv.R as TvR
@@ -564,8 +564,8 @@ private fun SidebarHost(
             playingFailed = playingFailed,
         ),
         screenWidth = screenWidth,
-        // Simple Mode's larger type needs the wide list to keep names readable.
-        widthFraction = if (settings.simpleMode) maxOf(settings.sidebarWidth.fraction, SidebarWidth.WIDE.fraction) else settings.sidebarWidth.fraction,
+        // Simple Mode's and Extra large's larger type need a wider list to keep names readable.
+        widthFraction = sidebarWidthFraction(settings),
         compactRows = settings.density == UiDensity.COMPACT,
         initialFocusChannelId = initialFocus,
         startInFilters = startInFilters,

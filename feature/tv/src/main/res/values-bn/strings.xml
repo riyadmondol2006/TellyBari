@@ -77,4 +77,5 @@
     <string name="tv_updown_list_now">এখন থেকে উপর/নিচ বোতামে চ্যানেল বদলাবে: %1$s</string>
     <string name="tv_lineup_at_start">TellyBari চালু হলে: %1$s</string>
     <string name="tv_text_size_simple_minimum">সহজ মোডে লেখা অন্তত বড় থাকে</string>
+    <string name="tv_hint_search">খোঁজ</string>
 </resources>

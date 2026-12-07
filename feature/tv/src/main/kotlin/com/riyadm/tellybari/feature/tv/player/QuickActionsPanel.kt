@@ -41,7 +41,6 @@ import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.ScrimEdge
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.VideoScrim
-import com.riyadm.tellybari.core.designsystem.component.rowEdgeFade
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.AspectMode
@@ -55,6 +54,8 @@ import com.riyadm.tellybari.core.ui.text.languageLabel
 import com.riyadm.tellybari.core.ui.text.latinPluralResource
 import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.feature.tv.components.FocusOnShow
+import com.riyadm.tellybari.feature.tv.components.WholeRows
+import com.riyadm.tellybari.feature.tv.components.wholeRowsEdgeFade
 import com.riyadm.tellybari.feature.tv.components.containFocus
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
 import java.util.Locale
@@ -114,7 +115,8 @@ fun QuickActionsPanel(
     var rootFocusKey by remember { mutableStateOf(initialItem) }
     BackHandler(enabled = page != QuickPage.ROOT) { page = QuickPage.ROOT }
 
-    val width = (screenWidth * 0.4f).coerceIn(360.dp, 480.dp)
+    // Extra large text gets a wider panel, so row names keep to one or two lines (TV review 4, M3).
+    val width = (screenWidth * if (Telly.textScale >= XL_SCALE) 0.45f else 0.4f).coerceIn(360.dp, 480.dp)
     val title = stringResource(R.string.quick_actions_title)
     Row(modifier.fillMaxHeight()) {
         VideoScrim(ScrimEdge.End, Modifier.width(48.dp).fillMaxHeight())
@@ -313,7 +315,9 @@ private fun RootPage(
     // the top of the list whenever the row fits on the first screen.
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (targetIndex <= TOP_ROWS) 0 else targetIndex - 2)
     PanelTitle(stringResource(R.string.quick_actions_title), data.channel?.name)
-    // The panel only has a top safe inset: the last row (and its focus ring) must end above the overscan area.
+    // The panel only has a top safe inset: the last row (and its focus ring) must end above the overscan area. Rows scroll
+    // whole, so no half row hangs under the title (TV review 4).
+    WholeRows(listState) {
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(
@@ -324,7 +328,7 @@ private fun RootPage(
         ),
         modifier = Modifier
             .fillMaxSize()
-            .rowEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade)
+            .wholeRowsEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade)
             .focusRequester(rootGroup)
             .focusRestorer(),
     ) {
@@ -351,6 +355,17 @@ private fun RootPage(
                     .onFocusChanged { if (it.isFocused) onFocused(item.key) },
             )
         }
+    }
+    }
+    // The rows changed while Options is open (Simple Mode switched on or off here): start again from whole rows with
+    // the focused row in view, instead of keeping a half row under the title.
+    val keys = all.map { it.key }
+    var shownKeys by remember { mutableStateOf(keys) }
+    LaunchedEffect(keys) {
+        if (keys == shownKeys) return@LaunchedEffect
+        shownKeys = keys
+        val i = keys.indexOf(focusKey).coerceAtLeast(0)
+        listState.scrollToItem(if (i <= TOP_ROWS) 0 else i - 2)
     }
     // Focus the remembered row (also after Settings or a dialog closes); if that fails, the first row. The panel must
     // never be open without a focused row.
@@ -389,6 +404,8 @@ private fun StatusLine(icon: ImageVector, text: String) {
 }
 
 private const val FOCUS_ATTEMPTS = 6
+/** Text scale from which a layout treats the type as Extra large. */
+private const val XL_SCALE = 1.25f
 private const val TOP_ROWS = 3
 
 private data class Choice(val id: String?, val label: String, val selected: Boolean)
@@ -399,6 +416,7 @@ private fun ChoicePage(title: String, options: List<Choice>, onChoose: (String?)
     val initial = options.indexOfFirst { it.selected }.coerceAtLeast(0)
     PanelTitle(title, subtitle)
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (initial - 3).coerceAtLeast(0))
+    WholeRows(listState) {
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(
@@ -407,7 +425,7 @@ private fun ChoicePage(title: String, options: List<Choice>, onChoose: (String?)
             top = Telly.spacing.sm,
             bottom = Telly.spacing.sm + Telly.spacing.tvSafeVertical,
         ),
-        modifier = Modifier.fillMaxSize().rowEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade),
+        modifier = Modifier.fillMaxSize().wholeRowsEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade),
     ) {
         items(options.size) { i ->
             val o = options[i]
@@ -418,6 +436,7 @@ private fun ChoicePage(title: String, options: List<Choice>, onChoose: (String?)
                 modifier = if (i == initial) Modifier.focusRequester(requester) else Modifier,
             )
         }
+    }
     }
     FocusOnShow(requester)
 }

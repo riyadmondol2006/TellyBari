@@ -88,7 +88,15 @@ fun Modifier.scrollEdgeFade(state: ScrollableState, color: Color, length: Dp, to
  * (it looked disabled), while a row cut by the edge still fades instead of being sliced, and "there is more" stays
  * visible.
  */
-fun Modifier.rowEdgeFade(state: LazyListState, color: Color, length: Dp, top: Boolean = true, bottom: Boolean = true): Modifier =
+fun Modifier.rowEdgeFade(
+    state: LazyListState,
+    color: Color,
+    length: Dp,
+    top: Boolean = true,
+    bottom: Boolean = true,
+    /** Fade an edge only while a row is cut by it, not while whole rows are hidden beyond it (lists that scroll by whole rows). */
+    onlyCutRows: Boolean = false,
+): Modifier =
     drawWithContent {
         drawContent()
         val h = length.toPx().coerceAtMost(size.height / 3f)
@@ -98,8 +106,10 @@ fun Modifier.rowEdgeFade(state: LazyListState, color: Color, length: Dp, top: Bo
         if (visible.isEmpty()) return@drawWithContent
         val first = visible.first()
         val last = visible.last()
-        val hiddenAbove = first.index > 0 || first.offset < info.viewportStartOffset
-        val hiddenBelow = last.index < info.totalItemsCount - 1 || last.offset + last.size > info.viewportEndOffset
+        val cutAbove = first.offset < info.viewportStartOffset
+        val cutBelow = last.offset + last.size > info.viewportEndOffset
+        val hiddenAbove = cutAbove || (!onlyCutRows && first.index > 0)
+        val hiddenBelow = cutBelow || (!onlyCutRows && last.index < info.totalItemsCount - 1)
         if (top && hiddenAbove) {
             drawRect(
                 Brush.verticalGradient(0f to color, 1f to color.copy(alpha = 0f), startY = 0f, endY = h),
