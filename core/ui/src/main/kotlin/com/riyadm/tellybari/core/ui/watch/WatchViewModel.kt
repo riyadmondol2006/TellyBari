@@ -296,6 +296,18 @@ class WatchViewModel(
         viewModelScope.launch { channels.getChannel(channelId)?.let { tune(it, fromFilter) } }
     }
 
+    /** Deep link from a reminder notification or the TV launcher: tune by stable channel key. */
+    fun tuneByKey(channelKey: String) {
+        viewModelScope.launch {
+            val channel = channels.getChannelByKey(channelKey) ?: return@launch
+            if (_state.value.startup !is StartupState.Ready) {
+                startupJob?.cancel()
+                _state.update { it.copy(startup = StartupState.Ready) }
+            }
+            tune(channel)
+        }
+    }
+
     fun zapNext() = zap(+1)
 
     fun zapPrevious() = zap(-1)

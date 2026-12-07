@@ -27,6 +27,9 @@ interface AppGraph {
     val backup: BackupRepository
     val network: NetworkMonitor
     val playback: PlaybackController
+
+    /** Clears cached channel logos (memory + disk). */
+    suspend fun clearImageCache() {}
 }
 
 interface AppGraphOwner {
