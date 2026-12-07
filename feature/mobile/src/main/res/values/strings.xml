@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Phone/tablet-only strings. Shared strings (used by TV too) live in :core:ui. Bengali translations in values-bn.
+  Plain words for viewers who have never used an IPTV app.
+-->
+<resources>
+    <!-- Shell and player -->
+    <string name="mobile_open_live_tv">Open Live TV</string>
+    <string name="mobile_more_options">More options</string>
+    <string name="mobile_channel_list_close">Close channel list</string>
+    <string name="mobile_choose_channel">Choose a channel to start watching</string>
+    <string name="mobile_pip_unavailable">Picture-in-picture is turned off for TellyBari in your phone\'s settings.</string>
+    <!-- Shown while dragging on the left edge of the video, e.g. "Brightness 60%". -->
+    <string name="mobile_brightness">Brightness %1$d%%</string>
+    <!-- Shown while dragging on the right edge of the video, e.g. "Volume 40%". -->
+    <string name="mobile_volume">Volume %1$d%%</string>
+    <string name="mobile_full_guide">Open the full program guide</string>
+    <string name="mobile_info_unknown">Not available</string>
+
+    <!-- Picture size explanations -->
+    <string name="mobile_aspect_fit_hint">Whole picture, black bars where needed</string>
+    <string name="mobile_aspect_fill_hint">Fills the screen, edges may be cut off</string>
+    <string name="mobile_aspect_stretch_hint">Fills the screen, picture may look stretched</string>
+    <string name="mobile_aspect_zoom_hint">Larger picture for programs with black borders</string>
+
+    <!-- Channels -->
+    <string name="mobile_clear_search">Clear search</string>
+    <string name="mobile_search_countries">Search countries</string>
+    <string name="mobile_search_languages">Search languages</string>
+    <string name="mobile_see_all">See all</string>
+    <string name="mobile_channel_actions">Channel options</string>
+    <string name="mobile_add_to_group">Add to a favorite group</string>
+    <string name="mobile_hide_hint">You can show it again in Settings › Channels</string>
+    <string name="mobile_block_hint">It will not play until you unblock it</string>
+    <string name="mobile_channel_hidden">Channel hidden</string>
+    <string name="mobile_channel_blocked">Channel blocked</string>
+    <string name="mobile_number_saved">Channel number saved</string>
+
+    <!-- Favorites -->
+    <string name="mobile_favorites_empty">No favorites yet. Tap the star next to a channel to add it here.</string>
+    <string name="mobile_group_empty">This group is empty. Press and hold a channel and choose \"Add to a favorite group\".</string>
+    <string name="mobile_edit_order">Edit order</string>
+    <string name="mobile_done">Done</string>
+    <string name="mobile_drag_handle">Press and hold, then drag to move</string>
+    <!-- Spoken after Move up / Move down, e.g. "Moved to position 3". -->
+    <string name="mobile_moved_to">Moved to position %1$d</string>
+    <string name="mobile_manage_groups">Manage groups</string>
+    <string name="mobile_remove_from_group">Remove from this group</string>
+    <!-- e.g. "Removed from Sports" -->
+    <string name="mobile_removed_from_group">Removed from %1$s</string>
+    <string name="mobile_delete_group_confirm">Delete the group \"%1$s\"? The channels themselves are not deleted.</string>
+
+    <!-- Guide -->
+    <string name="mobile_guide_off">The program guide is turned off.</string>
+    <string name="mobile_turn_on">Turn on</string>
+    <string name="mobile_program_ended">This program has ended.</string>
+    <string name="mobile_reminder_needs_permission">To get reminders, allow TellyBari to show notifications.</string>
+
+    <!-- More and settings -->
+    <string name="mobile_home_summary">Continue watching, favorites and browsing</string>
+    <string name="mobile_settings_default_lineup">Next and previous channel go through</string>
+    <string name="mobile_not_chosen">Not chosen yet</string>
+    <string name="mobile_sidebar_width_note">Width of the channel list in full screen.</string>
+    <string name="mobile_brightness_volume_summary">Full screen only: left edge for brightness, right edge for volume.</string>
+    <string name="mobile_gestures_note">Every gesture also has a button on screen.</string>
+    <string name="mobile_search_time_zones">Search time zones</string>
+    <plurals name="mobile_source_count">
+        <item quantity="one">%1$d source</item>
+        <item quantity="other">%1$d sources</item>
+    </plurals>
+    <string name="mobile_parental_note">With a PIN, channels in locked categories ask for the PIN before they play, and blocked channels need the PIN to be unblocked.</string>
+    <string name="mobile_pin_current">Enter your current PIN</string>
+    <string name="mobile_pin_set_done">PIN lock is on</string>
+    <string name="mobile_pin_removed">PIN lock is off</string>
+    <string name="mobile_backup_section">Backup</string>
+    <string name="mobile_backup_summary">Saves a file you choose. Nothing is uploaded.</string>
+    <string name="mobile_backup_failed">The backup could not be saved. Please choose another place.</string>
+    <string name="mobile_restore_read_failed">This file could not be read. Nothing was changed.</string>
+    <string name="mobile_maintenance_section">Maintenance</string>
+    <string name="mobile_add">Add</string>
+    <string name="mobile_remove_source_confirm">Remove this source? Its channels or guide data will disappear after the next update.</string>
+    <string name="mobile_no_guide_sources">No guide sources yet. Sources named by the channel list are added automatically.</string>
+    <string name="mobile_playlists_note">Only add channel lists you trust. TellyBari does not host or check any channel.</string>
+    <string name="mobile_technical_hidden">Some technical settings are hidden in Simple Mode. Turn off \"Hide technical settings\" in Accessibility to see them.</string>
+    <string name="mobile_licenses_note">Each library is distributed under its own licence; the full texts come with the libraries\' source code.</string>
+</resources>
