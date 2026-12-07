@@ -49,7 +49,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +73,7 @@ import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.filterLabel
+import com.riyadm.tellybari.core.ui.text.latinPluralResource
 import com.riyadm.tellybari.feature.tv.R as TvR
 import com.riyadm.tellybari.feature.tv.components.KEY_OK
 import com.riyadm.tellybari.feature.tv.components.KeyHint
@@ -428,7 +428,7 @@ private fun ListHeader(data: SidebarData, showListsCue: Boolean) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = pluralStringResource(R.plurals.channel_count, data.lineup.size, data.lineup.size),
+                text = latinPluralResource(R.plurals.channel_count, data.lineup.size, data.lineup.size),
                 style = Telly.type.caption,
                 color = c.textSecondary,
                 maxLines = 1,

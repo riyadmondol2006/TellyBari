@@ -29,7 +29,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -51,9 +50,12 @@ import com.riyadm.tellybari.core.playback.TrackOptions
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.languageLabel
+import com.riyadm.tellybari.core.ui.text.latinPluralResource
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.feature.tv.components.FocusOnShow
 import com.riyadm.tellybari.feature.tv.components.containFocus
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
+import java.util.Locale
 
 /** Sleep timer choices in minutes (0 = off). */
 val SleepTimerChoices = listOf(0, 15, 30, 45, 60, 90, 120)
@@ -160,7 +162,7 @@ fun QuickActionsPanel(
                     options = SleepTimerChoices.map { m ->
                         Choice(
                             m.toString(),
-                            if (m == 0) stringResource(R.string.sleep_off) else pluralStringResource(R.plurals.sleep_minutes, m, m),
+                            if (m == 0) stringResource(R.string.sleep_off) else latinPluralResource(R.plurals.sleep_minutes, m, m),
                             m == 0 && data.sleepEndsAt == null,
                         )
                     },
@@ -200,13 +202,13 @@ private fun sleepSummary(data: QuickActionsData): String {
     val ends = data.sleepEndsAt ?: return stringResource(R.string.sleep_off)
     // Rounded to the nearest minute: the clock ticks every few seconds, so ceil() would over-count by one.
     val minutes = ((ends - data.nowMillis).coerceAtLeast(0) + 30_000L) / 60_000L
-    return stringResource(R.string.sleep_remaining, minutes.toInt())
+    return latinStringResource(R.string.sleep_remaining, minutes.toInt())
 }
 
 @Composable
 private fun trackLabel(t: TrackOption, index: Int): String {
     val base = t.label.ifBlank { t.language?.let { languageLabel(it) }.orEmpty() }
-    return base.ifBlank { stringResource(R.string.track_unknown, index + 1) }
+    return base.ifBlank { latinStringResource(R.string.track_unknown, index + 1) }
 }
 
 @Composable
@@ -409,8 +411,8 @@ fun diagnosticsRows(d: PlaybackDiagnostics, none: String): List<Pair<String, Str
     stringResource(R.string.diag_startup) to (d.lastStartupLatencyMs?.let { "$it ms" } ?: none),
     stringResource(R.string.diag_resolution) to (d.resolution ?: none),
     stringResource(R.string.diag_codecs) to listOfNotNull(d.videoCodec, d.audioCodec).joinToString(" / ").ifEmpty { none },
-    stringResource(R.string.diag_bitrate) to (d.bitrateEstimate?.let { "%.1f Mbit/s".format(it / 1_000_000.0) } ?: none),
-    stringResource(R.string.diag_buffer) to "%.1f s".format(d.bufferedMs / 1000.0),
+    stringResource(R.string.diag_bitrate) to (d.bitrateEstimate?.let { String.format(Locale.ROOT, "%.1f Mbit/s", it / 1_000_000.0) } ?: none),
+    stringResource(R.string.diag_buffer) to String.format(Locale.ROOT, "%.1f s", d.bufferedMs / 1000.0),
     stringResource(R.string.diag_dropped) to d.droppedFrames.toString(),
     stringResource(R.string.diag_last_error) to (listOfNotNull(d.lastErrorKind?.name, d.lastErrorDetail).joinToString(" · ").ifEmpty { none }),
     stringResource(R.string.diag_log) to d.log.takeLast(8).joinToString("\n").ifEmpty { none },

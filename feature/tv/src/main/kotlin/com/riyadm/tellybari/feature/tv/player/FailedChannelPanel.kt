@@ -39,6 +39,7 @@ import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.FailureKind
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.Labels
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.feature.tv.components.KeyHint
 import com.riyadm.tellybari.feature.tv.components.KeyHintItem
 import com.riyadm.tellybari.feature.tv.components.KeyHintRow
@@ -127,7 +128,7 @@ private fun AutoSkipCountdown(seconds: Int, compact: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = stringResource(R.string.auto_skip_countdown, seconds),
+            text = latinStringResource(R.string.auto_skip_countdown, seconds),
             style = if (compact) Telly.type.title else Telly.type.headline,
             color = c.textPrimary,
             textAlign = TextAlign.Center,

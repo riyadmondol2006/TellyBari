@@ -41,6 +41,7 @@ import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 
 /**
  * One channel in a TV list (sidebar, search results, browse lists): number, logo, name, what is on now, favourite
@@ -151,7 +152,7 @@ private const val NOT_WORKING_ALPHA = 0.55f
 /** Channel number for narrow rows: same tabular style as [ChannelNumberBadge], narrower minimum width. */
 @Composable
 private fun DenseNumber(number: Int, emphasized: Boolean) {
-    val description = stringResource(com.riyadm.tellybari.core.designsystem.R.string.telly_cd_channel_number, number)
+    val description = latinStringResource(com.riyadm.tellybari.core.designsystem.R.string.telly_cd_channel_number, number)
     Text(
         text = number.toString(),
         style = Telly.type.number,

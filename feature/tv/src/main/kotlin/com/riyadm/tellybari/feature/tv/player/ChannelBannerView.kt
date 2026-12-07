@@ -45,6 +45,7 @@ import com.riyadm.tellybari.core.model.NowNext
 import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.feature.tv.components.KeyHint
 import com.riyadm.tellybari.feature.tv.components.KeyHintRow
 import com.riyadm.tellybari.feature.tv.components.Keycap
@@ -101,7 +102,7 @@ fun ChannelBannerView(
             verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg)) {
-                val numberDescription = stringResource(R.string.channel_number, channel.number)
+                val numberDescription = latinStringResource(R.string.channel_number, channel.number)
                 Text(
                     text = channel.number.toString(),
                     style = Telly.type.channelNumberHero,
@@ -190,7 +191,7 @@ private fun NowNextBlock(nowNext: NowNext, nowMillis: Long, times: TvTimeFormat)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
                 ProgramProgressBar(now.progressAt(nowMillis), Modifier.weight(1f))
                 val left = ((now.endMillis - nowMillis) / 60_000L).toInt().coerceAtLeast(0)
-                Text(text = stringResource(R.string.program_minutes_left, left), style = Telly.type.caption, color = c.textSecondary)
+                Text(text = latinStringResource(R.string.program_minutes_left, left), style = Telly.type.caption, color = c.textSecondary)
             }
         }
         if (next != null) ProgramLine(label = stringResource(R.string.program_next), program = next, times = times, emphasized = false)

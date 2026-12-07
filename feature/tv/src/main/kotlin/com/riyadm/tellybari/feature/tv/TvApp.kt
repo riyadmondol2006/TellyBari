@@ -44,6 +44,7 @@ import com.riyadm.tellybari.core.ui.guide.GuideEvent
 import com.riyadm.tellybari.core.ui.guideViewModel
 import com.riyadm.tellybari.core.ui.settings.SettingsEvent
 import com.riyadm.tellybari.core.ui.settingsViewModel
+import com.riyadm.tellybari.core.ui.text.latinString
 import com.riyadm.tellybari.core.ui.watch.StartDestination
 import com.riyadm.tellybari.core.ui.watch.WatchEvent
 import com.riyadm.tellybari.core.ui.watchViewModel
@@ -130,7 +131,7 @@ private fun TvAppContent() {
                 is WatchEvent.Message -> if (e.text == R.string.favorite_removed) {
                     toast.show(resources.getString(favoriteRemovedText(player.favoriteUndo)), FAVORITE_REMOVED_TOAST_MS)
                 } else {
-                    toast.show(resources.getString(e.text, *e.args.toTypedArray()))
+                    toast.show(resources.latinString(e.text, *e.args.toTypedArray()))
                 }
                 WatchEvent.SleepTimerEnded -> goodnight = true
                 WatchEvent.OpenChannelList -> {

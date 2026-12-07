@@ -18,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -29,6 +28,7 @@ import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.filterLabel
+import com.riyadm.tellybari.core.ui.text.latinPluralResource
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
 import com.riyadm.tellybari.feature.tv.components.TvChannelRow
@@ -56,7 +56,7 @@ fun TvBrowseScreen(
     val nowPlaying by remember(visible) { watchVm.nowPlaying(visible) }.collectAsStateWithLifecycle(emptyMap())
     TvScreen(
         title = filterLabel(filter),
-        subtitle = list?.let { pluralStringResource(R.plurals.channel_count, it.size, it.size) },
+        subtitle = list?.let { latinPluralResource(R.plurals.channel_count, it.size, it.size) },
         onBack = onBack,
     ) {
         when {

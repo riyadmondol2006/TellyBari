@@ -50,7 +50,6 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +68,7 @@ import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.ui.text.latinPluralResource
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
 import com.riyadm.tellybari.feature.tv.components.TvChannelRow
@@ -362,7 +362,7 @@ fun TvSettings(
                                     "g${g.id}",
                                     if (g.id == FavoriteGroup.DEFAULT_ID) favoritesLabel else g.name,
                                     SettingsPage.FavoriteGroup(g.id),
-                                    summary = pluralStringResource(R.plurals.channel_count, g.channelCount, g.channelCount),
+                                    summary = latinPluralResource(R.plurals.channel_count, g.channelCount, g.channelCount),
                                     icon = TellyIcons.Star,
                                 )
                             },
@@ -836,7 +836,7 @@ private fun playlistStatus(p: com.riyadm.tellybari.core.model.PlaylistSource, re
     return when {
         attempt == null || (refreshing && failedLast) -> stringResource(R.string.source_status_loading)
         failedLast -> stringResource(R.string.source_status_failed)
-        else -> pluralStringResource(R.plurals.channel_count, p.channelCount, p.channelCount)
+        else -> latinPluralResource(R.plurals.channel_count, p.channelCount, p.channelCount)
     }
 }
 

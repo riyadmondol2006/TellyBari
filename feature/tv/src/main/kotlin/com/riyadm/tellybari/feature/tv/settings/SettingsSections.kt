@@ -10,7 +10,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
@@ -43,6 +42,8 @@ import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.categoryLabel
 import com.riyadm.tellybari.core.ui.text.countryLabel
 import com.riyadm.tellybari.core.ui.text.languageLabel
+import com.riyadm.tellybari.core.ui.text.latinPluralResource
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.feature.tv.R as TvR
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
@@ -252,8 +253,8 @@ private fun playbackItems(env: SettingsEnv): List<SettingItem> {
                 SettingItem.Choice(
                     key = "timeout",
                     title = stringResource(R.string.settings_timeout),
-                    value = stringResource(R.string.seconds_value, s.connectTimeoutSeconds),
-                    options = (timeouts + s.connectTimeoutSeconds).distinct().sorted().map { it.toString() to stringResource(R.string.seconds_value, it) },
+                    value = latinStringResource(R.string.seconds_value, s.connectTimeoutSeconds),
+                    options = (timeouts + s.connectTimeoutSeconds).distinct().sorted().map { it.toString() to latinStringResource(R.string.seconds_value, it) },
                     selectedId = s.connectTimeoutSeconds.toString(),
                     onChoose = { id -> vm.update { it.copy(connectTimeoutSeconds = id.toInt()) } },
                 ),
@@ -313,8 +314,8 @@ private fun playbackItems(env: SettingsEnv): List<SettingItem> {
             SettingItem.Choice(
                 key = "infoDuration",
                 title = stringResource(R.string.settings_info_duration),
-                value = stringResource(R.string.seconds_value, s.infoOverlaySeconds),
-                options = (durations + s.infoOverlaySeconds).distinct().sorted().map { it.toString() to stringResource(R.string.seconds_value, it) },
+                value = latinStringResource(R.string.seconds_value, s.infoOverlaySeconds),
+                options = (durations + s.infoOverlaySeconds).distinct().sorted().map { it.toString() to latinStringResource(R.string.seconds_value, it) },
                 selectedId = s.infoOverlaySeconds.toString(),
                 onChoose = { id -> vm.update { it.copy(infoOverlaySeconds = id.toInt()) } },
             ),
@@ -373,14 +374,14 @@ private fun channelItems(env: SettingsEnv): List<SettingItem> {
             "hidden",
             stringResource(R.string.settings_hidden_channels),
             SettingsPage.HiddenChannels,
-            summary = pluralStringResource(R.plurals.channel_count, hidden.size, hidden.size) + " · " + stringResource(R.string.hide_channel_summary),
+            summary = latinPluralResource(R.plurals.channel_count, hidden.size, hidden.size) + " · " + stringResource(R.string.hide_channel_summary),
             icon = TellyIcons.EyeOff,
         ),
         SettingItem.Link(
             "blocked",
             stringResource(R.string.settings_blocked_channels),
             SettingsPage.BlockedChannels,
-            summary = pluralStringResource(R.plurals.channel_count, blocked.size, blocked.size) + " · " + stringResource(R.string.block_channel_summary),
+            summary = latinPluralResource(R.plurals.channel_count, blocked.size, blocked.size) + " · " + stringResource(R.string.block_channel_summary),
             icon = TellyIcons.Block,
         ),
         SettingItem.Link(
@@ -399,7 +400,7 @@ private fun refreshIntervalChoice(key: String, current: Int, choices: List<Int>,
     fun label(h: Int) = when (h) {
         24 -> stringResource(R.string.refresh_daily)
         168 -> stringResource(R.string.refresh_weekly)
-        else -> stringResource(R.string.refresh_every_hours, h)
+        else -> latinStringResource(R.string.refresh_every_hours, h)
     }
     val all = (choices + current).distinct().sorted()
     return SettingItem.Choice(
