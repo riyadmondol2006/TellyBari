@@ -126,7 +126,8 @@ fun ChannelBannerView(
                         // The big number on the left already says which channel this is. LIVE only while it really
                         // plays (as on the controls bar), never while it connects or after it failed.
                         if (playback is PlaybackState.Playing && playback.channel.id == channel.id) LiveBadge()
-                        displayQuality(channel, playback)?.let { QualityBadge(it) }
+                        // Technical detail ("1080p", "432p"): left out in Simple Mode (TV review 5, L5); Channel info has it.
+                        if (!Telly.simpleMode) displayQuality(channel, playback)?.let { QualityBadge(it) }
                         ChannelNotes(channel)
                         if (lineupLabel != null) TellyBadge(lineupLabel, icon = TellyIcons.ChannelList, tone = TellyBadgeTone.Accent)
                     }

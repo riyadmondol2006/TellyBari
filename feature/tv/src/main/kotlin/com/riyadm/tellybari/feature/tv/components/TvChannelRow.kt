@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
 import com.riyadm.tellybari.core.designsystem.component.ChannelNumberBadge
@@ -68,6 +69,8 @@ fun TvChannelRow(
     trailing: (@Composable () -> Unit)? = null,
     notWorking: Boolean = false,
     uniformHeight: Boolean = false,
+    /** A list's common width for the number, so names line up whatever the number's length (Search results). */
+    numberWidth: Dp? = null,
 ) {
     val spacing = Telly.spacing
     val source = interactionSource ?: remember { MutableInteractionSource() }
@@ -96,7 +99,12 @@ fun TvChannelRow(
             horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
             val dim = if (notWorking && !focused) Modifier.alpha(NOT_WORKING_ALPHA) else Modifier
-            if (dense) DenseNumber(channel.number, emphasized = isPlaying) else ChannelNumberBadge(number = channel.number, emphasized = isPlaying)
+            val numberModifier = if (numberWidth != null) Modifier.widthIn(min = numberWidth) else Modifier
+            if (dense) {
+                DenseNumber(channel.number, emphasized = isPlaying)
+            } else {
+                ChannelNumberBadge(number = channel.number, emphasized = isPlaying, modifier = numberModifier)
+            }
             ChannelLogo(url = channel.logoUrl, name = channel.name, size = if (compact || dense) 40.dp else 44.dp, modifier = dim)
             Column(Modifier.weight(1f)) {
                 // A name that does not fit on one line gets a second one (in a dense row, instead of what is on now;

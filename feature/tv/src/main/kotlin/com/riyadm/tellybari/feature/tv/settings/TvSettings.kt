@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
@@ -62,7 +63,6 @@ import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
 import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.TellyTvSurface
-import com.riyadm.tellybari.core.designsystem.component.rowEdgeFade
 import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
@@ -76,6 +76,7 @@ import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
 import com.riyadm.tellybari.feature.tv.components.TvChannelRow
 import com.riyadm.tellybari.feature.tv.components.TvScreen
 import com.riyadm.tellybari.feature.tv.components.WholeRows
+import com.riyadm.tellybari.feature.tv.components.WholeRowsBringIntoViewSpec
 import com.riyadm.tellybari.feature.tv.components.wholeRowsEdgeFade
 import com.riyadm.tellybari.feature.tv.components.TvToastState
 import com.riyadm.tellybari.feature.tv.components.displayZone
@@ -219,13 +220,15 @@ fun TvSettings(
         ) {
             // Left: sections. The list scrolls to follow focus only while the viewer moves with Up/Down: when a sub-page
             // or dialog replaces the focused row, Compose briefly parks focus on a section, and following that made the
-            // list jump between sub-pages.
-            val defaultSpec = LocalBringIntoViewSpec.current
-            val sectionSpec = remember(defaultSpec) {
+            // list jump between sub-pages. It scrolls by whole rows (D41), so no sliced section sits under the top edge
+            // (TV review 5, L3: seen at Extra large text in Simple Mode).
+            val fadePx = with(LocalDensity.current) { Telly.spacing.listEdgeFade.toPx() }
+            val sectionSpec = remember(sectionsState, fadePx) {
+                val wholeRows = WholeRowsBringIntoViewSpec(sectionsState, fadePx)
                 object : BringIntoViewSpec {
                     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
                         if (SystemClock.uptimeMillis() - lastSectionKeyAt < SECTION_FOLLOW_WINDOW_MS) {
-                            defaultSpec.calculateScrollDistance(offset, size, containerSize)
+                            wholeRows.calculateScrollDistance(offset, size, containerSize)
                         } else {
                             0f
                         }
@@ -243,7 +246,7 @@ fun TvSettings(
                 modifier = Modifier
                     .width(if (narrow) 240.dp else 320.dp)
                     .fillMaxHeight()
-                    .rowEdgeFade(sectionsState, Telly.colors.background, Telly.spacing.listEdgeFade)
+                    .wholeRowsEdgeFade(sectionsState, Telly.colors.background, Telly.spacing.listEdgeFade)
                     .onPreviewKeyEvent { e ->
                         val code = e.key.nativeKeyCode
                         if (e.type == KeyEventType.KeyDown && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
@@ -658,7 +661,8 @@ private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsP
             headlineMaxLines = 2,
             supporting = listOfNotNull(item.includedBy, item.summary).joinToString(" · ").ifEmpty { null },
             supportingMaxLines = maxOf(item.summaryLines ?: 0, LocalSummaryLines.current),
-            onClick = { if (item.includedBy == null) item.onToggle(!item.checked) },
+            // A row another setting already turns on explains itself on OK (its onToggle), never a press that does nothing.
+            onClick = { item.onToggle(!item.checked) },
             trailing = { OnOffPill(item.checked) },
             modifier = modifier,
         )

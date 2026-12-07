@@ -78,6 +78,16 @@
     <string name="tv_updown_favorites_now">এখন থেকে উপর/নিচ বোতামে আপনার প্রিয় চ্যানেলগুলো বদলাবে</string>
     <string name="tv_guide_hint_days_and_lists">দিন ও তালিকা</string>
     <string name="tv_guide_program_details">অনুষ্ঠানের বিস্তারিত</string>
+    <string name="tv_included_turn_off_simple_mode">সহজ মোড এটি চালু রাখে। বদলাতে হলে সহজ মোড বন্ধ করুন।</string>
+    <string name="tv_set_pin_summary">আপনি যে বিভাগগুলো লক করবেন, সেগুলোর চ্যানেল দেখতে এই 4 সংখ্যার পিন লাগবে</string>
+    <string name="tv_locked_none">কোনোটি নয়</string>
+    <string name="tv_key_name_up">উপর</string>
+    <string name="tv_key_name_down">নিচ</string>
+    <string name="tv_key_name_left">বাম</string>
+    <string name="tv_key_name_right">ডান</string>
+    <string name="tv_keys_or">%1$s অথবা %2$s</string>
+    <string name="tv_key_hint_spoken">%1$s: %2$s</string>
+    <string name="tv_pin_forgotten">পিন ভুলে গেছেন? শুধু Android সেটিংসে TellyBari-এর ডেটা মুছলে পিন মুছে যায় (সঙ্গে প্রিয় চ্যানেল ও সেটিংসও)।</string>
     <string name="tv_lineup_at_start">TellyBari চালু হলে: %1$s</string>
     <string name="tv_text_size_simple_minimum">সহজ মোডে লেখা অন্তত বড় থাকে</string>
     <string name="tv_hint_search">খোঁজ</string>

@@ -377,7 +377,8 @@ private fun playbackItems(env: SettingsEnv): List<SettingItem> {
                 includedBy = if (s.simpleMode) stringResource(R.string.included_in_simple_mode) else null,
                 // Read in full, also with "Included in Simple Mode" in front (TV review 4, L7).
                 summaryLines = LONG_SUMMARY_LINES,
-            ) { on -> vm.update { it.copy(skipFailedWhenZapping = on) } },
+                onToggle = changeUnlessSimpleMode(env) { on -> vm.update { it.copy(skipFailedWhenZapping = on) } },
+            ),
         )
         val durations = listOf(3, 5, 8, 10, 15)
         add(
@@ -536,9 +537,13 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
         // Simple Mode already gives high contrast, reduced motion and larger text: say so instead of a misleading "Off".
         val included = if (s.simpleMode) stringResource(R.string.included_in_simple_mode) else null
         add(
-            SettingItem.Toggle("contrast", stringResource(R.string.settings_high_contrast), s.highContrast || s.simpleMode, includedBy = included) { on ->
-                vm.update { it.copy(highContrast = on) }
-            },
+            SettingItem.Toggle(
+                "contrast",
+                stringResource(R.string.settings_high_contrast),
+                s.highContrast || s.simpleMode,
+                includedBy = included,
+                onToggle = changeUnlessSimpleMode(env) { on -> vm.update { it.copy(highContrast = on) } },
+            ),
         )
         add(
             SettingItem.Toggle(
@@ -546,7 +551,10 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
                 stringResource(R.string.settings_reduced_motion),
                 s.motion == MotionPreference.REDUCED || s.simpleMode,
                 includedBy = included,
-            ) { on -> vm.update { it.copy(motion = if (on) MotionPreference.REDUCED else MotionPreference.SYSTEM) } },
+                onToggle = changeUnlessSimpleMode(env) { on ->
+                    vm.update { it.copy(motion = if (on) MotionPreference.REDUCED else MotionPreference.SYSTEM) }
+                },
+            ),
         )
         add(textSizeChoice(env))
         add(
@@ -571,6 +579,17 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
 }
 
 private const val LONG_INFO_SECONDS = 10
+
+/**
+ * A switch Simple Mode already turns on ("On · Included in Simple Mode"): OK says how to change it instead of doing
+ * nothing (TV review 5, L2). Outside Simple Mode it is an ordinary switch.
+ */
+@Composable
+private fun changeUnlessSimpleMode(env: SettingsEnv, change: (Boolean) -> Unit): (Boolean) -> Unit {
+    val explain = stringResource(TvR.string.tv_included_turn_off_simple_mode)
+    val simple = env.settings.simpleMode
+    return { on -> if (simple) env.toast.show(explain) else change(on) }
+}
 
 /**
  * Text size: Normal / Large / Extra large (TV review 4, M3), the same row in "Easier to see and use" and Appearance.
@@ -696,7 +715,12 @@ private fun parentalItems(env: SettingsEnv): List<SettingItem> {
     val hasPin = s.parentalPinHash != null
     return when {
         !hasPin -> listOf(
-            SettingItem.Action("setPin", stringResource(R.string.settings_parental_set_pin), icon = TellyIcons.Lock) {
+            SettingItem.Action(
+                "setPin",
+                stringResource(R.string.settings_parental_set_pin),
+                summary = stringResource(TvR.string.tv_set_pin_summary),
+                icon = TellyIcons.Lock,
+            ) {
                 env.openDialog(SettingsDialogState.Pin(PinFlow.SET))
             },
         )
@@ -710,7 +734,7 @@ private fun parentalItems(env: SettingsEnv): List<SettingItem> {
                 "categories",
                 stringResource(R.string.settings_parental_categories),
                 SettingsPage.LockedCategories,
-                summary = s.restrictedCategories.size.toString(),
+                summary = s.restrictedCategories.size.takeIf { it > 0 }?.toString() ?: stringResource(TvR.string.tv_locked_none),
                 icon = TellyIcons.Category,
             ),
             SettingItem.Action("changePin", stringResource(R.string.settings_parental_change_pin), icon = TellyIcons.Dialpad) {

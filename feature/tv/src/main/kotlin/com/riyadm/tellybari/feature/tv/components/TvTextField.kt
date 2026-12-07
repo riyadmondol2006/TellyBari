@@ -4,6 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,6 +61,7 @@ import kotlinx.coroutines.flow.drop
  * navigation passes over it without popping up the keyboard. OK opens the system keyboard (IME); the keyboard's
  * Done/Search key, Back, or moving away ends editing and returns focus to the row.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvTextField(
     value: String,
@@ -113,6 +117,18 @@ fun TvTextField(
     }
 
     BackHandler(enabled = editing) { editing = false }
+
+    // Back on the system keyboard closes only the keyboard (the IME takes that press): editing then ends too, so focus is
+    // back on the field, visibly, and the next Back leaves the screen (TV review 5, L1: it took three presses).
+    val imeVisible = WindowInsets.isImeVisible
+    var imeShown by remember { mutableStateOf(false) }
+    LaunchedEffect(editing, imeVisible) {
+        when {
+            !editing -> imeShown = false
+            imeVisible -> imeShown = true
+            imeShown -> editing = false
+        }
+    }
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
         Text(text = label, style = labelStyle, color = c.textSecondary)

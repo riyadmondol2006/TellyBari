@@ -278,7 +278,7 @@ private fun PinPrompt(channel: Channel, onSubmit: (String) -> Boolean, onCancel:
     val wrong = stringResource(R.string.pin_wrong)
     DigitEntryDialog(
         title = stringResource(R.string.pin_locked_channel),
-        message = stringResource(R.string.pin_enter) + " · " + channel.name,
+        message = stringResource(R.string.pin_enter) + " · " + channel.name + "\n" + stringResource(TvR.string.tv_pin_forgotten),
         maxDigits = 4,
         masked = true,
         error = error,

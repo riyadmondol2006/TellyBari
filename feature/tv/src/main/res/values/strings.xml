@@ -100,6 +100,19 @@
     <string name="tv_guide_hint_days_and_lists">Days and lists</string>
     <!-- TV review 5 (D): spoken name of OK on a programme that is not on now (it opens the programme's details). -->
     <string name="tv_guide_program_details">Program details</string>
+    <!-- TV review 5 (L2): OK on a switch Simple Mode already turns on ("On · Included in Simple Mode"). -->
+    <string name="tv_included_turn_off_simple_mode">Simple Mode turns this on. Turn off Simple Mode to change it.</string>
+    <!-- TV review 5 (L4): parental controls. -->
+    <string name="tv_set_pin_summary">Channels in the categories you lock ask for this 4-digit PIN</string>
+    <string name="tv_locked_none">None</string>
+    <!-- TV review 5 (L7): key hints as screen readers say them: "Left or Right: Choose a button". -->
+    <string name="tv_key_name_up">Up</string>
+    <string name="tv_key_name_down">Down</string>
+    <string name="tv_key_name_left">Left</string>
+    <string name="tv_key_name_right">Right</string>
+    <string name="tv_keys_or">%1$s or %2$s</string>
+    <string name="tv_key_hint_spoken">%1$s: %2$s</string>
+    <string name="tv_pin_forgotten">Forgot the PIN? Only clearing TellyBari\'s data in Android settings removes it (with your favorites and settings).</string>
     <!-- Settings › General, under "Up/Down changes channels in" (which shows the list in use now). -->
     <string name="tv_lineup_at_start">When TellyBari starts: %1$s</string>
     <!-- Settings › Text size, in Simple Mode (which never uses Normal). -->
