@@ -112,7 +112,7 @@ jobs:
             echo "Free, open-source live TV & IPTV player for **Android phones, tablets, Android TV and Google TV** — one APK for all of them."
             echo
             echo "### What's new"
-            git log $RANGE --no-merges --pretty='- %s' -n 30 | grep -viE '^- (docs|test|ci|build)[:(]' || true
+            git log $RANGE --no-merges --pretty='- %s' -n 30 | grep -viE '^- (docs|test|ci|build|lint)[:(]' | cut -c1-200 || true
             echo
             echo "### Install"
             echo "- **Phone / tablet:** download \`TellyBari-${{ steps.version.outputs.name }}.apk\` below and open it."
@@ -131,7 +131,7 @@ jobs:
           SIZE=$(stat -c %s "dist/$APK")
           PREV=$(git describe --tags --abbrev=0 --match 'v*.*.*' 2>/dev/null || true)
           if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
-          NOTES=$(git log $RANGE --no-merges --pretty='- %s' -n 10 | grep -viE '^- (docs|test|ci|build|lint)[:(]' || true)
+          NOTES=$(git log $RANGE --no-merges --pretty='- %s' -n 8 | grep -viE '^- (docs|test|ci|build|lint)[:(]' | cut -c1-140 || true)
           jq -n --arg v "$NAME" --argjson c "${{ steps.version.outputs.build }}" --arg apk "$APK" \
                 --arg sha "$SHA" --argjson size "$SIZE" --arg notes "$NOTES" \
                 '{versionName:$v, versionCode:$c, apk:$apk, sha256:$sha, apkSizeBytes:$size, notes:$notes}' > dist/update.json
@@ -143,8 +143,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${{ steps.version.outputs.name }}"
-          gh release create "$TAG" dist/*.apk dist/*.sha256 dist/update.json \
-            --title "TellyBari ${{ steps.version.outputs.name }}" \
-            --notes-file release-notes.md \
-            --target "$GITHUB_SHA" \
-            --latest
+          # GitHub occasionally answers 403/5xx to back-to-back release creation; retry with backoff.
+          for attempt in 1 2 3; do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" dist/*.apk dist/*.sha256 dist/update.json --clobber && exit 0
+            elif gh release create "$TAG" dist/*.apk dist/*.sha256 dist/update.json \
+                --title "TellyBari ${{ steps.version.outputs.name }}" \
+                --notes-file release-notes.md \
+                --target "$GITHUB_SHA" \
+                --latest; then
+              exit 0
+            fi
+            echo "Release attempt $attempt failed; retrying in $((attempt * 30)) s"
+            sleep $((attempt * 30))
+          done
+          exit 1

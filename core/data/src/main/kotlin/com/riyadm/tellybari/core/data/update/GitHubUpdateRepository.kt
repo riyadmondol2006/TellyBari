@@ -81,7 +81,9 @@ class GitHubUpdateRepository(
         if (_state.value is UpdateState.Downloading || _state.value is UpdateState.Installing) return
         _state.value = UpdateState.Checking
         val result = withContext(Dispatchers.IO) { runCatching { fetchLatest() } }
-        prefs.edit().putLong(KEY_LAST_CHECK, clock()).apply()
+        // A failed check (offline, GitHub busy) is retried after a few hours, not silenced for a whole day.
+        val stamp = if (result.isSuccess) clock() else clock() - CHECK_INTERVAL_MS + RETRY_AFTER_FAILURE_MS
+        prefs.edit().putLong(KEY_LAST_CHECK, stamp).apply()
         _state.value = result.fold(
             onSuccess = { update ->
                 when {
@@ -326,6 +328,7 @@ class GitHubUpdateRepository(
         private const val KEY_DISMISSED_AT = "dismissed_at"
         private const val ACTION_INSTALL_STATUS = "com.riyadm.tellybari.action.UPDATE_INSTALL_STATUS"
         const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+        const val RETRY_AFTER_FAILURE_MS = 3L * 60 * 60 * 1000
         private const val MAX_RELEASE_JSON = 512 * 1024
         private const val MAX_APK_BYTES = 200L * 1024 * 1024
         private const val MAX_NOTES_CHARS = 600
