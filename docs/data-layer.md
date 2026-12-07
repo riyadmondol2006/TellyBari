@@ -100,7 +100,8 @@ Rules:
 - Lineups are single SQL queries on indexed columns and join tables (`ChannelQueries`). Sort NUMBER / NAME (folded
   name); PLAYLIST uses the filter's natural order (playlist order, the favorites order, or most recent first).
   Hidden and blocked channels are excluded. With `hideUnavailableChannels`, channels whose streams all failed recently
-  are excluded; the flow re-evaluates every 5 minutes and emits only on change.
+  are excluded; the flow re-evaluates when a stored `unavailable_until` passes (checked at least every 30 minutes while
+  one is pending; no timer otherwise) and emits only on change.
 - Search folds the query and every channel's `search_text` (name, tvg-id, country code, English and Bengali country
   names, categories, languages) with `SearchText.fold`: lowercase, Latin diacritics removed, Bengali and other scripts
   kept, punctuation-insensitive, Unicode digits → ASCII. A row matches when the query is its number, when every token
@@ -235,7 +236,8 @@ How to reproduce the real-data lines:
 - Guides with opaque channel ids (e.g. 24-hex ids in kanya.io) can only match by exact id; name matching needs a country
   in the guide id.
 - When two guide sources cover the same channel, their programmes can overlap; there is no source priority.
-- `isTemporarilyUnavailable` is evaluated when a flow emits; lineups re-check every 5 minutes.
+- `isTemporarilyUnavailable` is evaluated when a flow emits; lineups re-check when an unavailability expires.
+- Parsing (playlists, guides) and the guide's bulk insert run at background thread priority (docs/performance.md).
 - Settings from a backup are written after, not inside, the database transaction.
 - The 30-day purge runs during playlist merges only.
 - Parental `restrictedCategories` are not applied in the data layer (PIN flow belongs to the UI).

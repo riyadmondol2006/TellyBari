@@ -74,6 +74,30 @@ Acceptance flow from the product brief (§43), all passed:
 Public-stream timings depend on each broadcaster's servers and on this network (Bangladesh); local fixtures separate
 the app's own latency from the network's (method: docs/playback.md).
 
+### Low-end emulator measurements (branch `feature/performance`, 2026-12-07)
+
+Separate AVD `TellyBari_TV_LowEnd`: Google TV API 36 x86_64, 1280×720, `-memory 1024 -cores 2 -gpu guest`
+(988 MB RAM, software rendering). **Emulator only — approximates, but is not, a 1 GB TV stick.** The host was shared
+(load average 5–37), so wall-clock numbers move with host load; see docs/performance.md for method, raw tables and
+what was not established.
+
+| What | Build / method | Before → after |
+| --- | --- | --- |
+| Cached cold start, JIT compilations before first frame | benchmarkRelease, Macrobenchmark, 2×10 interleaved runs | 16 → 2 (Baseline Profile) |
+| Cached cold start, main-thread CPU to first frame | same | 101/104 → 78/79 ms |
+| Cached cold start, time to initial display (median) | same, host load 5–12 | 590/603 → 541/532 ms |
+| JIT compilations while using sidebar / guide / Home / quick actions | FrameBenchmark, 5 iterations | 175→15 / 65→13 / 34→2 / 75→5 |
+| Logo decode while scrolling the sidebar (median per logo) | FrameBenchmark traces, low-RAM device | 25.5 → 5.5 ms (no hardware-bitmap allocation) |
+| First launch to first video frame | release, fresh install, 1 run each | 5.63 s → 5.35 s (network-dominated; no meaningful change) |
+| PSS, 60 zaps + 5 min on one channel | release-like, `dumpsys meminfo` | 89–116 MB before, 80–111 MB after: same within noise; no trend, no OOM |
+| Leak check after 0/60/120 zaps | debug build heap dumps | no leaked activity / player / session / listeners / coroutines |
+| Idle redraws, channel list open on the playing channel | `dumpsys gfxinfo`, 10 s | 519 frames (now-playing bars; not changed) |
+| Video variant on a 720p display (HLS 240p–1080p) | codec logs | only 432p and 720p decoded (Media3 default) |
+| Release APK | R8 full mode + resource shrinking | 3,323,829 bytes before and after |
+
+Found and fixed while measuring: the media buffer memory caps (24/40/64 MiB) had never been enforced with Media3 1.11
+(unit-tested now; not observable with the live channels used).
+
 ## 4. Extended stability (Google TV emulator, release build)
 
 **Run 1 (12:31–12:45) found a real defect.** After 20 zaps, channel 6180 failed with HTTP 403; the TV error panel then

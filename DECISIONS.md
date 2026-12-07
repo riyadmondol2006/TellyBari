@@ -63,3 +63,34 @@ Web search found no existing product named "TellyBari". Adjacent names exist: *T
 in Bari with an iOS app), *Telly* (US free smart-TV company; Czech IPTV service Telly s.r.o.). "Telly" is a
 common English word for television. Not judged a blocking conflict; a formal trademark search is on the
 release checklist before any public release.
+
+### D14 — Baseline Profile generated on a low-end TV emulator and committed by hand
+`:baselineprofile` (androidx.baselineprofile / Macrobenchmark 1.5.0, works with AGP 9.5.3) records rules from
+remote-control journeys: cold start to live video, channel list, zapping, quick actions, guide, Home. They are generated
+with `adb -s <device> shell am instrument …` and merged into `app/src/release/generated/baselineProfiles/baseline-prof.txt`
+by hand (docs/performance.md), not with the Gradle task, because that task installs on every connected device.
+R8 dex layout from a separate start-up profile was measured and not adopted: no clear gain over the profile alone, and
++0.18 MB APK (two dex files). *Trade-off:* the profile must be regenerated after large UI or library changes.
+
+### D15 — Low-RAM devices get smaller buffers and image caches, nothing else changes
+`DeviceMemory.isLowRam`: Android's low-RAM flag, a per-app heap ≤ 128 MB, or < 1.5 GiB RAM. Such devices cap buffered
+media at 12/16/24 MiB (instead of 24/40/64 MiB) per buffer profile, keep 6 % of the heap for decoded logos (instead of
+12 %), decode JPEG logos as RGB_565 and use ordinary (not hardware) bitmaps for logos. Buffer durations, features and
+visuals are unchanged. *Trade-off:* at high bitrates (> ~8 Mbit/s) a low-RAM device holds fewer seconds of video.
+
+### D16 — The lineup is re-evaluated when an unavailability expires, not on a timer
+Temporary unavailability is the only time-dependent part of a lineup. Instead of re-querying all channels every five
+minutes (also in the background), the repository waits for the next stored `unavailable_until` (re-checked at least
+every 30 minutes while one is pending). *Trade-off:* a wall-clock change is noticed within 30 minutes, not 5.
+
+### D17 — Parsing runs at background thread priority
+Playlist and guide parsing and the guide's bulk insert run at `THREAD_PRIORITY_BACKGROUND` (restored afterwards), so on
+2-core boxes the UI thread and the player win the CPU. Refresh work keeps its WorkManager constraints (network
+connected; no idle/charging constraint, which on TV boxes either always holds or would postpone updates indefinitely).
+
+### D18 — No tunneled playback; video size follows the display
+Tunneling is not enabled: support is device-specific and often broken on cheap boxes (black video, A/V sync, HLS
+discontinuities), first-frame and dropped-frame reporting differ, and it cannot be verified without hardware. Adaptive
+video selection is already limited to the display size by Media3's default
+(`isViewportSizeLimitedByPhysicalDisplaySize = true`), verified on the 720p emulator (a 240p–1080p HLS channel decoded at
+432p/720p only); a hard `maxVideoSize` is not set, so single-rendition 1080p channels still play.
