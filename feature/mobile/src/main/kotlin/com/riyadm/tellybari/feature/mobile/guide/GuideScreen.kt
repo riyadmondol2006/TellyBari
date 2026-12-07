@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -594,6 +595,9 @@ private fun GuideRow(
                         fmt = fmt,
                         modifier = Modifier
                             .offset { IntOffset(GuideMath.x(p.startMillis, viewStart(), pxPerMs).roundToInt(), 0) }
+                            // A long program can be wider than the lane: keep its real width (start-aligned) instead of
+                            // letting the lane squeeze it, or one that started before the viewport would vanish.
+                            .wrapContentWidth(Alignment.Start, unbounded = true)
                             .width(widthDp)
                             .fillMaxHeight(),
                         textShift = { GuideMath.stickyShift(GuideMath.x(p.startMillis, viewStart(), pxPerMs), widthPx, minVisiblePx) },

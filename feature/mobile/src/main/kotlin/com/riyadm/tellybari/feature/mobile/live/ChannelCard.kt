@@ -1,10 +1,12 @@
 package com.riyadm.tellybari.feature.mobile.live
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -12,9 +14,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +66,9 @@ fun qualityOf(channel: Channel, playback: PlaybackState): String? {
  * lineup is filtered to ("Showing: Favorites") and large labelled Previous / Next buttons.
  *
  * The buttons are always visible: when the text is too tall for the space the card is given (large fonts), the
- * information above them scrolls inside the card instead of pushing the buttons away.
+ * information above them scrolls inside the card instead of pushing the buttons away. They also stay in the same
+ * place from channel to channel: the card never gets shorter while it is shown (a channel without guide data
+ * would otherwise move the buttons up, and a second tap on "Next" would land on the list below).
  */
 @Composable
 fun CurrentChannelCard(
@@ -77,7 +90,16 @@ fun CurrentChannelCard(
     val program = nowNext.now?.takeIf { it.isLiveAt(now) }
     val next = nowNext.next
     val failedNow = (playback as? PlaybackState.Failed)?.channel?.id == channel.id
-    Column(modifier.fillMaxWidth()) {
+    val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize
+    var stableHeight by remember(window, density) { mutableIntStateOf(0) }
+    Column(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = with(density) { stableHeight.toDp() })
+            .onSizeChanged { if (it.height > stableHeight) stableHeight = it.height },
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
         Column(
             Modifier
                 .weight(1f, fill = false)
@@ -134,61 +156,78 @@ fun CurrentChannelCard(
                     )
                 }
             } else if (settings.epgEnabled) {
-                Text(text = stringResource(UiR.string.program_unavailable), style = Telly.type.body, color = c.textSecondary)
+                Box {
+                    // Invisible stand-in with the shape of the program block (now line, title, progress, next), so
+                    // a channel without guide data has the same card height and the buttons do not move.
+                    Column(
+                        Modifier
+                            .alpha(0f)
+                            .clearAndSetSemantics { },
+                        verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+                    ) {
+                        Text(" ", style = Telly.type.caption)
+                        Text(" ", style = Telly.type.bodyStrong)
+                        ProgramProgressBar(progress = 0f)
+                        Text(" ", style = Telly.type.caption)
+                    }
+                    Text(text = stringResource(UiR.string.program_unavailable), style = Telly.type.body, color = c.textSecondary)
+                }
             }
             ChannelNotes(channel, failedNow = failedNow)
         }
-        if (filterLabel != null) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = Telly.spacing.lg),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xs),
-            ) {
-                Icon(TellyIcons.Filter, contentDescription = null, tint = c.accentBright, modifier = Modifier.size(18.dp))
-                Text(
-                    text = stringResource(UiR.string.lineup_chip_label, filterLabel),
-                    style = Telly.type.bodyStrong,
-                    color = c.accentBright,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        Column {
+            if (filterLabel != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = Telly.spacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xs),
+                ) {
+                    Icon(TellyIcons.Filter, contentDescription = null, tint = c.accentBright, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = stringResource(UiR.string.lineup_chip_label, filterLabel),
+                        style = Telly.type.bodyStrong,
+                        color = c.accentBright,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
-        }
-        if (failedNow && isLargeText()) {
-            // The video above is too small for these at this text size (see PlaybackErrorOverlay).
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = Telly.spacing.lg, end = Telly.spacing.lg, top = Telly.spacing.sm),
-                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
-            ) {
-                MobileButton(
-                    text = stringResource(UiR.string.action_retry),
-                    onClick = onRetry,
-                    size = TellyButtonSize.Large,
-                    modifier = Modifier.weight(1f),
-                )
-                MobileButton(
-                    text = stringResource(R.string.mobile_channel_list_button),
-                    onClick = onChannelList,
-                    style = TellyButtonStyle.Secondary,
-                    size = TellyButtonSize.Large,
-                    modifier = Modifier.weight(1f),
-                )
+            if (failedNow && isLargeText()) {
+                // The video above is too small for these at this text size (see PlaybackErrorOverlay).
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = Telly.spacing.lg, end = Telly.spacing.lg, top = Telly.spacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+                ) {
+                    MobileButton(
+                        text = stringResource(UiR.string.action_retry),
+                        onClick = onRetry,
+                        size = TellyButtonSize.Large,
+                        modifier = Modifier.weight(1f),
+                    )
+                    MobileButton(
+                        text = stringResource(R.string.mobile_channel_list_button),
+                        onClick = onChannelList,
+                        style = TellyButtonStyle.Secondary,
+                        size = TellyButtonSize.Large,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
+            PreviousNextButtons(
+                onPrevious = onPrevious,
+                onNext = onNext,
+                modifier = Modifier.padding(
+                    start = Telly.spacing.lg,
+                    end = Telly.spacing.lg,
+                    top = Telly.spacing.sm,
+                    bottom = Telly.spacing.md,
+                ),
+            )
         }
-        PreviousNextButtons(
-            onPrevious = onPrevious,
-            onNext = onNext,
-            modifier = Modifier.padding(
-                start = Telly.spacing.lg,
-                end = Telly.spacing.lg,
-                top = Telly.spacing.sm,
-                bottom = Telly.spacing.md,
-            ),
-        )
     }
 }
 

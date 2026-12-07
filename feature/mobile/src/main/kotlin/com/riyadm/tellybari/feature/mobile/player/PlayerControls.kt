@@ -52,6 +52,8 @@ fun PlayerControls(
     actions: PlayerActions,
     onInteraction: () -> Unit,
     onHide: () -> Unit,
+    /** The channel failed: the error panel in the middle has its own actions, so no transport row over it. */
+    failed: Boolean = false,
 ) {
     val c = Telly.colors
     val canPause = playback is PlaybackState.Playing
@@ -152,7 +154,7 @@ fun PlayerControls(
                     },
                 )
             }
-            Row(
+            if (!failed) Row(
                 modifier = Modifier.align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xxl),
@@ -220,7 +222,7 @@ fun PlayerControls(
                     },
                 )
             }
-            Row(
+            if (!failed) Row(
                 modifier = Modifier.align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl),

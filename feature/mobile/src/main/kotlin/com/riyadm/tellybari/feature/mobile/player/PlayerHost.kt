@@ -211,6 +211,7 @@ private fun PlayerOverlay(
                     actions = actions,
                     onInteraction = touch,
                     onHide = { controlsVisible = false },
+                    failed = failed != null,
                 )
             }
         }
