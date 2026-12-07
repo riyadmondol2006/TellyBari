@@ -1,16 +1,19 @@
 package com.riyadm.tellybari.feature.mobile.more
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -31,7 +34,9 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.riyadm.tellybari.core.designsystem.component.TellyListItem
+import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
+import com.riyadm.tellybari.core.designsystem.component.TellyMobileSurface
+import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.ui.R as UiR
@@ -96,6 +101,46 @@ fun PageTitle(title: String, onBack: (() -> Unit)?) {
 @Composable
 fun SettingsSection(title: String) = SheetSectionLabel(title)
 
+/**
+ * Settings row: title and summary wrap (never truncated, also in Bengali and at large text sizes), optional leading
+ * icon and trailing control. Built on [TellyMobileSurface] for the shared ripple/focus treatment.
+ */
+@Composable
+fun SettingRow(
+    title: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    TellyMobileSurface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.fillMaxWidth(),
+        variant = TellyFocusVariant.Row,
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+        ) {
+            leading?.invoke()
+            Column(Modifier.weight(1f)) {
+                Text(title, style = Telly.type.rowTitle, color = LocalContentColor.current)
+                if (summary != null) {
+                    Text(summary, style = Telly.type.caption, color = secondaryContentColor())
+                }
+            }
+            trailing?.invoke()
+        }
+    }
+}
+
 /** On/off setting. The whole row toggles; state is shown by the switch and announced as On/Off. */
 @Composable
 fun SwitchRow(
@@ -107,9 +152,9 @@ fun SwitchRow(
 ) {
     val on = stringResource(UiR.string.settings_on)
     val off = stringResource(UiR.string.settings_off)
-    TellyListItem(
-        headline = title,
-        supporting = summary,
+    SettingRow(
+        title = title,
+        summary = summary,
         enabled = enabled,
         onClick = { onChange(!checked) },
         modifier = Modifier.semantics {
@@ -143,9 +188,9 @@ fun ActionRow(
     enabled: Boolean = true,
     chevron: Boolean = true,
 ) {
-    TellyListItem(
-        headline = title,
-        supporting = summary,
+    SettingRow(
+        title = title,
+        summary = summary,
         enabled = enabled,
         onClick = onClick,
         leading = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(24.dp)) } },
@@ -170,9 +215,9 @@ fun <T> ChoiceRow(
 ) {
     var open by rememberSaveable { mutableStateOf(false) }
     val current = choices.firstOrNull { it.value == selected }?.label
-    TellyListItem(
-        headline = title,
-        supporting = summaryOverride ?: current,
+    SettingRow(
+        title = title,
+        summary = summaryOverride ?: current,
         enabled = enabled,
         onClick = { open = true },
         trailing = { Icon(TellyIcons.ChevronDown, contentDescription = null, modifier = Modifier.size(20.dp)) },

@@ -63,6 +63,7 @@
     <string name="mobile_sidebar_width_note">Width of the channel list in full screen.</string>
     <string name="mobile_brightness_volume_summary">Full screen only: left edge for brightness, right edge for volume.</string>
     <string name="mobile_gestures_note">Every gesture also has a button on screen.</string>
+    <string name="mobile_simple_mode_includes">Simple Mode already includes high contrast, calmer motion and larger text.</string>
     <string name="mobile_search_time_zones">Search time zones</string>
     <plurals name="mobile_source_count">
         <item quantity="one">%1$d source</item>

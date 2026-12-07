@@ -55,6 +55,7 @@
     <string name="mobile_sidebar_width_note">পূর্ণ পর্দায় চ্যানেল তালিকার চওড়া।</string>
     <string name="mobile_brightness_volume_summary">শুধু পূর্ণ পর্দায়: বাঁ কিনারায় উজ্জ্বলতা, ডান কিনারায় শব্দ।</string>
     <string name="mobile_gestures_note">প্রতিটি জেসচারের জন্য পর্দায় একটি বোতামও আছে।</string>
+    <string name="mobile_simple_mode_includes">সহজ মোডে স্পষ্ট রং, কম নড়াচড়া আর বড় লেখা আগে থেকেই আছে।</string>
     <string name="mobile_search_time_zones">টাইম জোন খুঁজুন</string>
     <plurals name="mobile_source_count">
         <item quantity="one">%1$dটি উৎস</item>

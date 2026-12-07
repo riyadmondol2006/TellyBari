@@ -2,6 +2,8 @@ package com.riyadm.tellybari.feature.mobile.favorites
 
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
@@ -313,6 +315,11 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
                                                 onDragEnd = { endDrag() },
                                                 onDragCancel = { endDrag() },
                                             )
+                                        }
+                                        // Inner modifier: sees the down first and consumes it, so the row's own
+                                        // tap / long-press (channel actions) never fires for a press on the handle.
+                                        .pointerInput(Unit) {
+                                            awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() }
                                         },
                                     contentAlignment = Alignment.Center,
                                 ) {

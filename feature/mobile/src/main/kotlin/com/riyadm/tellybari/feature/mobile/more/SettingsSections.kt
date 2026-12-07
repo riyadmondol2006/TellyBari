@@ -443,24 +443,26 @@ fun AccessibilitySettings(s: SettingsContext) {
             checked = st.simpleMode,
             onChange = { v -> s.update { it.copy(simpleMode = v) } },
         )
-        SwitchRow(
-            title = stringResource(UiR.string.settings_high_contrast),
-            checked = st.highContrast || st.simpleMode,
-            enabled = !st.simpleMode,
-            onChange = { v -> s.update { it.copy(highContrast = v) } },
-        )
-        SwitchRow(
-            title = stringResource(UiR.string.settings_reduced_motion),
-            checked = st.motion == MotionPreference.REDUCED || st.simpleMode,
-            enabled = !st.simpleMode,
-            onChange = { v -> s.update { it.copy(motion = if (v) MotionPreference.REDUCED else MotionPreference.SYSTEM) } },
-        )
-        SwitchRow(
-            title = stringResource(UiR.string.settings_large_text),
-            checked = st.textSize != TextSize.DEFAULT || st.simpleMode,
-            enabled = !st.simpleMode,
-            onChange = { v -> s.update { it.copy(textSize = if (v) TextSize.LARGE else TextSize.DEFAULT) } },
-        )
+        if (st.simpleMode) {
+            // Simple Mode already includes high contrast, reduced motion and large text.
+            SettingsNote(stringResource(R.string.mobile_simple_mode_includes))
+        } else {
+            SwitchRow(
+                title = stringResource(UiR.string.settings_high_contrast),
+                checked = st.highContrast,
+                onChange = { v -> s.update { it.copy(highContrast = v) } },
+            )
+            SwitchRow(
+                title = stringResource(UiR.string.settings_reduced_motion),
+                checked = st.motion == MotionPreference.REDUCED,
+                onChange = { v -> s.update { it.copy(motion = if (v) MotionPreference.REDUCED else MotionPreference.SYSTEM) } },
+            )
+            SwitchRow(
+                title = stringResource(UiR.string.settings_large_text),
+                checked = st.textSize != TextSize.DEFAULT,
+                onChange = { v -> s.update { it.copy(textSize = if (v) TextSize.LARGE else TextSize.DEFAULT) } },
+            )
+        }
         SwitchRow(
             title = stringResource(UiR.string.settings_longer_overlay),
             checked = st.infoOverlaySeconds >= 10,
