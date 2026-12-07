@@ -1,0 +1,316 @@
+package com.riyadm.tellybari.core.data.epg
+
+import com.riyadm.tellybari.core.data.Clock
+import com.riyadm.tellybari.core.data.DataLog
+import com.riyadm.tellybari.core.data.db.EpgSourceEntity
+import com.riyadm.tellybari.core.data.db.ProgramEntity
+import com.riyadm.tellybari.core.data.db.TellyBariDatabase
+import com.riyadm.tellybari.core.data.net.DownloadLimits
+import com.riyadm.tellybari.core.data.net.DownloadOutcome
+import com.riyadm.tellybari.core.data.net.MetadataDownloader
+import com.riyadm.tellybari.core.data.tickerFlow
+import com.riyadm.tellybari.core.data.work.BackgroundScheduler
+import com.riyadm.tellybari.core.data.work.SingleFlight
+import com.riyadm.tellybari.core.model.EpgRepository
+import com.riyadm.tellybari.core.model.EpgSource
+import com.riyadm.tellybari.core.model.NowNext
+import com.riyadm.tellybari.core.model.Program
+import com.riyadm.tellybari.core.model.RefreshFailure
+import com.riyadm.tellybari.core.model.RefreshResult
+import com.riyadm.tellybari.core.model.RefreshState
+import com.riyadm.tellybari.core.model.SettingsRepository
+import com.riyadm.tellybari.core.parsing.EpgMatcher
+import com.riyadm.tellybari.core.parsing.EpgTarget
+import com.riyadm.tellybari.core.parsing.UrlRules
+import com.riyadm.tellybari.core.parsing.XmltvLimits
+import com.riyadm.tellybari.core.parsing.XmltvParser
+import com.riyadm.tellybari.core.parsing.XmltvProgrammeFilter
+import com.riyadm.tellybari.core.parsing.XmltvRejectedException
+import com.riyadm.tellybari.core.parsing.XmltvStats
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import org.xmlpull.v1.XmlPullParser
+import org.xmlpull.v1.XmlPullParserException
+
+data class EpgConfig(
+    /** Compressed download cap. The kanya.io US guide was 4.8 MB on 2026-12-07. */
+    val download: DownloadLimits = DownloadLimits(
+        maxBytes = 60L * 1024 * 1024,
+        maxDecodedBytes = 400L * 1024 * 1024,
+        callTimeoutSeconds = 600,
+    ),
+    val xmltv: XmltvLimits = XmltvLimits(),
+    /** Only programmes overlapping [now - pastMillis, now + futureMillis] are stored. */
+    val pastMillis: Long = 6 * HOUR,
+    val futureMillis: Long = 3 * 24 * HOUR,
+    val batchSize: Int = 2_000,
+    /** Preferred XMLTV `lang` values for titles, best first. */
+    val languages: List<String> = listOf("en"),
+) {
+    private companion object {
+        const val HOUR = 3_600_000L
+    }
+}
+
+data class EpgImportStats(val sourceId: Long, val xmltv: XmltvStats, val stored: Int, val matchedChannels: Int, val bytes: Long, val decodedBytes: Long)
+
+class DefaultEpgRepository(
+    private val db: TellyBariDatabase,
+    private val downloader: MetadataDownloader,
+    private val settings: SettingsRepository,
+    private val scheduler: BackgroundScheduler,
+    private val clock: Clock,
+    appScope: CoroutineScope,
+    private val xmlParserFactory: () -> XmlPullParser,
+    private val config: EpgConfig = EpgConfig(),
+) : EpgRepository {
+
+    private val singleFlight = SingleFlight<RefreshResult>(appScope)
+    private val _refreshState = MutableStateFlow<RefreshState>(RefreshState.Idle)
+    override val refreshState: StateFlow<RefreshState> = _refreshState.asStateFlow()
+
+    /** Diagnostics of the most recent import per source (for the diagnostics screen / tests). */
+    @Volatile
+    var lastImportStats: List<EpgImportStats> = emptyList()
+        private set
+
+    override suspend fun refresh(force: Boolean): RefreshResult = singleFlight.run {
+        try {
+            doRefresh(force)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            DataLog.w("Epg", "guide refresh failed", e)
+            RefreshResult.Failed(RefreshFailure.IO_ERROR, e.javaClass.simpleName).also {
+                _refreshState.value = RefreshState.Done(it, clock.nowMillis())
+            }
+        }
+    }
+
+    private suspend fun doRefresh(force: Boolean): RefreshResult {
+        if (!settings.settings.value.epgEnabled) return RefreshResult.NotModified
+        _refreshState.value = RefreshState.Running(null)
+        val now = clock.nowMillis()
+        db.programDao().deleteEndedBefore(now - config.pastMillis)
+        db.reminderDao().deleteStartedBefore(now - config.pastMillis)
+        val sources = db.sourceDao().epgSources().filter { it.enabled }
+        val targets = db.channelDao().epgTargets().map { EpgTarget(it.id, it.tvgId, it.name, it.countryCode) }
+        val results = ArrayList<RefreshResult>()
+        val stats = ArrayList<EpgImportStats>()
+        sources.forEachIndexed { index, source ->
+            _refreshState.value = RefreshState.Running(index.toFloat() / sources.size)
+            val (result, stat) = importSource(source, targets, force)
+            results += result
+            if (stat != null) stats += stat
+        }
+        lastImportStats = stats
+        val overall = when {
+            results.any { it is RefreshResult.Updated } ->
+                RefreshResult.Updated(results.filterIsInstance<RefreshResult.Updated>().sumOf { it.itemCount })
+            results.all { it is RefreshResult.NotModified } -> RefreshResult.NotModified
+            else -> results.first { it is RefreshResult.Failed }
+        }
+        _refreshState.value = RefreshState.Done(overall, clock.nowMillis())
+        return overall
+    }
+
+    private suspend fun importSource(
+        source: EpgSourceEntity,
+        targets: List<EpgTarget>,
+        force: Boolean,
+    ): Pair<RefreshResult, EpgImportStats?> {
+        val runStartedAt = clock.nowMillis()
+        if (targets.isEmpty()) return RefreshResult.NotModified to null
+        val windowStart = runStartedAt - config.pastMillis
+        val windowEnd = runStartedAt + config.futureMillis
+        val matcher = EpgMatcher(targets)
+        val programDao = db.programDao()
+        var stored = 0
+        val matchedChannels = HashSet<Long>()
+        val batch = ArrayList<ProgramEntity>(config.batchSize)
+        fun flush() {
+            if (batch.isEmpty()) return
+            val copy = ArrayList(batch)
+            batch.clear()
+            db.runInTransaction { programDao.insertAllBlocking(copy) }
+        }
+
+        val outcome = try {
+            downloader.download(
+                url = source.url,
+                etag = source.etag.takeUnless { force },
+                lastModified = source.lastModified.takeUnless { force },
+                limits = config.download,
+            ) { input ->
+                val stats = XmltvParser(config.xmltv).parse(
+                    parser = xmlParserFactory(),
+                    input = input,
+                    filter = XmltvProgrammeFilter { channelId, start, stop ->
+                        val end = stop ?: start
+                        end > windowStart && start < windowEnd && matcher.resolve(channelId).isNotEmpty()
+                    },
+                    preferredLanguages = config.languages,
+                    onChannel = { matcher.declare(it) },
+                    onProgramme = { p ->
+                        for (channelId in matcher.resolve(p.channelId)) {
+                            matchedChannels += channelId
+                            batch += ProgramEntity(
+                                id = ProgramEntity.idFor(channelId, p.startMillis),
+                                channelId = channelId,
+                                startMs = p.startMillis,
+                                stopMs = p.stopMillis,
+                                title = p.title,
+                                subtitle = p.subtitle,
+                                description = p.description,
+                                category = p.category,
+                                iconUrl = p.iconUrl,
+                                epgSourceId = source.id,
+                                importedAt = runStartedAt,
+                            )
+                            stored++
+                            if (batch.size >= config.batchSize) flush()
+                        }
+                    },
+                )
+                flush()
+                stats
+            }
+        } catch (e: XmlPullParserException) {
+            DownloadOutcome.Failed(RefreshFailure.INVALID_CONTENT, "XML: ${e.message?.take(120)}")
+        } catch (e: XmltvRejectedException) {
+            DownloadOutcome.Failed(RefreshFailure.INVALID_CONTENT, e.message)
+        } catch (e: IllegalStateException) {
+            DownloadOutcome.Failed(RefreshFailure.INVALID_CONTENT, e.message)
+        }
+
+        val sourceDao = db.sourceDao()
+        return when (outcome) {
+            is DownloadOutcome.NotModified -> {
+                sourceDao.updateEpg(source.copy(lastAttemptAt = runStartedAt, lastSuccessAt = runStartedAt, lastError = null))
+                RefreshResult.NotModified to null
+            }
+            is DownloadOutcome.Failed -> {
+                sourceDao.markEpgAttempt(source.id, runStartedAt, outcome.reason.name)
+                DataLog.w("Epg", "guide ${UrlRules.hostForLog(source.url)} failed: ${outcome.reason} ${outcome.detail.orEmpty()}")
+                RefreshResult.Failed(outcome.reason, outcome.detail) to null
+            }
+            is DownloadOutcome.Success -> {
+                // Programmes of this source that were not in this download are gone from the guide.
+                programDao.deleteStaleFromSource(source.id, runStartedAt)
+                sourceDao.updateEpg(
+                    source.copy(
+                        etag = outcome.etag,
+                        lastModified = outcome.lastModified,
+                        contentSha256 = outcome.sha256,
+                        lastAttemptAt = runStartedAt,
+                        lastSuccessAt = clock.nowMillis(),
+                        lastError = null,
+                    ),
+                )
+                val stat = EpgImportStats(source.id, outcome.value, stored, matchedChannels.size, outcome.bytes, outcome.decodedBytes)
+                DataLog.i(
+                    "Epg",
+                    "guide ${UrlRules.hostForLog(source.url)}: ${outcome.bytes} B (${outcome.decodedBytes} B xml), " +
+                        "channels=${outcome.value.channels} programmes=${outcome.value.programmes} stored=$stored " +
+                        "matchedChannels=${matchedChannels.size} matches=${matcher.matchCounts}",
+                )
+                RefreshResult.Updated(stored) to stat
+            }
+        }
+    }
+
+    override fun observeNowNext(channelId: Long): Flow<NowNext> = tickerFlow(MINUTE, clock).flatMapLatest { now ->
+        db.programDao().observeUpcoming(channelId, now).map { list ->
+            val current = list.firstOrNull { it.startMs <= now }
+            val next = if (current != null) list.getOrNull(1) else list.firstOrNull()
+            NowNext(current?.toModel(), next?.toModel())
+        }
+    }.distinctUntilChanged()
+
+    override fun observeNowPlaying(channelIds: Collection<Long>): Flow<Map<Long, Program>> {
+        if (channelIds.isEmpty()) return flowOf(emptyMap())
+        val chunks = channelIds.distinct().chunked(CHUNK)
+        return tickerFlow(MINUTE, clock).flatMapLatest { now ->
+            combine(chunks.map { db.programDao().observeLive(it, now) }) { parts ->
+                parts.asSequence().flatMap { it.asSequence() }.associate { it.channelId to it.toModel() }
+            }
+        }.distinctUntilChanged()
+    }
+
+    override fun observePrograms(channelIds: Collection<Long>, fromMillis: Long, toMillis: Long): Flow<Map<Long, List<Program>>> {
+        if (channelIds.isEmpty() || toMillis <= fromMillis) return flowOf(emptyMap())
+        val chunks = channelIds.distinct().chunked(CHUNK)
+        return combine(chunks.map { db.programDao().observeRange(it, fromMillis, toMillis) }) { parts ->
+            parts.asSequence().flatMap { it.asSequence() }.groupBy({ it.channelId }, { it.toModel() })
+        }
+    }
+
+    override suspend fun getProgram(programId: Long): Program? = db.programDao().get(programId)?.toModel()
+
+    override fun observeSources(): Flow<List<EpgSource>> = db.sourceDao().observeEpg().map { list ->
+        list.map { EpgSource(it.id, it.url, it.enabled, it.fromPlaylist, it.lastSuccessAt) }
+    }
+
+    override suspend fun addSource(url: String): Result<EpgSource> {
+        val clean = url.trim()
+        if (!UrlRules.isHttpUrl(clean)) return Result.failure(IllegalArgumentException("Only http:// and https:// guide URLs are supported"))
+        val dao = db.sourceDao()
+        if (dao.epgByUrl(clean) != null) return Result.failure(IllegalStateException("This guide is already added"))
+        dao.insertEpg(EpgSourceEntity(url = clean))
+        val stored = dao.epgByUrl(clean) ?: return Result.failure(IllegalStateException("Could not save the guide source"))
+        return Result.success(EpgSource(stored.id, stored.url, stored.enabled, stored.fromPlaylist, stored.lastSuccessAt))
+    }
+
+    override suspend fun removeSource(id: Long) {
+        db.sourceDao().deleteEpg(id)
+        db.programDao().deleteForSource(id)
+    }
+
+    override suspend fun setSourceEnabled(id: Long, enabled: Boolean) {
+        db.sourceDao().setEpgEnabled(id, enabled)
+        if (!enabled) db.programDao().deleteForSource(id)
+    }
+
+    override fun schedulePeriodicRefresh() {
+        val s = settings.settings.value
+        scheduler.scheduleEpgRefresh(s.epgRefreshHours, s.epgEnabled)
+    }
+
+    /** True when an enabled guide source was never loaded or is older than the refresh interval. */
+    suspend fun isStale(): Boolean {
+        val s = settings.settings.value
+        if (!s.epgEnabled) return false
+        val now = clock.nowMillis()
+        val interval = s.epgRefreshHours * 3_600_000L
+        return db.sourceDao().epgSources().filter { it.enabled }.any { src ->
+            val last = src.lastSuccessAt
+            last == null || now - last >= interval || last > now
+        }
+    }
+
+    private fun ProgramEntity.toModel() = Program(
+        id = id,
+        channelId = channelId,
+        title = title,
+        subtitle = subtitle,
+        description = description,
+        startMillis = startMs,
+        endMillis = stopMs,
+        category = category,
+        iconUrl = iconUrl,
+    )
+
+    private companion object {
+        const val MINUTE = 60_000L
+        const val CHUNK = 500
+    }
+}
