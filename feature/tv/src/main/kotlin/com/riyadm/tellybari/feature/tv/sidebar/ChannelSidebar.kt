@@ -176,7 +176,8 @@ fun ChannelSidebar(
     BackHandler(enabled = filtersOpen && facetPage != FacetPage.ROOT) { facetPage = FacetPage.ROOT }
     BackHandler(enabled = filtersOpen && facetPage == FacetPage.ROOT && data.lineup.isNotEmpty()) { focusList(lastFocusedId) }
 
-    val listWidth = screenWidth * widthFraction
+    // The configured share of the screen (30-40 %), but never so narrow that names cannot be read on small canvases.
+    val listWidth = (screenWidth * widthFraction).coerceAtLeast(minOf(MIN_LIST_WIDTH, screenWidth * 0.6f))
     val filterWidth = (screenWidth * FILTER_FRACTION).coerceIn(260.dp, 340.dp)
 
     Row(
@@ -291,6 +292,7 @@ fun ChannelSidebar(
 internal enum class FacetPage { ROOT, CATEGORIES, COUNTRIES, LANGUAGES }
 
 private const val FILTER_FRACTION = 0.3f
+private val MIN_LIST_WIDTH = 320.dp
 private const val LINEUP_SETTLE_MS = 120L
 private const val VISIBLE_DEBOUNCE_MS = 150L
 

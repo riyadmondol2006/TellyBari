@@ -78,11 +78,12 @@ fun ChannelBannerView(
             verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg)) {
+                val numberDescription = stringResource(R.string.channel_number, channel.number)
                 Text(
                     text = channel.number.toString(),
                     style = Telly.type.channelNumberHero,
                     color = c.textPrimary,
-                    modifier = Modifier.clearAndSetSemantics { contentDescription = "" },
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = numberDescription },
                 )
                 ChannelLogo(url = channel.logoUrl, name = channel.name, size = 72.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
@@ -94,11 +95,7 @@ fun ChannelBannerView(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.channel_number, channel.number),
-                            style = Telly.type.caption,
-                            color = c.textSecondary,
-                        )
+                        // The big number on the left already says which channel this is.
                         LiveBadge()
                         displayQuality(channel, playback)?.let { QualityBadge(it) }
                         ChannelNotes(channel)
