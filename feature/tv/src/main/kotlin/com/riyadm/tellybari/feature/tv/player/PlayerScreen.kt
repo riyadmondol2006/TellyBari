@@ -421,10 +421,11 @@ fun PlayerScreen(
                 playback = playback,
                 nowMillis = nowMillis,
                 times = times,
-                initialButton = player.controlsFocusedButton,
+                initialButton = player.controlsInitialButton(settings.simpleMode),
                 activityToken = player.controlsActivity,
                 onActivity = { player.controlsActivity++ },
                 onFocusedButton = { player.controlsFocusedButton = it },
+                onActivatedButton = { player.controlsActivatedButton = it },
                 onAutoHide = {
                     if (player.overlay == PlayerOverlay.CONTROLS && player.dialog == null) {
                         player.controlsAutoHiddenAt = SystemClock.uptimeMillis()
@@ -613,9 +614,8 @@ private fun QuickActionsHost(
             tracksKnown = (playback as? PlaybackState.Playing)?.channel?.id == channel?.id,
         ),
         screenWidth = screenWidth,
-        initialItem = remember { player.quickActionsInitialRow(settings.simpleMode) },
+        initialItem = remember { player.quickActionsInitialRow() },
         onFocusedItem = { player.quickFocusedItem = it },
-        onActivatedItem = { player.quickActivatedItem = it },
         refocusToken = player.dialog == null,
         rootGroup = group,
         callbacks = QuickActionsCallbacks(

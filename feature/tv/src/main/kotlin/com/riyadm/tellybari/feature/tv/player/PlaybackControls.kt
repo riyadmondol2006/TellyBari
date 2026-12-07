@@ -84,6 +84,8 @@ fun PlaybackControls(
     legend: List<KeyHint> = emptyList(),
     /** False when there is no other channel: Previous / Next would do nothing, so they are left out. */
     canChangeChannel: Boolean = true,
+    /** A button was activated with OK (remembered for the next open, see [ControlsStart]). */
+    onActivatedButton: (String) -> Unit = {},
 ) {
     val c = Telly.colors
     val playing = (playback as? PlaybackState.Playing)?.takeIf { it.channel.id == channel.id }
@@ -185,7 +187,10 @@ fun PlaybackControls(
                     TellyIconButton(
                         icon = b.icon,
                         contentDescription = b.label,
-                        onClick = b.onClick,
+                        onClick = {
+                            onActivatedButton(b.key)
+                            b.onClick()
+                        },
                         selected = b.selected,
                         size = 64.dp,
                         modifier = Modifier

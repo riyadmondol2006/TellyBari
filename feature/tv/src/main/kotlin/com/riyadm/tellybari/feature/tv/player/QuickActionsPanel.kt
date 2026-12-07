@@ -108,8 +108,6 @@ fun QuickActionsPanel(
     refocusToken: Any? = Unit,
     /** Requesting focus on it puts focus back on the last focused row (used before a dialog closes). */
     rootGroup: FocusRequester = remember { FocusRequester() },
-    /** A row of the main list was activated with OK (remembered for the next open, see [QuickActionsStart]). */
-    onActivatedItem: (String) -> Unit = {},
 ) {
     val c = Telly.colors
     var page by remember { mutableStateOf(QuickPage.ROOT) }
@@ -137,7 +135,7 @@ fun QuickActionsPanel(
                 }, onFocused = {
                     rootFocusKey = it
                     onFocusedItem(it)
-                }, onActivated = onActivatedItem)
+                })
                 QuickPage.AUDIO -> ChoicePage(
                     title = stringResource(R.string.quick_audio),
                     options = listOf(Choice(null, stringResource(R.string.track_auto), data.tracks.audio.none { it.isSelected })) +
@@ -228,7 +226,6 @@ private fun RootPage(
     rootGroup: FocusRequester,
     onOpen: (String, QuickPage) -> Unit,
     onFocused: (String) -> Unit,
-    onActivated: (String) -> Unit,
 ) {
     val ch = data.channel
     val audioSelected = data.tracks.audio.firstOrNull { it.isSelected }
@@ -341,10 +338,7 @@ private fun RootPage(
                 headline = item.label,
                 supporting = item.value,
                 supportingMaxLines = 2,
-                onClick = {
-                    onActivated(item.key)
-                    item.onClick()
-                },
+                onClick = item.onClick,
                 enabled = item.enabled,
                 leading = { Icon(item.icon, contentDescription = null, modifier = Modifier.size(26.dp)) },
                 trailing = if (item.opensPage) {
