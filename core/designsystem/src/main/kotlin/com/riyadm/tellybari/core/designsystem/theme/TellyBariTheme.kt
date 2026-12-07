@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.MotionPreference
 import com.riyadm.tellybari.core.model.ThemeMode
+import com.riyadm.tellybari.core.model.effectiveTextSize
 import androidx.tv.material3.LocalContentColor as TvLocalContentColor
 import androidx.tv.material3.MaterialTheme as TvMaterialTheme
 import androidx.tv.material3.darkColorScheme as tvDarkColorScheme
@@ -31,6 +32,8 @@ data class TellyTheme(
     val isTv: Boolean,
     val simpleMode: Boolean,
     val timeouts: TellyTimeouts = TellyTimeouts(),
+    /** How much the type is scaled (1.0 Normal, 1.15 Large / Simple Mode, 1.3 Extra large), for layouts that adapt. */
+    val textScale: Float = 1f,
 )
 
 val LocalTellyTheme = staticCompositionLocalOf<TellyTheme> { error("Wrap content in TellyBariTheme") }
@@ -46,6 +49,7 @@ object Telly {
     val isTv: Boolean @Composable get() = LocalTellyTheme.current.isTv
     val simpleMode: Boolean @Composable get() = LocalTellyTheme.current.simpleMode
     val timeouts: TellyTimeouts @Composable get() = LocalTellyTheme.current.timeouts
+    val textScale: Float @Composable get() = LocalTellyTheme.current.textScale
 }
 
 /**
@@ -156,7 +160,8 @@ fun buildTheme(settings: AppSettings, isTv: Boolean, systemReducedMotion: Boolea
         MotionPreference.REDUCED -> true
         MotionPreference.FULL -> false
     }
-    val scale = maxOf(settings.textSize.scale, if (simple) 1.15f else 1f)
+    // Simple Mode uses at least Large; Extra large applies when chosen (the larger wins, they do not multiply).
+    val scale = settings.effectiveTextSize().scale
     val baseType = if (isTv) TellyTypeScales.Tv else TellyTypeScales.Mobile
     return TellyTheme(
         colors = colors,
@@ -168,5 +173,6 @@ fun buildTheme(settings: AppSettings, isTv: Boolean, systemReducedMotion: Boolea
         isTv = isTv,
         simpleMode = simple,
         timeouts = if (simple) TellyTimeouts.Simple else TellyTimeouts(),
+        textScale = scale,
     )
 }

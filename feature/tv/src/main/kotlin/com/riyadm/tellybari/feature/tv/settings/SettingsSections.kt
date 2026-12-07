@@ -36,6 +36,7 @@ import com.riyadm.tellybari.core.model.ThemeMode
 import com.riyadm.tellybari.core.model.UiDensity
 import com.riyadm.tellybari.core.model.UpdateState
 import com.riyadm.tellybari.core.model.asksBeforeExit
+import com.riyadm.tellybari.core.model.effectiveTextSize
 import com.riyadm.tellybari.core.model.withConfirmExit
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.appGraph
@@ -488,15 +489,7 @@ private fun appearanceItems(env: SettingsEnv): List<SettingItem> {
         enumChoice("theme", stringResource(R.string.settings_theme), s.theme, {
             stringResource(if (it == ThemeMode.DARK) R.string.theme_dark else R.string.theme_true_black)
         }) { v -> vm.update { it.copy(theme = v) } },
-        enumChoice("textSize", stringResource(R.string.settings_text_size), s.textSize, {
-            stringResource(
-                when (it) {
-                    TextSize.DEFAULT -> R.string.text_default
-                    TextSize.LARGE -> R.string.text_large
-                    TextSize.EXTRA_LARGE -> R.string.text_extra_large
-                },
-            )
-        }) { v -> vm.update { it.copy(textSize = v) } },
+        textSizeChoice(env),
         enumChoice("sidebarWidth", stringResource(R.string.settings_sidebar_width), s.sidebarWidth, {
             stringResource(
                 when (it) {
@@ -546,11 +539,7 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
                 includedBy = included,
             ) { on -> vm.update { it.copy(motion = if (on) MotionPreference.REDUCED else MotionPreference.SYSTEM) } },
         )
-        add(
-            SettingItem.Toggle("largeText", stringResource(R.string.settings_large_text), s.textSize != TextSize.DEFAULT || s.simpleMode, includedBy = included) { on ->
-                vm.update { it.copy(textSize = if (on) TextSize.LARGE else TextSize.DEFAULT) }
-            },
-        )
+        add(textSizeChoice(env))
         add(
             SettingItem.Toggle("longerInfo", stringResource(R.string.settings_longer_overlay), s.infoOverlaySeconds >= LONG_INFO_SECONDS) { on ->
                 vm.update { it.copy(infoOverlaySeconds = if (on) LONG_INFO_SECONDS else AppSettings().infoOverlaySeconds) }
@@ -573,6 +562,41 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
 }
 
 private const val LONG_INFO_SECONDS = 10
+
+/**
+ * Text size: Normal / Large / Extra large (TV review 4, M3), the same row in "Easier to see and use" and Appearance.
+ * It shows the size in use; in Simple Mode, which uses at least Large, Normal is not offered (it would change nothing)
+ * and a line says so.
+ */
+@Composable
+private fun textSizeChoice(env: SettingsEnv): SettingItem.Choice {
+    val s = env.settings
+    @Composable
+    fun label(t: TextSize) = stringResource(
+        when (t) {
+            TextSize.DEFAULT -> R.string.text_default
+            TextSize.LARGE -> R.string.text_large
+            TextSize.EXTRA_LARGE -> R.string.text_extra_large
+        },
+    )
+    val inUse = s.effectiveTextSize()
+    return SettingItem.Choice(
+        key = "textSize",
+        title = stringResource(R.string.settings_text_size),
+        value = label(inUse),
+        options = TextSizeChoice.options(s.simpleMode).map { it.name to label(it) },
+        selectedId = inUse.name,
+        summary = if (s.simpleMode) stringResource(TvR.string.tv_text_size_simple_minimum) else null,
+        onChoose = { id -> env.vm.update { it.copy(textSize = TextSize.valueOf(id)) } },
+    )
+}
+
+/** The text sizes TV offers (TV review 4, M3). */
+object TextSizeChoice {
+    /** Normal, Large, Extra large; in Simple Mode only Large and Extra large (Simple Mode uses at least Large). */
+    fun options(simpleMode: Boolean): List<TextSize> =
+        if (simpleMode) TextSize.entries.filter { it.scale >= TextSize.LARGE.scale } else TextSize.entries
+}
 
 @Composable
 private fun remoteItems(env: SettingsEnv): List<SettingItem> {

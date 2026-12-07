@@ -95,4 +95,6 @@
     <string name="tv_updown_list_now">Up/Down now goes through: %1$s</string>
     <!-- Settings › General, under "Up/Down changes channels in" (which shows the list in use now). -->
     <string name="tv_lineup_at_start">When TellyBari starts: %1$s</string>
+    <!-- Settings › Text size, in Simple Mode (which never uses Normal). -->
+    <string name="tv_text_size_simple_minimum">Simple Mode uses at least Large</string>
 </resources>

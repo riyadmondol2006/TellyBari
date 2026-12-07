@@ -120,6 +120,13 @@ fun AppSettings.asksBeforeExit(isTv: Boolean): Boolean = if (isTv && !confirmExi
 /** The viewer's own "Ask before exiting" choice, remembered as made (so a TV keeps it instead of its default). */
 fun AppSettings.withConfirmExit(on: Boolean): AppSettings = copy(confirmExit = on, confirmExitChosen = true)
 
+/**
+ * The text size in use: Simple Mode uses at least [TextSize.LARGE]; a larger chosen size wins. The two never multiply
+ * (TV review 4, M3).
+ */
+fun AppSettings.effectiveTextSize(): TextSize =
+    if (simpleMode && textSize.scale < TextSize.LARGE.scale) TextSize.LARGE else textSize
+
 @Serializable
 enum class AppLanguage(val tag: String?) { SYSTEM(null), ENGLISH("en"), BENGALI("bn") }
 
