@@ -163,6 +163,13 @@ class WatchViewModel(
     private var allChannelsNoticeFor: ChannelFilter? = null
     /** The list Up/Down followed before Simple Mode put favorites first; restored when Simple Mode is turned off. */
     private var filterBeforeSimpleMode: ChannelFilter? = null
+    /**
+     * The viewer chose another Up/Down list while Simple Mode is on (cleared when Simple Mode is switched): Simple Mode then
+     * no longer puts favourites first by itself ([observeFavoritesInSimpleMode]).
+     */
+    private var listChosenInSimpleMode = false
+    /** Start-up has decided which list Up/Down follow; until then favourites added meanwhile are left to start-up. */
+    private var startupLineupDecided = false
 
     init {
         playback.setChannelSkipHandler { direction ->
@@ -178,6 +185,7 @@ class WatchViewModel(
         observeNetworkFailures()
         observeAutoSkip()
         observeSimpleModeToggle()
+        observeFavoritesInSimpleMode()
         observeCategoriesSetting()
         observeZapList()
         startupJob = viewModelScope.launch { runStartup() }
@@ -206,6 +214,7 @@ class WatchViewModel(
             applyLineupFilter(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID))
             if (onlyForSimpleMode) filterBeforeSimpleMode = ChannelFilter.All
         }
+        startupLineupDecided = true
 
         if (destination == StartDestination.HOME) {
             _state.update { it.copy(startup = StartupState.Ready) }
@@ -526,9 +535,32 @@ class WatchViewModel(
 
     /** The viewer chose the list Up/Down follow. */
     fun setLineupFilter(filter: ChannelFilter) {
-        // Their own choice: turning Simple Mode off later keeps it.
-        if (filter != lineupFilter.value) filterBeforeSimpleMode = null
+        if (filter != lineupFilter.value) {
+            // Their own choice: turning Simple Mode off later keeps it, and Simple Mode no longer puts favourites first.
+            filterBeforeSimpleMode = null
+            if (settings.value.simpleMode) listChosenInSimpleMode = true
+        }
         applyLineupFilter(filter)
+    }
+
+    /**
+     * The channels of [filter] in display order, for a list the viewer is looking at before it is the Up/Down list (the TV
+     * channel list shows a list without changing where Up/Down go, TV review 5 E). A category list is All channels while
+     * categories are off (D42).
+     */
+    fun channelsIn(filter: ChannelFilter): Flow<List<Channel>> =
+        combine(sortMode, settings.map { it.showCategories }.distinctUntilChanged()) { sort, cats -> sort to cats }
+            .flatMapLatest { (sort, cats) -> lineupFlow(CategoryLists.usable(filter, cats), sort) }
+
+    /**
+     * The viewer chose [list] and pressed OK on [channel] in it (TV channel list, a Browse screen): from now on Up/Down go
+     * through that list (D6). Looking at a list never changes them, only this does. Returns the list Up/Down follow from
+     * now on when this changed it — the UI says so once — else null.
+     */
+    fun tuneFromChosenList(channel: Channel, list: ChannelFilter): ChannelFilter? {
+        val before = lineupFilter.value
+        tune(channel, fromFilter = list)
+        return lineupFilter.value.takeIf { it != before }
     }
 
     private fun applyLineupFilter(wanted: ChannelFilter) {
@@ -776,6 +808,7 @@ class WatchViewModel(
         val myFavorites = ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID)
         viewModelScope.launch {
             settings.map { it.simpleMode }.distinctUntilChanged().drop(1).collect { simple ->
+                listChosenInSimpleMode = false
                 if (simple) {
                     if (lineupFilter.value != myFavorites && favorites.observeFavorites(FavoriteGroup.DEFAULT_ID).first().isNotEmpty()) {
                         val before = lineupFilter.value
@@ -788,6 +821,29 @@ class WatchViewModel(
                     if (before != null && lineupFilter.value == myFavorites) applyLineupFilter(before)
                 }
             }
+        }
+    }
+
+    /**
+     * Favourites added while Simple Mode is on (TV review 5 B): as soon as two or more of them work, Up/Down go through
+     * favourites and the viewer is told once — unless the viewer chose another Up/Down list since Simple Mode was switched
+     * on. The state when Simple Mode is switched on (or at start-up) is left to [observeSimpleModeToggle] / start-up.
+     * D31's fallback still applies the other way: favourites Up/Down cannot use make them go through all channels.
+     */
+    private fun observeFavoritesInSimpleMode() {
+        val myFavorites = ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID)
+        viewModelScope.launch {
+            settings.map { it.simpleMode }.distinctUntilChanged()
+                .flatMapLatest { on -> if (on) favorites.observeFavorites(FavoriteGroup.DEFAULT_ID).drop(1) else emptyFlow() }
+                .collect { favs ->
+                    if (!startupLineupDecided || listChosenInSimpleMode || lineupFilter.value == myFavorites) return@collect
+                    val working = favs.count { !it.isBlocked && !it.isTemporarilyUnavailable }
+                    if (working < SIMPLE_MODE_MIN_FAVORITES) return@collect
+                    val before = lineupFilter.value
+                    applyLineupFilter(myFavorites)
+                    if (filterBeforeSimpleMode == null) filterBeforeSimpleMode = before
+                    _events.trySend(WatchEvent.Message(R.string.zap_favorites_now))
+                }
         }
     }
 
@@ -931,6 +987,8 @@ class WatchViewModel(
         const val NUMBER_TIMEOUT_SIMPLE_MS = 5_000L
         const val AUTO_SKIP_DELAY_MS = 6_000L
         const val MAX_AUTO_SKIPS = 5
+        /** Working favourites Simple Mode needs before it puts favourites first by itself (TV review 5 B). */
+        const val SIMPLE_MODE_MIN_FAVORITES = 2
         /** How long the first press after a list became unusable waits for all channels to load. */
         const val ALL_CHANNELS_WAIT_MS = 5_000L
         const val HISTORY_AFTER_MS = 4_000L

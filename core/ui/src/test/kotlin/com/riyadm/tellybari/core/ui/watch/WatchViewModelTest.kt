@@ -942,6 +942,120 @@ class WatchViewModelTest {
         assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
     }
 
+    // --- TV review 5, B: Simple Mode puts favourites added later first, once two of them work --------------------------
+
+    @Test
+    fun simpleMode_favoritesAddedLater_upDownSwitchToThemAtTheSecondWorkingOne_sayingSoOnce() = runTest(dispatcher) {
+        val e = Env(AppSettings(simpleMode = true))
+        e.seed(6)
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        val events = mutableListOf<WatchEvent>()
+        backgroundScope.launch { vm.events.toList(events) }
+        runCurrent()
+        assertEquals("no favourites yet", ChannelFilter.All, vm.state.value.lineupFilter)
+
+        vm.toggleFavorite(channel(3))
+        runCurrent()
+        assertEquals("one favourite is not enough to change between", ChannelFilter.All, vm.state.value.lineupFilter)
+
+        vm.toggleFavorite(channel(5))
+        runCurrent()
+        assertEquals(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID), vm.state.value.lineupFilter)
+        assertFalse(vm.state.value.zapsThroughAllChannels)
+        vm.toggleFavorite(channel(6))
+        runCurrent()
+        assertEquals("said once", 1, messages(events).count { it == R.string.zap_favorites_now })
+
+        // Simple Mode off goes back to the list used before.
+        e.settings.settings.value = e.settings.settings.value.copy(simpleMode = false)
+        runCurrent()
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+    }
+
+    @Test
+    fun simpleMode_favoritesThatDoNotWork_doNotCount() = runTest(dispatcher) {
+        val e = Env(AppSettings(simpleMode = true))
+        e.store.channels.value = (1L..6L).map { id -> channel(id).copy(isTemporarilyUnavailable = id == 4L) }
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        vm.toggleFavorite(channel(2))
+        vm.toggleFavorite(channel(4))
+        runCurrent()
+        assertEquals("only one of the two works", ChannelFilter.All, vm.state.value.lineupFilter)
+        vm.toggleFavorite(channel(5))
+        runCurrent()
+        assertEquals(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID), vm.state.value.lineupFilter)
+    }
+
+    @Test
+    fun simpleMode_aListTheViewerChose_isKeptWhenFavoritesAreAdded() = runTest(dispatcher) {
+        val e = Env(AppSettings(simpleMode = true, showCategories = true))
+        e.store.channels.value = (1L..6L).map { id -> channel(id, categories = listOf("news")) }
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        val events = mutableListOf<WatchEvent>()
+        backgroundScope.launch { vm.events.toList(events) }
+        runCurrent()
+        vm.tuneFromChosenList(channel(2), ChannelFilter.Category("news"))
+        runCurrent()
+        vm.toggleFavorite(channel(3))
+        vm.toggleFavorite(channel(4))
+        runCurrent()
+        assertEquals(ChannelFilter.Category("news"), vm.state.value.lineupFilter)
+        assertFalse(R.string.zap_favorites_now in messages(events))
+
+        // Switching Simple Mode off and on again starts over: favourites first (they already exist).
+        e.settings.settings.value = e.settings.settings.value.copy(simpleMode = false)
+        runCurrent()
+        e.settings.settings.value = e.settings.settings.value.copy(simpleMode = true)
+        runCurrent()
+        assertEquals(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID), vm.state.value.lineupFilter)
+    }
+
+    @Test
+    fun outsideSimpleMode_addingFavorites_neverChangesUpDown() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(6)
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        vm.toggleFavorite(channel(2))
+        vm.toggleFavorite(channel(3))
+        vm.toggleFavorite(channel(4))
+        runCurrent()
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+    }
+
+    // --- TV review 5, E: looking at a list never changes Up/Down; OK on a channel in it does ------------------------
+
+    @Test
+    fun channelsIn_showsAListWithoutChangingUpDown_tuneFromChosenListSwitches() = runTest(dispatcher) {
+        val e = Env(AppSettings(showCategories = true))
+        e.store.channels.value = (1L..6L).map { id -> channel(id, categories = if (id % 2 == 0L) listOf("news") else emptyList()) }
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        val news = mutableListOf<List<Long>>()
+        backgroundScope.launch { vm.channelsIn(ChannelFilter.Category("news")).collect { list -> news += list.map { it.id } } }
+        runCurrent()
+        assertEquals(listOf(2L, 4L, 6L), news.last())
+        assertEquals("looking changes nothing", ChannelFilter.All, vm.state.value.lineupFilter)
+
+        val switched = vm.tuneFromChosenList(channel(4, categories = listOf("news")), ChannelFilter.Category("news"))
+        runCurrent()
+        assertEquals(ChannelFilter.Category("news"), switched)
+        assertEquals(ChannelFilter.Category("news"), vm.state.value.lineupFilter)
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertEquals(6L, vm.state.value.channel?.id)
+
+        // OK on a channel of the list Up/Down already use: nothing changes, nothing to say.
+        assertNull(vm.tuneFromChosenList(channel(2, categories = listOf("news")), ChannelFilter.Category("news")))
+    }
+
     // --- TV review 4, M2: tuning from the guide keeps the Up/Down list when it has the channel -----------------------
 
     @Test
