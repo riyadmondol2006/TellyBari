@@ -117,7 +117,11 @@ fun ChannelNotes(channel: Channel, modifier: Modifier = Modifier) {
         if (channel.isTemporarilyUnavailable) add(stringResource(UiR.string.channel_temporarily_unavailable) to TellyIcons.Warning)
     }
     if (notes.isEmpty()) return
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm), verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
+    FlowRow(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+        verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs),
+    ) {
         for ((text, icon) in notes) TellyBadge(text = text, icon = icon, tone = TellyBadgeTone.Warning)
     }
 }

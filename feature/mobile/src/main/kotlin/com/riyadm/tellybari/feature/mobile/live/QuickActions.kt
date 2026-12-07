@@ -132,7 +132,11 @@ fun QuickActionsRow(
         if (!simple) QuickActionTile(TellyIcons.AspectRatio, stringResource(UiR.string.quick_aspect), { onOpen(QuickSheet.PICTURE) })
         QuickActionTile(
             icon = TellyIcons.SleepTimer,
-            label = if (sleepLeft != null) stringResource(UiR.string.sleep_remaining, sleepLeft) else stringResource(UiR.string.quick_sleep),
+            label = if (sleepLeft != null) {
+                stringResource(UiR.string.sleep_remaining, sleepLeft)
+            } else {
+                stringResource(UiR.string.quick_sleep)
+            },
             onClick = { onOpen(QuickSheet.SLEEP) },
         )
         QuickActionTile(TellyIcons.Info, stringResource(UiR.string.quick_channel_info), { onOpen(QuickSheet.INFO) })
@@ -367,7 +371,11 @@ private fun SleepSheet(vm: WatchViewModel, onDismiss: () -> Unit) {
         ) {
             for (minutes in SleepChoices) {
                 TellyListItem(
-                    headline = if (minutes == 0) stringResource(UiR.string.sleep_off) else resources.getQuantityString(UiR.plurals.sleep_minutes, minutes, minutes),
+                    headline = if (minutes == 0) {
+                        stringResource(UiR.string.sleep_off)
+                    } else {
+                        resources.getQuantityString(UiR.plurals.sleep_minutes, minutes, minutes)
+                    },
                     selected = if (minutes == 0) state.sleepTimerEndsAt == null else null,
                     onClick = {
                         vm.setSleepTimer(minutes)

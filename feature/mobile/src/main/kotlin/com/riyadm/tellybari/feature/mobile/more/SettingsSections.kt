@@ -164,7 +164,8 @@ fun countryChoices(countries: List<Facet>, locale: Locale): List<Choice<String?>
     return countries
         .map { f ->
             val flag = Labels.flagEmoji(f.id)
-            Choice<String?>(f.id, (if (flag.isEmpty()) "" else "$flag  ") + Labels.countryName(f.id, locale)) to Labels.countryName(f.id, locale)
+            val name = Labels.countryName(f.id, locale)
+            Choice<String?>(f.id, (if (flag.isEmpty()) "" else "$flag  ") + name) to name
         }
         .sortedWith { a, b -> collator.compare(a.second, b.second) }
         .map { it.first }
@@ -172,7 +173,9 @@ fun countryChoices(countries: List<Facet>, locale: Locale): List<Choice<String?>
 
 fun languageChoices(languages: List<Facet>, locale: Locale): List<Choice<String?>> {
     val collator = Collator.getInstance(locale)
-    return languages.map { Choice<String?>(it.id, Labels.languageName(it.id, locale)) }.sortedWith { a, b -> collator.compare(a.label, b.label) }
+    return languages
+        .map { Choice<String?>(it.id, Labels.languageName(it.id, locale)) }
+        .sortedWith { a, b -> collator.compare(a.label, b.label) }
 }
 
 /** Picks the channel that plays at start: search all channels, or choose among favorites. */
@@ -359,13 +362,21 @@ fun ChannelsSettings(s: SettingsContext) {
         )
         ActionRow(
             title = stringResource(UiR.string.settings_hidden_channels),
-            summary = if (hidden.isEmpty()) stringResource(UiR.string.settings_none_hidden) else res.getQuantityString(UiR.plurals.channel_count, hidden.size, hidden.size),
+            summary = if (hidden.isEmpty()) {
+                stringResource(UiR.string.settings_none_hidden)
+            } else {
+                res.getQuantityString(UiR.plurals.channel_count, hidden.size, hidden.size)
+            },
             icon = TellyIcons.EyeOff,
             onClick = { s.nav.push(MoreRoute.HIDDEN_CHANNELS) },
         )
         ActionRow(
             title = stringResource(UiR.string.settings_blocked_channels),
-            summary = if (blocked.isEmpty()) stringResource(UiR.string.settings_none_blocked) else res.getQuantityString(UiR.plurals.channel_count, blocked.size, blocked.size),
+            summary = if (blocked.isEmpty()) {
+                stringResource(UiR.string.settings_none_blocked)
+            } else {
+                res.getQuantityString(UiR.plurals.channel_count, blocked.size, blocked.size)
+            },
             icon = TellyIcons.Block,
             onClick = { s.nav.push(MoreRoute.BLOCKED_CHANNELS) },
         )
@@ -722,13 +733,19 @@ fun ParentalSettings(s: SettingsContext) {
                     TellyListItem(
                         headline = categoryLabel(facet.id),
                         onClick = {
-                            s.update { it.copy(restrictedCategories = if (checked) it.restrictedCategories - facet.id else it.restrictedCategories + facet.id) }
+                            s.update {
+                                val set = it.restrictedCategories
+                                it.copy(restrictedCategories = if (checked) set - facet.id else set + facet.id)
+                            }
                         },
                         leading = {
                             Checkbox(
                                 checked = checked,
                                 onCheckedChange = null,
-                                colors = CheckboxDefaults.colors(checkedColor = Telly.colors.accent, checkmarkColor = Telly.colors.onAccent),
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = Telly.colors.accent,
+                                    checkmarkColor = Telly.colors.onAccent,
+                                ),
                             )
                         },
                     )

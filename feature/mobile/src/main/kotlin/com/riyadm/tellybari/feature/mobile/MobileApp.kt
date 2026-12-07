@@ -317,9 +317,20 @@ fun MobileApp() {
                 holder.SaveableStateProvider(app.tab) {
                     when (app.tab) {
                         MobileTab.LIVE -> LiveTvScreen(vm = vm, geometry = g, nav = nav)
-                        MobileTab.CHANNELS -> ChannelsScreen(vm = vm, padding = g.contentPadding, nav = nav, belowContent = (h - g.contentRect.bottom).dp)
+                        MobileTab.CHANNELS -> ChannelsScreen(
+                            vm = vm,
+                            padding = g.contentPadding,
+                            nav = nav,
+                            belowContent = (h - g.contentRect.bottom).dp,
+                        )
                         MobileTab.FAVORITES -> FavoritesScreen(vm = vm, padding = g.contentPadding, nav = nav, showMessage = showMessage)
-                        MobileTab.GUIDE -> GuideScreen(vm = vm, guideVm = guideVm, settingsVm = settingsVm, padding = g.contentPadding, nav = nav)
+                        MobileTab.GUIDE -> GuideScreen(
+                            vm = vm,
+                            guideVm = guideVm,
+                            settingsVm = settingsVm,
+                            padding = g.contentPadding,
+                            nav = nav,
+                        )
                         MobileTab.MORE -> MoreScreen(
                             vm = vm,
                             settingsVm = settingsVm,

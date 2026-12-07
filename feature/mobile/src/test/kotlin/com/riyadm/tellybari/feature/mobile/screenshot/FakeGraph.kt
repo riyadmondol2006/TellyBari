@@ -155,7 +155,11 @@ class FakeGraph(
         }
 
         override fun observeSources(): Flow<List<PlaylistSource>> =
-            flowOf(listOf(PlaylistSource(PlaylistSource.DEFAULT_ID, PlaylistSource.DEFAULT_NAME, PlaylistSource.DEFAULT_URL, isBuiltIn = true)))
+            flowOf(
+                listOf(
+                    PlaylistSource(PlaylistSource.DEFAULT_ID, PlaylistSource.DEFAULT_NAME, PlaylistSource.DEFAULT_URL, isBuiltIn = true),
+                ),
+            )
 
         override suspend fun addSource(name: String, url: String) = Result.failure<PlaylistSource>(UnsupportedOperationException())
         override suspend fun removeSource(id: Long) = Unit
@@ -176,7 +180,8 @@ class FakeGraph(
 
         override fun observeNowPlaying(channelIds: Collection<Long>): Flow<Map<Long, Program>> {
             val t = now()
-            return flowOf(all().filterKeys { it in channelIds }.mapNotNull { (k, v) -> v.firstOrNull { it.isLiveAt(t) }?.let { k to it } }.toMap())
+            val live = all().filterKeys { it in channelIds }.mapNotNull { (k, v) -> v.firstOrNull { it.isLiveAt(t) }?.let { k to it } }
+            return flowOf(live.toMap())
         }
 
         override fun observePrograms(channelIds: Collection<Long>, fromMillis: Long, toMillis: Long) =
@@ -215,12 +220,15 @@ class FakeGraph(
         override suspend fun createGroup(name: String) = FavoriteGroup(3, name, 2)
         override suspend fun renameGroup(groupId: Long, name: String) = Unit
         override suspend fun deleteGroup(groupId: Long) = Unit
-        override suspend fun groupsOf(channelId: Long): Set<Long> = if (channelId in favIds.value) setOf(FavoriteGroup.DEFAULT_ID) else emptySet()
+        override suspend fun groupsOf(channelId: Long): Set<Long> =
+            if (channelId in favIds.value) setOf(FavoriteGroup.DEFAULT_ID) else emptySet()
     }
 
     override val history = object : HistoryRepository {
         override fun observeRecent(limit: Int): Flow<List<Channel>> =
-            combine(hist, favIds) { ids, _ -> ids.mapNotNull { id -> channelList.firstOrNull { it.id == id }?.let(::decorate) }.take(limit) }
+            combine(hist, favIds) { ids, _ ->
+                ids.mapNotNull { id -> channelList.firstOrNull { it.id == id }?.let(::decorate) }.take(limit)
+            }
 
         override suspend fun recordWatched(channelId: Long) = Unit
         override suspend fun lastWatched(): Channel? = hist.value.firstOrNull()?.let { id -> channelList.firstOrNull { it.id == id } }

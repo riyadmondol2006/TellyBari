@@ -19,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -92,7 +93,7 @@ fun BlockedChannelsPage(s: SettingsContext) {
 }
 
 @Composable
-private fun ManagedChannelRow(channel: Channel, action: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onAction: () -> Unit) {
+private fun ManagedChannelRow(channel: Channel, action: String, icon: ImageVector, onAction: () -> Unit) {
     TellyListItem(
         headline = channel.name,
         onClick = onAction,
@@ -268,7 +269,12 @@ fun DiagnosticsPage(s: SettingsContext, vm: WatchViewModel) {
                     Text(value, style = Telly.type.bodyStrong, color = Telly.colors.textPrimary)
                 }
             }
-            Text(stringResource(UiR.string.diag_log), style = Telly.type.title, color = Telly.colors.textPrimary, modifier = Modifier.padding(top = Telly.spacing.md))
+            Text(
+                stringResource(UiR.string.diag_log),
+                style = Telly.type.title,
+                color = Telly.colors.textPrimary,
+                modifier = Modifier.padding(top = Telly.spacing.md),
+            )
             if (d.log.isEmpty()) Text(stringResource(UiR.string.diag_none), style = Telly.type.body, color = Telly.colors.textSecondary)
             for (line in d.log.asReversed()) {
                 Text(line, style = Telly.type.caption, color = Telly.colors.textSecondary)

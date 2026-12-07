@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,20 +98,26 @@ private fun MoreRoot(s: SettingsContext) {
                 .fillMaxWidth()
                 .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.lg),
         )
-        ActionRow(stringResource(UiR.string.home_title), icon = TellyIcons.Home, summary = stringResource(R.string.mobile_home_summary), onClick = { s.nav.push(MoreRoute.HOME) })
+        ActionRow(
+            stringResource(UiR.string.home_title),
+            icon = TellyIcons.Home,
+            summary = stringResource(R.string.mobile_home_summary),
+            onClick = { s.nav.push(MoreRoute.HOME) },
+        )
         SettingsSection(stringResource(UiR.string.settings_title))
-        ActionRow(stringResource(UiR.string.settings_section_general), icon = TellyIcons.Settings, onClick = { s.nav.push(MoreRoute.GENERAL) })
-        if (!hideTechnical) {
-            ActionRow(stringResource(UiR.string.settings_section_playback), icon = TellyIcons.Play, onClick = { s.nav.push(MoreRoute.PLAYBACK) })
+        val section: @Composable (Int, ImageVector, MoreRoute) -> Unit = { label, icon, route ->
+            ActionRow(stringResource(label), icon = icon, onClick = { s.nav.push(route) })
         }
-        ActionRow(stringResource(UiR.string.settings_section_channels), icon = TellyIcons.ChannelList, onClick = { s.nav.push(MoreRoute.CHANNELS) })
-        ActionRow(stringResource(UiR.string.settings_section_appearance), icon = TellyIcons.Tv, onClick = { s.nav.push(MoreRoute.APPEARANCE) })
-        ActionRow(stringResource(UiR.string.settings_section_accessibility), icon = TellyIcons.Accessibility, onClick = { s.nav.push(MoreRoute.ACCESSIBILITY) })
-        ActionRow(stringResource(UiR.string.settings_section_gestures), icon = TellyIcons.Tune, onClick = { s.nav.push(MoreRoute.GESTURES) })
-        ActionRow(stringResource(UiR.string.settings_section_guide), icon = TellyIcons.Guide, onClick = { s.nav.push(MoreRoute.GUIDE) })
-        ActionRow(stringResource(UiR.string.settings_section_parental), icon = TellyIcons.Lock, onClick = { s.nav.push(MoreRoute.PARENTAL) })
+        section(UiR.string.settings_section_general, TellyIcons.Settings, MoreRoute.GENERAL)
+        if (!hideTechnical) section(UiR.string.settings_section_playback, TellyIcons.Play, MoreRoute.PLAYBACK)
+        section(UiR.string.settings_section_channels, TellyIcons.ChannelList, MoreRoute.CHANNELS)
+        section(UiR.string.settings_section_appearance, TellyIcons.Tv, MoreRoute.APPEARANCE)
+        section(UiR.string.settings_section_accessibility, TellyIcons.Accessibility, MoreRoute.ACCESSIBILITY)
+        section(UiR.string.settings_section_gestures, TellyIcons.Tune, MoreRoute.GESTURES)
+        section(UiR.string.settings_section_guide, TellyIcons.Guide, MoreRoute.GUIDE)
+        section(UiR.string.settings_section_parental, TellyIcons.Lock, MoreRoute.PARENTAL)
         if (!hideTechnical) {
-            ActionRow(stringResource(UiR.string.settings_section_advanced), icon = TellyIcons.Settings, onClick = { s.nav.push(MoreRoute.ADVANCED) })
+            section(UiR.string.settings_section_advanced, TellyIcons.Settings, MoreRoute.ADVANCED)
         } else {
             SettingsNote(stringResource(R.string.mobile_technical_hidden))
         }

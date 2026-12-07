@@ -18,7 +18,13 @@ data class GestureConfig(
     val edgePanel: Boolean,
 ) {
     companion object {
-        val Disabled = GestureConfig(enabled = false, swipeToZap = false, brightnessVolume = false, doubleTapToFavorite = false, edgePanel = false)
+        val Disabled = GestureConfig(
+            enabled = false,
+            swipeToZap = false,
+            brightnessVolume = false,
+            doubleTapToFavorite = false,
+            edgePanel = false,
+        )
     }
 }
 

@@ -54,7 +54,12 @@ fun LiveTvScreen(vm: WatchViewModel, geometry: MobileGeometry, nav: MobileNav) {
         HomeContent(
             vm = vm,
             nav = nav,
-            contentPadding = PaddingValues(start = pad.left.dp, top = pad.top.dp, end = pad.right.dp, bottom = pad.bottom.dp + Telly.spacing.lg),
+            contentPadding = PaddingValues(
+                start = pad.left.dp,
+                top = pad.top.dp,
+                end = pad.right.dp,
+                bottom = pad.bottom.dp + Telly.spacing.lg,
+            ),
             showWelcome = true,
         )
         return

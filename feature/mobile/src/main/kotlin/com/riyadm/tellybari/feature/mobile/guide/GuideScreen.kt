@@ -140,7 +140,12 @@ fun GuideScreen(
                 .padding(Telly.spacing.xl),
             verticalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
         ) {
-            Text(stringResource(UiR.string.guide_title), style = Telly.type.headline, color = c.textPrimary, modifier = Modifier.semantics { heading() })
+            Text(
+                stringResource(UiR.string.guide_title),
+                style = Telly.type.headline,
+                color = c.textPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
             Text(stringResource(R.string.mobile_guide_off), style = Telly.type.body, color = c.textSecondary)
             TellyButton(text = stringResource(R.string.mobile_turn_on), onClick = { settingsVm.update { it.copy(epgEnabled = true) } })
         }
@@ -163,7 +168,9 @@ fun GuideScreen(
             .padding(start = padding.left.dp, top = padding.top.dp, end = padding.right.dp),
     ) {
         // --- header ---------------------------------------------------------------------------------------------
-        val currentDay by remember(g.zone) { derivedStateOf { GuideMath.dayOffset(viewStart.toLong() + HOUR_MS / 2, System.currentTimeMillis(), g.zone) } }
+        val currentDay by remember(g.zone) {
+            derivedStateOf { GuideMath.dayOffset(viewStart.toLong() + HOUR_MS / 2, System.currentTimeMillis(), g.zone) }
+        }
         val dayLabel: @Composable (Int) -> String = { day ->
             when (day) {
                 0 -> stringResource(UiR.string.guide_today)
@@ -209,7 +216,12 @@ fun GuideScreen(
                     .padding(start = Telly.spacing.lg, end = Telly.spacing.xs, top = Telly.spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TellyFilterChip(label = dayLabel(currentDay), selected = false, leadingIcon = TellyIcons.Calendar, onClick = { dayPicker = true })
+                TellyFilterChip(
+                    label = dayLabel(currentDay),
+                    selected = false,
+                    leadingIcon = TellyIcons.Calendar,
+                    onClick = { dayPicker = true },
+                )
                 filters(Modifier.weight(1f))
                 timeButtons()
             }
@@ -249,7 +261,12 @@ fun GuideScreen(
                 horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
             ) {
                 for (day in 0..3) {
-                    TellyFilterChip(label = dayLabel(day), selected = currentDay == day, leadingIcon = TellyIcons.Calendar, onClick = { pickDay(day) })
+                    TellyFilterChip(
+                        label = dayLabel(day),
+                        selected = currentDay == day,
+                        leadingIcon = TellyIcons.Calendar,
+                        onClick = { pickDay(day) },
+                    )
                 }
             }
             filters(Modifier.padding(vertical = Telly.spacing.xs))
@@ -549,7 +566,14 @@ private fun ProgramBlock(
         Column(Modifier.offset { IntOffset(textShift(), 0) }) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
                 if (live) LiveBadge()
-                if (reminder) Icon(TellyIcons.Bell, contentDescription = stringResource(UiR.string.reminder_set), tint = c.accentBright, modifier = Modifier.size(14.dp))
+                if (reminder) {
+                    Icon(
+                        TellyIcons.Bell,
+                        contentDescription = stringResource(UiR.string.reminder_set),
+                        tint = c.accentBright,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
                 Text(
                     fmt.time(program.startMillis),
                     style = Telly.type.label,
@@ -627,8 +651,9 @@ private fun ProgramSheet(
                     style = TellyButtonStyle.Primary,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
+                        val permission = Manifest.permission.POST_NOTIFICATIONS
                         val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+                            ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
                         when {
                             hasReminder -> onToggleReminder()
                             !granted -> launcher.launch(Manifest.permission.POST_NOTIFICATIONS)

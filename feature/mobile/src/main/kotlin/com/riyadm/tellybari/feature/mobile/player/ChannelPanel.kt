@@ -48,6 +48,7 @@ import com.riyadm.tellybari.core.designsystem.component.fullScrim
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
@@ -110,7 +111,7 @@ private fun PanelContent(vm: WatchViewModel, modifier: Modifier, onClose: () -> 
     val listState = rememberLazyListState()
     val nowPlaying by rememberNowPlaying(vm, listState, settings.epgEnabled)
     val currentId = state.channel?.id
-    val groupName = (state.lineupFilter as? com.riyadm.tellybari.core.model.ChannelFilter.Favorites)?.let { f ->
+    val groupName = (state.lineupFilter as? ChannelFilter.Favorites)?.let { f ->
         groups.firstOrNull { it.id == f.groupId }?.name
     }
 
@@ -154,7 +155,7 @@ private fun PanelContent(vm: WatchViewModel, modifier: Modifier, onClose: () -> 
         if (lineup.isEmpty()) {
             Text(
                 text = stringResource(
-                    if (state.lineupFilter is com.riyadm.tellybari.core.model.ChannelFilter.Favorites) UiR.string.favorites_empty else UiR.string.list_empty,
+                    if (state.lineupFilter is ChannelFilter.Favorites) UiR.string.favorites_empty else UiR.string.list_empty,
                 ),
                 style = Telly.type.body,
                 color = c.textSecondary,

@@ -169,7 +169,9 @@ fun ChannelsScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, belowCo
                 item(key = "header", contentType = "header") {
                     SectionHeader(
                         title = filterLabel(filter, groupName),
-                        supporting = if (lineup.isNotEmpty()) resources.getQuantityString(UiR.plurals.channel_count, lineup.size, lineup.size) else null,
+                        supporting = lineup.size.takeIf { it > 0 }?.let { n ->
+                            resources.getQuantityString(UiR.plurals.channel_count, n, n)
+                        },
                         modifier = Modifier.padding(horizontal = Telly.spacing.md),
                     )
                 }

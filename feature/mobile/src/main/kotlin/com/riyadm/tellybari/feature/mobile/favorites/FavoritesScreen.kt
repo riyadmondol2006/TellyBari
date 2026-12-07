@@ -227,7 +227,9 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
         )
         if (order.isEmpty()) {
             Text(
-                text = stringResource(if (selectedId == FavoriteGroup.DEFAULT_ID) R.string.mobile_favorites_empty else R.string.mobile_group_empty),
+                text = stringResource(
+                    if (selectedId == FavoriteGroup.DEFAULT_ID) R.string.mobile_favorites_empty else R.string.mobile_group_empty,
+                ),
                 style = Telly.type.body,
                 color = c.textSecondary,
                 modifier = Modifier.padding(Telly.spacing.xl),

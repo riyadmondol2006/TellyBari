@@ -8,7 +8,13 @@ import org.junit.Test
 
 class GestureMathTest {
 
-    private val all = GestureConfig(enabled = true, swipeToZap = true, brightnessVolume = true, doubleTapToFavorite = true, edgePanel = true)
+    private val all = GestureConfig(
+        enabled = true,
+        swipeToZap = true,
+        brightnessVolume = true,
+        doubleTapToFavorite = true,
+        edgePanel = true,
+    )
     private val zapOnly = all.copy(brightnessVolume = false)
     private val adjustOnly = all.copy(swipeToZap = false)
 
@@ -35,10 +41,13 @@ class GestureMathTest {
         assertNull(GestureMath.zoneFor(500f, 0f, all))
     }
 
+    private fun swipe(dx: Float, dy: Float, vy: Float) =
+        GestureMath.classifySwipe(dx, dy, vy, distanceThreshold = 150f, velocityThreshold = 2000f)
+
     @Test
     fun swipeUp_isNextChannel_swipeDown_isPrevious() {
-        assertEquals(ZapSwipe.NEXT, GestureMath.classifySwipe(dx = 5f, dy = -200f, velocityY = -100f, distanceThreshold = 150f, velocityThreshold = 2000f))
-        assertEquals(ZapSwipe.PREVIOUS, GestureMath.classifySwipe(dx = -5f, dy = 200f, velocityY = 100f, distanceThreshold = 150f, velocityThreshold = 2000f))
+        assertEquals(ZapSwipe.NEXT, swipe(5f, -200f, -100f))
+        assertEquals(ZapSwipe.PREVIOUS, swipe(-5f, 200f, 100f))
     }
 
     @Test
@@ -56,8 +65,8 @@ class GestureMathTest {
 
     @Test
     fun diagonalOrHorizontalSwipe_doesNothing() {
-        assertEquals(ZapSwipe.NONE, GestureMath.classifySwipe(dx = 300f, dy = -200f, velocityY = -100f, distanceThreshold = 150f, velocityThreshold = 2000f))
-        assertEquals(ZapSwipe.NONE, GestureMath.classifySwipe(dx = 190f, dy = -200f, velocityY = -100f, distanceThreshold = 150f, velocityThreshold = 2000f))
+        assertEquals(ZapSwipe.NONE, swipe(300f, -200f, -100f))
+        assertEquals(ZapSwipe.NONE, swipe(190f, -200f, -100f))
     }
 
     @Test

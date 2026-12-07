@@ -171,7 +171,10 @@ fun ChannelBannerOverlay(banner: ChannelBanner, nowNext: NowNext, settings: AppS
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                     if (fullscreen) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             LiveBadge()
                             channel.qualityLabel?.let { QualityBadge(it) }
                         }
@@ -358,7 +361,8 @@ fun diagnosticsLines(d: com.riyadm.tellybari.core.playback.PlaybackDiagnostics):
     val none = stringResource(UiR.string.diag_none)
     return listOf(
         stringResource(UiR.string.diag_source) to (redactUrl(d.streamUrl) ?: none),
-        stringResource(UiR.string.diag_attempt) to if (d.streamCount > 0) "${d.streamIndex + 1}/${d.streamCount} · ${d.attempt + 1}" else none,
+        stringResource(UiR.string.diag_attempt) to
+            if (d.streamCount > 0) "${d.streamIndex + 1}/${d.streamCount} · ${d.attempt + 1}" else none,
         stringResource(UiR.string.diag_startup) to (d.lastStartupLatencyMs?.let { "$it ms" } ?: none),
         stringResource(UiR.string.diag_resolution) to (d.resolution ?: none),
         stringResource(UiR.string.diag_codecs) to listOfNotNull(d.videoCodec, d.audioCodec).joinToString(" / ").ifEmpty { none },
