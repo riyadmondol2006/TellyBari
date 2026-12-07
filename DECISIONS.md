@@ -63,3 +63,19 @@ Web search found no existing product named "TellyBari". Adjacent names exist: *T
 in Bari with an iOS app), *Telly* (US free smart-TV company; Czech IPTV service Telly s.r.o.). "Telly" is a
 common English word for television. Not judged a blocking conflict; a formal trademark search is on the
 release checklist before any public release.
+
+### D14 — A failed channel keeps the fullscreen remote (2026-12-07)
+The "channel not working" panel has no buttons. Up/Down change channel, Left/Right/Menu do what they do in
+fullscreen, OK means Try again, digits type a number, Back leaves a small status strip. The panel shows the keys
+as large chips instead. Reason: elderly-viewer reviews found focusable Try again / Next channel buttons created a
+second remote model (Left/Right moved between buttons instead of opening the list/options). The "nothing playing"
+panel keeps its two buttons (it has no channel to retry).
+
+### D15 — Simple Mode zaps once per physical press (2026-12-07)
+In Simple Mode every channel key (D-pad Up/Down, CH+/CH−, Page Up/Down) acts on the first KEY_DOWN only; auto-repeat
+is ignored so a key held by a trembling hand changes one channel. Normal mode keeps auto-repeat zapping (D7).
+
+### D16 — The guide starts on the viewer's own channels (2026-12-07)
+The guide opens on Favorites when there are any, else Recently watched, else the current Up/Down list, and offers a
+list button to switch. `GuideUiState.channelsFilter` (additive) says which list the loaded rows belong to so the
+guide can position itself on the right rows.

@@ -44,17 +44,35 @@ shown in the app (AGENTS.md rule 6).
 - **The video keeps playing under Home, Guide, Settings and Search** (they are opaque, so it is not visible); HOME /
   leaving the app stops playback.
 - **Sleep-timer "minutes left"** in quick actions is rounded to the nearest minute.
+- **Simple Mode's automatic skip** starts only for a failure that happens while Simple Mode is on (a channel that had
+  already failed before Simple Mode was switched on keeps its panel until OK / Up / Down). Any key cancels the countdown,
+  including keys that do nothing else on that screen.
+- **Home is no longer in Options** (the Options order now follows the review); it stays in Settings › General › "Open
+  the home screen", in the start-up setting and in any remappable button.
+- **The guide opens on Favorites when there are any** (else Recently watched, else the current list). The list button
+  in the guide header switches to the current list or All channels for that visit; tuning from the guide makes that
+  list the Up/Down lineup, as before.
+- **640 × 360 dp canvases (1280 × 720 at 320 dpi):** the guide hides its header clock, shows one summary line and about
+  two channel rows; Settings uses a text-only section list. Nothing essential is cut, but the guide is cramped.
 - **Emulator only:** after changing the display size at runtime (`adb shell wm size` / `wm density`) the Google TV
-  emulator once kept a stale video layer and stopped delivering D-pad events to the app (they did not appear in the
-  input dispatcher's queue); a cold boot fixed it. Cause not determined; not seen with a fixed display size.
+  emulator has twice stopped delivering D-pad arrow events to the app (Menu, digits, OK and Back still arrived); a
+  cold boot fixed it both times, and arrows kept working through later activity restarts. Cause not determined; not
+  seen with a fixed display size.
+- **`:core:designsystem` screenshot baselines** (10 TV/phone renders: badges, cards, chips, feedback, headers, icons,
+  list rows ×2, scrims ×2) no longer match since the larger TV caption/label type, lighter TV secondary text and darker
+  scrims (commit 68fb7d7); they need re-recording by the owner of that change. The same 10 differ with or without the
+  additive `TellyListItem` parameters added for the TV fixes.
 
 ### Not tested (see docs/tv-ui.md › Testing)
 - Real Android TV / Google TV hardware and physical remotes (true auto-repeat timing, CH+/CH−, Guide, Last-channel and
   media keys from a real remote), 4K output, Android 8–12 TVs.
 - TalkBack on TV.
 - The notification-permission dialog for reminders (the permission was already granted on the emulator image).
-- A real document picker; favourite-group create/rename/delete/reorder; custom channel numbers; adding channel lists
-  and guide sources by URL; the sleep timer running out (goodnight screen); the playback-details overlay.
+- A real document picker; favourite-group create/rename/delete/reorder; custom channel numbers; adding guide sources by
+  URL (adding / deleting channel lists by URL was tested on 2026-12-07); the sleep timer running out (goodnight
+  screen); the playback-details overlay.
+- 720p at tvdpi (1280 × 720 at 213 dpi) on the emulator for the 2026-12-07 changes (only the 320 dpi variant and the
+  960 × 540 dp Roborazzi renders were checked); Bengali at 640 × 360 dp.
 
 ## Phone / tablet interface (`:feature:mobile`)
 

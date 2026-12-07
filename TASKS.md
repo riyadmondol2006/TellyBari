@@ -17,7 +17,7 @@ Status: ✅ done · 🔄 in progress · ⏳ pending · ⚠️ needs attention
 
 ## Integration & quality
 - ⏳ Merge UI branches, full build, lint review
-- 🔄 Google TV emulator test pass (remote keys only), screenshots (TV UI pass done on `feature/tv-ui`; full pass after the UI merge)
+- 🔄 Google TV emulator test pass (remote keys only), screenshots (TV UI pass done on `feature/tv-ui`; elderly-friendliness pass on `feature/tv-ux-fixes`, see docs/tv-ui.md › Testing; full pass after the UI merge)
 - 🔄 Pixel 6 test pass, screenshots (mobile UI pass done on `feature/mobile-ui`; full pass after the UI merge)
 - ⏳ Extended stability / rapid zapping sessions, memory/CPU measurements
 - ⏳ Release-candidate build (R8), startup measurements on the RC
