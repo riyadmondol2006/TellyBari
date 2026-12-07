@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,9 +36,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -143,6 +146,27 @@ private fun navLabelStyle(base: TextStyle): TextStyle {
         fontSize = with(density) { maxSize.dp.toSp() },
         lineHeight = with(density) { (default.lineHeight.value * NAV_LABEL_MAX_SCALE).dp.toSp() },
     )
+}
+
+/**
+ * How many lines the bottom-bar labels need in items [itemWidth] wide: 2 only when a two-word label ("Live TV",
+ * Bengali) does not fit on one line at its full (capped) size; one-word labels shrink a little instead ([NavItem]).
+ * The bar used to keep room for a second line at every large text size, about 20 dp that every tab lost at 2.0.
+ */
+@Composable
+fun navLabelLines(itemWidth: Dp): Int {
+    val style = navLabelStyle(Telly.type.label)
+    val labels = MobileTab.entries.map { it.label() }
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val maxPx = with(density) { (itemWidth - Telly.spacing.xs * 2).roundToPx() }.coerceAtLeast(1)
+    return remember(labels, style, maxPx, density) {
+        val wraps = labels.any { label ->
+            label.trim().any { it.isWhitespace() } &&
+                measurer.measure(label, style, constraints = Constraints(maxWidth = maxPx)).lineCount > 1
+        }
+        if (wraps) 2 else 1
+    }
 }
 
 /** Height in dp of one line of a navigation label (capped like [navLabelStyle]); used to size the bottom bar. */
