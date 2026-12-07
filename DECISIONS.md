@@ -19,7 +19,7 @@ explicit construction is easy to read and keeps build time, method count and AGP
 Split where it buys testability or parallel development; no deeper layering.
 
 ### D4 — Toolchain
-AGP 9.5.3 (built-in Kotlin), Kotlin 2.4.21, KSP 2.3.14, Gradle 9.9.1, compileSdk 37.2 / targetSdk 37 / minSdk 26.
+AGP 9.5.3 (built-in Kotlin), Kotlin 2.4.21, KSP 2.3.14, Gradle 9.9.3, compileSdk 37.2 / targetSdk 37 / minSdk 26.
 Kotlin 2.5.0 was available but brand new; 2.4.21 + KSP 2.3.x is a combination already proven on this machine.
 compileSdk minor 2 is required by Compose 1.13 (BOM 2026.12.00).
 
