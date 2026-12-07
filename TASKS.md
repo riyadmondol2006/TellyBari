@@ -1,0 +1,29 @@
+# Tasks
+
+Status: ✅ done · 🔄 in progress · ⏳ pending · ⚠️ needs attention
+
+## Foundation
+- ✅ Multi-module Gradle project (AGP 9.5.3, Kotlin 2.4.21, compileSdk 37.2, minSdk 26)
+- ✅ Domain contracts (`:core:model`), playback contract, AppGraph
+- ✅ Design tokens, theme, components, original icons, branding assets
+- ✅ Shared ViewModels (watch, guide, search, home, settings) + en/bn strings
+- ✅ Data layer: M3U/XMLTV parsing, Room, refresh pipelines, repositories, WorkManager, backup, reminders
+- ✅ Playback engine: Media3, retry/fallback state machine, media session, diagnostics, local test streams
+- ✅ App wiring: AppContainer, WorkManager config, Coil, per-app language, deep links
+
+## Interfaces
+- 🔄 Android TV interface (`feature/tv-ui`)
+- 🔄 Phone/tablet interface (`feature/mobile-ui`)
+
+## Integration & quality
+- ⏳ Merge UI branches, full build, lint review
+- ⏳ Google TV emulator test pass (remote keys only), screenshots
+- ⏳ Pixel 6 test pass, screenshots
+- ⏳ Extended stability / rapid zapping sessions, memory/CPU measurements
+- ⏳ Release-candidate build (R8), startup measurements on the RC
+- ⏳ Independent review (code, security, privacy, licences)
+- ⏳ README, TEST_REPORT, KNOWN_ISSUES, RELEASE_CHECKLIST, THIRD_PARTY_NOTICES
+
+## Optional / later (see KNOWN_ISSUES.md for what is not implemented)
+- ⏳ Android TV home-screen channel (Watch Next / preview channel)
+- ⏳ Recording, timeshift, Chromecast, Dispatcharr/Jellyfin helpers — not planned for 1.0
