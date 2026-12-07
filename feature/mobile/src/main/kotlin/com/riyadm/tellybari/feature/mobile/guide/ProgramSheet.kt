@@ -138,7 +138,10 @@ fun ProgramSheet(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         leadIn = false
-                        launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        // The lead-in is only shown on Android 13+, where this permission exists.
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
                     },
                 )
                 MobileButton(
