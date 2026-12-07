@@ -87,4 +87,5 @@
     <string name="mobile_not_now">এখন নয়</string>
     <string name="mobile_turn_off">বন্ধ করুন</string>
     <string name="mobile_delete_source_detail">পরের আপডেটের পরে এর চ্যানেল বা অনুষ্ঠানের তথ্য আর থাকবে না।</string>
+    <string name="mobile_skip_failed_summary">সোয়াইপ করে বা আগের / পরের চেপে বদলালে, যে চ্যানেল চলে না সেটি কয়েক সেকেন্ড পরে বাদ যায়। নিজে বেছে নেওয়া চ্যানেল থেকে যায়।</string>
 </resources>

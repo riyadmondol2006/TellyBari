@@ -124,6 +124,10 @@ instead: see below.
   N…" + "Tap to stay" on the video (and the countdown in the mini player on other tabs). **Any touch anywhere in the
   app** cancels it (`vm.cancelAutoSkip()`, observed at the root in the Initial pointer pass, so the touch still does
   what it touched).
+  Outside Simple Mode the same countdown runs when a dead channel was reached by swiping or Previous / Next
+  (More › Settings › Playback › "Skip channels that don't work when changing channels", on by default; shown on and
+  "Included in Simple Mode" while Simple Mode is on). A channel picked from a list, the guide or by number keeps the
+  "not working" panel (DECISIONS D24).
 - Optional **diagnostics overlay** ("Show playback details on screen"): stream host/path without credentials or query.
 
 ### Fullscreen and orientation (phones)

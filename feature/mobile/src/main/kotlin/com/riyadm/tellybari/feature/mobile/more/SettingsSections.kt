@@ -295,6 +295,18 @@ fun PlaybackSettings(s: SettingsContext) {
             selected = st.infoOverlaySeconds,
             onSelect = { v -> s.update { it.copy(infoOverlaySeconds = v) } },
         )
+        // Simple Mode always skips a channel that does not work: shown on and marked instead of a misleading "Off".
+        SwitchRow(
+            title = stringResource(UiR.string.settings_skip_failed_zapping),
+            checked = st.simpleMode || st.skipFailedWhenZapping,
+            enabled = !st.simpleMode,
+            summary = if (st.simpleMode) {
+                stringResource(UiR.string.included_in_simple_mode)
+            } else {
+                stringResource(R.string.mobile_skip_failed_summary)
+            },
+            onChange = { v -> s.update { it.copy(skipFailedWhenZapping = v) } },
+        )
     }
 }
 
