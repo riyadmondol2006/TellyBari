@@ -124,6 +124,10 @@ shown in the app (AGENTS.md rule 6).
   the app to Bengali from Settings › General: arrows moved focus in no app (TellyBari, the system "Set up Google TV"
   screen) while Back still worked; `dumpsys input` showed the KeyEvents delivered to the focused window, `dumpsys
   input_method` no keyboard shown (`mInputShown=false`), no accessibility service; `adb reboot` fixed it.
+  The lead then tried to reproduce the language-switch case 8 times (2 switches on the 1080p AVD, 6 on the 720p
+  low-end AVD; English ↔ Bengali ↔ System, all with the remote): arrows kept moving focus every time, in Settings and
+  in the channel list. TellyBari switches language only through Android's per-app `LocaleManager`. Still unexplained;
+  **must be checked on a real TV with a real remote** before relying on it.
 - **`:feature:mobile` guide screenshots** (`guide_phone_font13`, `guide_phone_font15`, `guide_phoneLandscape_font20`)
   render the device clock's programme times, so they fail `-Proborazzi.verify=true` at some times of day (seen on
   2026-12-07 ~20:05: only the times differed). Owned by the phone UI. The `:core:designsystem` baselines pass again.
