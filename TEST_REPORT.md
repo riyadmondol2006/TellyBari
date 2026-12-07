@@ -164,6 +164,14 @@ An independent reviewer (separate agent, code-only, no access to the lead's conc
 | L3 | Guide import could leave a half-written guide after a dropped connection | Programmes buffered and committed atomically after a complete parse | data test |
 | L4 | Guide matching ran on the main thread | Data layer gets a background scope | emulator log (import on worker thread) |
 
+### UI/UX reviews (independent agents; scores out of 10, as given)
+
+| Review | Build | Overall | Elderly | Notes |
+|---|---|---|---|---|
+| Fable 5.2, first review | pre-release develop | 7 | 6 | findings fixed in the TV/mobile UX passes (D16–D18) |
+| GPT, second opinion | pre-release develop | 8 | 7 | findings merged into the same passes |
+| Fable 5.2, re-review on emulator-5554 (remote keys only) + screenshots + code | release 1.0.118 | 7.5 | 7 | power users 8, TV navigation 7.5, readability 8, phone 7, accessibility 8, Bengali 7.5 (limited judgement); 3 high, 7 medium, 5 low findings (focus lost after removing the last favourite, controls auto-hide changing what Right does, dead channels outside Simple Mode, clipping at the bottom edge, phone layout at font scale 2.0, …) — being fixed |
+
 ## 6. Security, privacy, licences
 - No secrets, keystores, local paths or AI attribution in the tree or git history (checked with `git grep` / `git log`).
 - Release runtime classpath (209 artifacts) all Apache-2.0 → GPL-3.0 compatible (THIRD_PARTY_NOTICES.md).
