@@ -51,4 +51,26 @@ class ReleaseParsingTest {
         val notes = GitHubUpdateRepository.parseRelease(release(body = "x".repeat(5_000)))!!.notes
         assertFalse(notes.length > 600)
     }
+
+    private val goodSha = "a".repeat(64)
+
+    @Test
+    fun manifestBuildsDownloadUrlsAndCarriesTheChecksum() {
+        val u = GitHubUpdateRepository.parseManifest(
+            UpdateManifest("1.0.95", 95, "TellyBari-1.0.95.apk", goodSha, 3_300_000, "- Bigger text"), "o/r",
+        )!!
+        assertEquals(95, u.versionCode)
+        assertEquals("https://github.com/o/r/releases/download/v1.0.95/TellyBari-1.0.95.apk", u.apkUrl)
+        assertEquals(goodSha, u.sha256)
+        assertEquals("Bigger text", u.notes)
+    }
+
+    @Test
+    fun manifestRejectsInconsistentOrUnsafeValues() {
+        fun parse(m: UpdateManifest) = GitHubUpdateRepository.parseManifest(m, "o/r")
+        assertNull(parse(UpdateManifest("1.0.95", 96, "TellyBari-1.0.95.apk", goodSha)))            // code mismatch
+        assertNull(parse(UpdateManifest("1.0.95", 95, "../evil.apk", goodSha)))                       // path in name
+        assertNull(parse(UpdateManifest("1.0.95", 95, "TellyBari-1.0.95.apk", "nothex")))            // bad checksum
+        assertNull(parse(UpdateManifest("nightly", 95, "TellyBari-1.0.95.apk", goodSha)))            // bad version
+    }
 }

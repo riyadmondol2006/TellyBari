@@ -122,13 +122,28 @@ jobs:
           } > release-notes.md
           cat release-notes.md
 
+      - name: Write update manifest (read by the in-app updater)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          NAME="${{ steps.version.outputs.name }}"
+          APK="TellyBari-$NAME.apk"
+          SHA=$(cut -d' ' -f1 "dist/$APK.sha256")
+          SIZE=$(stat -c %s "dist/$APK")
+          PREV=$(git describe --tags --abbrev=0 --match 'v*.*.*' 2>/dev/null || true)
+          if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
+          NOTES=$(git log $RANGE --no-merges --pretty='- %s' -n 10 | grep -viE '^- (docs|test|ci|build|lint)[:(]' || true)
+          jq -n --arg v "$NAME" --argjson c "${{ steps.version.outputs.build }}" --arg apk "$APK" \
+                --arg sha "$SHA" --argjson size "$SIZE" --arg notes "$NOTES" \
+                '{versionName:$v, versionCode:$c, apk:$apk, sha256:$sha, apkSizeBytes:$size, notes:$notes}' > dist/update.json
+          cat dist/update.json
+
       - name: Publish GitHub Release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v${{ steps.version.outputs.name }}"
-          gh release create "$TAG" dist/*.apk dist/*.sha256 \
+          gh release create "$TAG" dist/*.apk dist/*.sha256 dist/update.json \
             --title "TellyBari ${{ steps.version.outputs.name }}" \
             --notes-file release-notes.md \
             --target "$GITHUB_SHA" \

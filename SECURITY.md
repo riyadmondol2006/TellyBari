@@ -23,7 +23,9 @@ Playlists, guide data, logos and streams come from third parties and are treated
 - **DRM / geo-blocking / access control** are never bypassed.
 
 ## In-app updates
-- Source: only this repository's GitHub Releases over HTTPS (no HTTPS→HTTP redirects).
+- Source: only this repository's GitHub Releases over HTTPS (no HTTPS→HTTP redirects). The app reads the release's
+  `update.json` manifest from `github.com/<repo>/releases/latest/download/` (CDN, not rate-limited); the REST API is
+  only a fallback for releases without a manifest.
 - A release is used only if its tag is `v<major>.<minor>.<build>`, it is not a draft/pre-release and it has both
   `TellyBari-<version>.apk` and `<apk>.sha256` assets on https URLs.
 - Before installing, the downloaded APK must match the published SHA-256, have the package name

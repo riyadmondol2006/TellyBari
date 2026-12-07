@@ -12,6 +12,8 @@ data class AppUpdate(
     val apkSizeBytes: Long,
     /** URL of the "<apk>.sha256" asset; updates without a checksum are refused. */
     val sha256Url: String,
+    /** The APK's SHA-256 when the release manifest already carries it (no extra request needed). */
+    val sha256: String? = null,
     val releasePageUrl: String,
 )
 

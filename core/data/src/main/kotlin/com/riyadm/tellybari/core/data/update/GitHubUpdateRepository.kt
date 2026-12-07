@@ -39,8 +39,10 @@ import java.util.concurrent.TimeUnit
 /**
  * In-app updates from GitHub Releases of [repository] ("owner/name").
  *
- * Flow: GET /repos/{repo}/releases/latest → newest release tag `v<major>.<minor>.<build>` (build = versionCode) →
- * download the `.apk` asset and its `.apk.sha256` asset → verify checksum, package name, version and that the APK is
+ * Flow: read `update.json` from the newest release via `github.com/{repo}/releases/latest/download/update.json`
+ * (a CDN download, not the REST API, so the 60-requests-per-hour-per-IP API limit — easily hit behind carrier NAT —
+ * does not apply; the REST API is only a fallback for releases without a manifest) → download the `.apk` → verify
+ * checksum, package name, version and that the APK is
  * signed with the same certificate as this installation → hand it to [PackageInstaller]. Android then shows its own
  * confirmation (it cannot be skipped for a sideloaded app's first self-update).
  *
@@ -136,7 +138,24 @@ class GitHubUpdateRepository(
 
     // --- GitHub ------------------------------------------------------------------------------------------------------
 
-    private fun fetchLatest(): AppUpdate? {
+    private fun fetchLatest(): AppUpdate? = fetchFromManifest() ?: fetchFromApi()
+
+    /** Null when the latest release has no manifest (older releases); throws on network errors. */
+    private fun fetchFromManifest(): AppUpdate? {
+        val request = Request.Builder()
+            .url("https://github.com/$repository/releases/latest/download/update.json")
+            .header("User-Agent", "TellyBari-Updater")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (response.code == 404) return null
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val body = response.body.string()
+            if (body.length > MAX_RELEASE_JSON) throw IOException("manifest too large")
+            return parseManifest(json.decodeFromString(UpdateManifest.serializer(), body), repository)
+        }
+    }
+
+    private fun fetchFromApi(): AppUpdate? {
         val request = Request.Builder()
             .url("https://api.github.com/repos/$repository/releases/latest")
             .header("Accept", "application/vnd.github+json")
@@ -186,11 +205,13 @@ class GitHubUpdateRepository(
 
     /** SHA-256 from the release, same package, newer version, same signing certificate as this installation. */
     private fun verify(apk: File, update: AppUpdate): Boolean {
-        val expected = client.newCall(Request.Builder().url(update.sha256Url).header("User-Agent", "TellyBari-Updater").build())
-            .execute().use { r ->
-                if (!r.isSuccessful) return false
-                r.body.string().trim().split(Regex("\\s+")).firstOrNull()?.lowercase()
-            } ?: return false
+        val expected = update.sha256?.lowercase()
+            ?: client.newCall(Request.Builder().url(update.sha256Url).header("User-Agent", "TellyBari-Updater").build())
+                .execute().use { r ->
+                    if (!r.isSuccessful) return false
+                    r.body.string().trim().split(Regex("\\s+")).firstOrNull()?.lowercase()
+                }
+            ?: return false
         if (!expected.matches(Regex("[0-9a-f]{64}"))) return false
         if (sha256(apk) != expected) {
             DataLog.w("Update", "checksum mismatch")
@@ -330,6 +351,29 @@ class GitHubUpdateRepository(
             )
         }
 
+        private val SAFE_FILE = Regex("^[A-Za-z0-9._-]{1,120}\\.apk$")
+        private val SHA256 = Regex("^[0-9a-fA-F]{64}$")
+
+        /** Manifest → update, or null when anything is missing or malformed (then nothing is offered). */
+        internal fun parseManifest(m: UpdateManifest, repository: String): AppUpdate? {
+            val match = TAG.matchEntire("v" + m.versionName.trim()) ?: return null
+            val code = match.groupValues[3].toIntOrNull() ?: return null
+            if (code != m.versionCode) return null
+            if (!SAFE_FILE.matches(m.apk) || !SHA256.matches(m.sha256)) return null
+            val tag = "v" + m.versionName.trim()
+            val base = "https://github.com/$repository/releases/download/$tag/"
+            return AppUpdate(
+                versionName = m.versionName.trim(),
+                versionCode = code,
+                notes = cleanNotes(m.notes.orEmpty()),
+                apkUrl = base + m.apk,
+                apkSizeBytes = m.apkSizeBytes,
+                sha256Url = base + m.apk + ".sha256",
+                sha256 = m.sha256.lowercase(),
+                releasePageUrl = "https://github.com/$repository/releases/tag/$tag",
+            )
+        }
+
         /** Strips Markdown noise so notes read as plain short lines. */
         internal fun cleanNotes(body: String): String = body
             .lineSequence()
@@ -373,3 +417,15 @@ internal data class GitHubAsset(
     val size: Long = 0,
     @SerialName("browser_download_url") val url: String,
 )
+
+/** `update.json`, published by CI with every release (see .github/workflows/release.yml). */
+@Serializable
+internal data class UpdateManifest(
+    val versionName: String,
+    val versionCode: Int,
+    val apk: String,
+    val sha256: String,
+    val apkSizeBytes: Long = 0,
+    val notes: String? = null,
+)
+

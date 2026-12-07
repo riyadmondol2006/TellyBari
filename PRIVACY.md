@@ -21,7 +21,7 @@ parental PIN. Uninstalling the app deletes all of it. You can export it yourself
 | When you watch a channel | That channel's own streaming servers | The video itself |
 | When lists show channel logos | The logo image hosts named in the channel list | Logos (cached on the device) |
 | Only if you add them | Your own playlist / guide addresses | Your sources |
-| About once a day (setting *Check for updates automatically*, on by default) | `api.github.com` (this project's Releases) | Is a newer TellyBari available? |
+| About once a day (setting *Check for updates automatically*, on by default) | `github.com` (this project's Releases: the small `update.json` file) | Is a newer TellyBari available? |
 | Only when you choose *Update now* | `github.com` / `objects.githubusercontent.com` | Download the new version |
 
 Every one of these servers necessarily sees your IP address and the time of the request, like any website.
