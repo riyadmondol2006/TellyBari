@@ -163,7 +163,8 @@ fun TvTextField(
                     state = textState,
                     lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = textStyle.copy(color = c.onSurfaceFocused),
-                    cursorBrush = SolidColor(c.focus),
+                    // The caret in the typed text's own colour: the focus colour vanished on the light field of high contrast.
+                    cursorBrush = SolidColor(c.onSurfaceFocused),
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false),
                     decorator = if (prefix == null) {
                         null
@@ -184,6 +185,8 @@ fun TvTextField(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        // While typing, screen readers still hear what the field is for (TV review 5 J).
+                        .semantics { contentDescription = label }
                         .focusRequester(inner)
                         .onFocusChanged { if (wasEditing && !it.hasFocus) editing = false },
                 )

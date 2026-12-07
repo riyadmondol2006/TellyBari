@@ -257,6 +257,11 @@ fun PlayerScreen(
 
     fun onBack() {
         val s = vm.state.value
+        // Back during the automatic skip's countdown is a press like any other: the viewer stays, the panel stays.
+        if (s.autoSkipAt != null && currentLayer == PlayerLayer.ERROR) {
+            vm.cancelAutoSkip()
+            return
+        }
         if (currentLayer == PlayerLayer.STARTUP && s.startup is StartupState.FindingChannel) {
             vm.cancelStartupSearch()
             return
@@ -296,9 +301,23 @@ fun PlayerScreen(
             .fillMaxSize()
             .background(androidx.compose.ui.graphics.Color.Black)
             .onPreviewKeyEvent { e ->
-                // Simple Mode's automatic skip: any key means "stay here". The key then does its normal job.
-                if (e.type == KeyEventType.KeyDown && vm.state.value.autoSkipAt != null) vm.cancelAutoSkip()
-                false
+                // The automatic skip's countdown: the first press of any button means "stay here" and does only that (the
+                // rest of the press is swallowed too), so the panel stays — what "Press any button to stay" promises (TV
+                // review 5 K). Android's own keys (volume, Home, power) are left alone.
+                // With an overlay open the countdown is not on screen: the press cancels it and still does its job there.
+                val code = e.key.nativeKeyCode
+                when {
+                    e.type != KeyEventType.KeyDown || vm.state.value.autoSkipAt == null || !AutoSkipKeys.stays(code) -> false
+                    currentLayer == PlayerLayer.ERROR -> {
+                        vm.cancelAutoSkip()
+                        gate.arm(code)
+                        true
+                    }
+                    else -> {
+                        vm.cancelAutoSkip()
+                        false
+                    }
+                }
             }
             .onKeyEvent { e ->
                 val key = e.toRemoteKey() ?: return@onKeyEvent false
@@ -754,6 +773,11 @@ internal fun controlsLegend(): List<KeyHint> = listOf(
     KeyHint(listOf(KEY_OK), stringResource(TvR.string.tv_hint_select)),
     backCloseHint(),
 )
+
+/** Keys that answer "Press any button to stay" during the automatic skip's countdown: all but Android's own. */
+object AutoSkipKeys {
+    fun stays(keyCode: Int): Boolean = keyCode !in TvKeys.SYSTEM
+}
 
 /** How many launches show the Simple Mode tip (it never shows once Simple Mode has been used). */
 const val SIMPLE_MODE_TIP_LAUNCHES = 3

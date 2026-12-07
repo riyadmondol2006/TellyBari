@@ -110,6 +110,13 @@ object TellySurfaceDefaults {
         )
     }
 
+    /** A primary button that is outlined at rest (high contrast) and filled only while focused. */
+    @Composable
+    fun outlinedPrimaryButtonColors(): TellySurfaceColors {
+        val c = Telly.colors
+        return primaryButtonColors().copy(container = Color.Transparent, content = c.accentBright, selectedContainer = Color.Transparent)
+    }
+
     @Composable
     fun secondaryButtonColors(): TellySurfaceColors {
         val c = Telly.colors

@@ -145,8 +145,8 @@ class TvPlayerState {
 object QuickActionsStart {
     /**
      * The row to focus when Options opens: always the first row (null), in every mode. Remembering a row — even one
-     * activated with OK — made Options open somewhere unexpected (TV review 4, L6), and the first rows are the everyday
-     * ones (favourite, Simple Mode, Settings).
+     * activated with OK — made Options open somewhere unexpected (TV review 4, L6). The first row is Program guide, which
+     * changes nothing when pressed by accident (TV review 5 F: it was the favourite toggle); Simple Mode is second.
      */
     fun row(): String? = null
 }
