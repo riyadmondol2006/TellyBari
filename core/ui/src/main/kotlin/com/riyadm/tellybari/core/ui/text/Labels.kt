@@ -9,6 +9,7 @@ import androidx.core.os.ConfigurationCompat
 import com.riyadm.tellybari.core.model.AspectMode
 import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.FailureKind
+import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.ui.R
 import java.util.Locale
 
@@ -127,7 +128,9 @@ fun languageLabel(code: String): String = Labels.languageName(code, currentLocal
 @ReadOnlyComposable
 fun filterLabel(filter: ChannelFilter, favoriteGroupName: String? = null): String = when (filter) {
     ChannelFilter.All -> stringResource(R.string.filter_all_channels)
-    is ChannelFilter.Favorites -> favoriteGroupName ?: stringResource(R.string.filter_favorites)
+    // The built-in group's stored name is English ("Favorites"): always show it in the viewer's language.
+    is ChannelFilter.Favorites -> favoriteGroupName?.takeIf { filter.groupId != FavoriteGroup.DEFAULT_ID }
+        ?: stringResource(R.string.filter_favorites)
     ChannelFilter.Recent -> stringResource(R.string.filter_recent)
     is ChannelFilter.Category -> categoryLabel(filter.id)
     is ChannelFilter.Country -> countryLabel(filter.code)
