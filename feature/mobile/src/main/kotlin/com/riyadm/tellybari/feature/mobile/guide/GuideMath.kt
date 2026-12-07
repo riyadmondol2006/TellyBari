@@ -1,5 +1,7 @@
 package com.riyadm.tellybari.feature.mobile.guide
 
+import com.riyadm.tellybari.core.model.ChannelFilter
+import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.ui.guide.GuideUiState
 import com.riyadm.tellybari.core.ui.guide.GuideViewModel
@@ -71,6 +73,24 @@ object GuideMath {
         return ChronoUnit.DAYS.between(today, day).toInt()
     }
 
+    /** Local midnight to the next local midnight of the day [dayOffset] days from today (the Agenda view's day). */
+    fun dayBounds(dayOffset: Int, now: Long, zone: ZoneId): Pair<Long, Long> {
+        val day = Instant.ofEpochMilli(now).atZone(zone).truncatedTo(ChronoUnit.DAYS).plusDays(dayOffset.toLong())
+        return day.toInstant().toEpochMilli() to day.plusDays(1).toInstant().toEpochMilli()
+    }
+
+    /**
+     * The Agenda row to bring into view: the program on air at [now], else the next one to start, else the last
+     * one (a past day). -1 when there are no programs.
+     */
+    fun agendaFocusIndex(programs: List<Program>, now: Long): Int {
+        if (programs.isEmpty()) return -1
+        val live = programs.indexOfFirst { it.isLiveAt(now) }
+        if (live >= 0) return live
+        val next = programs.indexOfFirst { it.startMillis > now }
+        return if (next >= 0) next else programs.lastIndex
+    }
+
     /** Where the viewport starts after picking a day: now for today, 06:00 local otherwise (as the ViewModel). */
     fun dayStart(dayOffset: Int, now: Long, zone: ZoneId): Long {
         if (dayOffset == 0) return GuideViewModel.alignToSlot(now)
@@ -78,3 +98,25 @@ object GuideMath {
         return minOf(day.withHour(6).toInstant().toEpochMilli(), GuideViewModel.alignToSlot(now) + GuideViewModel.MAX_FUTURE_MS)
     }
 }
+
+/** How the guide opens. Pure, so the rules are unit-tested. */
+object GuideDefaults {
+    /**
+     * The list the guide starts in: the viewer's favorites when there are any, else recently watched channels when
+     * there are any, else the same list as Live TV. A Live TV list that is already a favorite group is kept.
+     */
+    fun initialFilter(hasFavorites: Boolean, hasRecent: Boolean, lineupFilter: ChannelFilter): ChannelFilter = when {
+        hasFavorites -> lineupFilter as? ChannelFilter.Favorites ?: ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID)
+        hasRecent -> ChannelFilter.Recent
+        else -> lineupFilter
+    }
+
+    /** The Agenda (one channel, one day, wrapping text) is the default in Simple Mode and with large text. */
+    fun defaultLayout(simpleMode: Boolean, textScale: Float): GuideLayout =
+        if (simpleMode || textScale >= LARGE_TEXT_SCALE) GuideLayout.AGENDA else GuideLayout.GRID
+
+    const val LARGE_TEXT_SCALE = 1.3f
+}
+
+/** Grid = channels × timeline. Agenda = one channel's programs for one day, top to bottom. */
+enum class GuideLayout { GRID, AGENDA }

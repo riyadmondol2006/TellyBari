@@ -324,7 +324,12 @@ fun MobileApp() {
                 }
             }
             LaunchedEffect(guideVm) {
-                guideVm.events.collect { e -> if (e is GuideEvent.Message) showMessage(resources.getString(e.text)) }
+                guideVm.events.collect { e ->
+                    // Reminder set / cancelled is confirmed inside the program sheet (a snackbar would sit under its scrim).
+                    if (e is GuideEvent.Message && e.text != UiR.string.reminder_set && e.text != UiR.string.reminder_cancelled) {
+                        showMessage(resources.getString(e.text))
+                    }
+                }
             }
 
             // --- Back ------------------------------------------------------------------------------------------------
