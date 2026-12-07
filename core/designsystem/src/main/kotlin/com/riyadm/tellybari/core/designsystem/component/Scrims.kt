@@ -2,6 +2,7 @@ package com.riyadm.tellybari.core.designsystem.component
 
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -73,6 +74,34 @@ fun Modifier.scrollEdgeFade(state: ScrollableState, color: Color, length: Dp, to
             )
         }
         if (bottom && state.canScrollForward) {
+            drawRect(
+                Brush.verticalGradient(0f to color.copy(alpha = 0f), 1f to color, startY = size.height - h, endY = size.height),
+                topLeft = Offset(0f, size.height - h),
+                size = Size(size.width, h),
+            )
+        }
+    }
+
+/**
+ * [scrollEdgeFade] for a lazy list where an edge fades only while at least one **whole row** is hidden beyond it. A list
+ * nudged by a few pixels of padding never greys out the title of its first or last row (which then looked disabled);
+ * a row that does run under the edge with more rows behind it still fades, so "there is more" stays visible.
+ */
+fun Modifier.rowEdgeFade(state: LazyListState, color: Color, length: Dp, top: Boolean = true, bottom: Boolean = true): Modifier =
+    drawWithContent {
+        drawContent()
+        val h = length.toPx().coerceAtMost(size.height / 3f)
+        if (h <= 0f) return@drawWithContent
+        val info = state.layoutInfo
+        val visible = info.visibleItemsInfo
+        if (visible.isEmpty()) return@drawWithContent
+        if (top && visible.first().index > 0) {
+            drawRect(
+                Brush.verticalGradient(0f to color, 1f to color.copy(alpha = 0f), startY = 0f, endY = h),
+                size = Size(size.width, h),
+            )
+        }
+        if (bottom && visible.last().index < info.totalItemsCount - 1) {
             drawRect(
                 Brush.verticalGradient(0f to color.copy(alpha = 0f), 1f to color, startY = size.height - h, endY = size.height),
                 topLeft = Offset(0f, size.height - h),

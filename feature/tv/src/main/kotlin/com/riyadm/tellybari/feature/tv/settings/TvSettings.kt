@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +61,7 @@ import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
 import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.TellyTvSurface
-import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
+import com.riyadm.tellybari.core.designsystem.component.rowEdgeFade
 import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
@@ -236,7 +237,7 @@ fun TvSettings(
                 modifier = Modifier
                     .width(if (narrow) 240.dp else 320.dp)
                     .fillMaxHeight()
-                    .scrollEdgeFade(sectionsState, Telly.colors.background, Telly.spacing.listEdgeFade)
+                    .rowEdgeFade(sectionsState, Telly.colors.background, Telly.spacing.listEdgeFade)
                     .onPreviewKeyEvent { e ->
                         val code = e.key.nativeKeyCode
                         if (e.type == KeyEventType.KeyDown && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
@@ -297,7 +298,11 @@ fun TvSettings(
                         }
                     },
             ) {
-                when (val page = pages.lastOrNull() ?: SettingsPage.Section(section)) {
+                // Every section and sub-page has its own list (and scroll position): a new one starts at the top, never
+                // where the previous section was scrolled to.
+                val shownPage = pages.lastOrNull() ?: SettingsPage.Section(section)
+                key(shownPage) {
+                when (val page = shownPage) {
                     is SettingsPage.Section -> ItemsPage(
                         title = sectionTitle(page.section),
                         items = sectionItems(page.section, env),
@@ -477,6 +482,7 @@ fun TvSettings(
                         )
                     }
                 }
+                }
             }
         }
         }
@@ -570,6 +576,9 @@ fun TvSettings(
     }
 }
 
+/** An entry row this close to the top is shown with the page scrolled to the very top. */
+private const val ENTRY_ROWS_AT_TOP = 3
+
 /** A list of setting rows. [entry] is attached to the row to focus when entering the page. */
 @Composable
 private fun ItemsPage(
@@ -584,12 +593,16 @@ private fun ItemsPage(
 ) {
     PageTitle(title)
     val entryIndex = items.indexOfFirst { it.key == restoreKey }.coerceAtLeast(0)
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // A page opens at the top; coming back to it (Back from a sub-page) it opens with the row that led there in view.
+    val headerRows = if (header != null) 1 else 0
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState(
+        initialFirstVisibleItemIndex = if (entryIndex <= ENTRY_ROWS_AT_TOP) 0 else entryIndex + headerRows - 2,
+    )
     LazyColumn(
         state = listState,
         contentPadding = settingsListPadding(),
         // Rows running off the bottom fade out instead of being cut mid-glyph at the screen edge.
-        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
+        modifier = Modifier.fillMaxSize().rowEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
     ) {
         if (header != null) item(key = "header") { header() }
         itemsIndexed(items, key = { _, it -> it.key }) { i, item ->
@@ -696,7 +709,7 @@ private fun ChoicePage(item: SettingItem.Choice, entry: FocusRequester, onChoose
     LazyColumn(
         state = listState,
         contentPadding = settingsListPadding(),
-        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
+        modifier = Modifier.fillMaxSize().rowEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
     ) {
         itemsIndexed(item.options, key = { _, o -> o.first }) { i, (id, label) ->
             TellyListItem(
@@ -736,7 +749,7 @@ private fun ChannelUndoPage(
     LazyColumn(
         state = listState,
         contentPadding = settingsListPadding(),
-        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
+        modifier = Modifier.fillMaxSize().rowEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
     ) {
         itemsIndexed(channels, key = { _, c -> c.id }) { i, ch ->
             TvChannelRow(
@@ -771,7 +784,7 @@ private fun ReorderPage(groupId: Long, browseVm: TvBrowseViewModel, entry: Focus
     LazyColumn(
         state = listState,
         contentPadding = settingsListPadding(),
-        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
+        modifier = Modifier.fillMaxSize().rowEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
     ) {
         itemsIndexed(channels, key = { _, c -> c.id }) { i, ch ->
             val isMoving = moving == ch.id
