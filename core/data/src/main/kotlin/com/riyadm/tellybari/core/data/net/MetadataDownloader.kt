@@ -146,7 +146,7 @@ class MetadataDownloader(
                         val value = consume(decoded ?: buffered)
                         // Drain so the hash covers the whole body even if the consumer stopped early.
                         val sink = ByteArray(8 * 1024)
-                        while (buffered.read(sink) >= 0) Unit
+                        while (buffered.read(sink) >= 0) { /* drain */ }
                         return@withContext DownloadOutcome.Success(
                             value = value,
                             etag = response.header("ETag"),
