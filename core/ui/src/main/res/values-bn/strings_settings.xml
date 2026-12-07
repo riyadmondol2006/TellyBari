@@ -180,4 +180,8 @@
     <string name="about_third_party">ওপেন-সোর্স লাইব্রেরি</string>
     <string name="about_project">প্রকল্পের তথ্য</string>
     <string name="about_privacy_title">গোপনীয়তা</string>
+
+    <!-- টিভি রিভিউ ৩ -->
+    <string name="settings_section_easier">সহজ ব্যবহার</string>
+    <string name="settings_section_easier_summary">অ্যাক্সেসিবিলিটি</string>
 </resources>

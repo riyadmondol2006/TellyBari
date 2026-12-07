@@ -259,4 +259,9 @@
     <string name="zap_all_too_few_favorites">বদলানোর মতো যথেষ্ট প্রিয় চ্যানেল নেই — সব চ্যানেলের মধ্যে বদলানো হচ্ছে</string>
     <string name="zap_all_list_not_playing">এই তালিকার চ্যানেলগুলো এখন চলছে না — সব চ্যানেলের মধ্যে বদলানো হচ্ছে</string>
     <string name="zap_all_too_few_in_list">এই তালিকায় যথেষ্ট চ্যানেল নেই — সব চ্যানেলের মধ্যে বদলানো হচ্ছে</string>
+
+    <!-- টিভি রিভিউ ৩: হালনাগাদ খোঁজার ফল সারির নিচে থাকে -->
+    <string name="update_result_up_to_date">হালনাগাদ আছে</string>
+    <string name="update_result_up_to_date_at">হালনাগাদ আছে · %1$s-এ দেখা হয়েছে</string>
+    <string name="update_result_failed">দেখা যায়নি: ইন্টারনেট সংযোগ নেই</string>
 </resources>

@@ -249,6 +249,7 @@ fun TvSettings(
                 itemsIndexed(sections, key = { _, s -> s.name }) { _, s ->
                     TellyListItem(
                         headline = sectionTitle(s),
+                        supporting = sectionSummary(s),
                         selected = s == section,
                         onClick = { rightEntry.tryRequestFocus() },
                         headlineMaxLines = 2,

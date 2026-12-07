@@ -195,4 +195,8 @@
     <string name="about_third_party">Open-source libraries</string>
     <string name="about_project">Project information</string>
     <string name="about_privacy_title">Privacy</string>
+
+    <!-- TV review 3: a plain name for the accessibility section; the usual word stays underneath for power users -->
+    <string name="settings_section_easier">Easier to see and use</string>
+    <string name="settings_section_easier_summary">Accessibility</string>
 </resources>

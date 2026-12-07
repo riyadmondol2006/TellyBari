@@ -266,4 +266,9 @@
     <string name="zap_all_too_few_favorites">Not enough favorites to change between — changing through all channels</string>
     <string name="zap_all_list_not_playing">The channels in this list are not playing — changing through all channels</string>
     <string name="zap_all_too_few_in_list">Not enough channels in this list — changing through all channels</string>
+
+    <!-- TV review 3: the result of "Check for updates" stays under the row -->
+    <string name="update_result_up_to_date">Up to date</string>
+    <string name="update_result_up_to_date_at">Up to date · checked at %1$s</string>
+    <string name="update_result_failed">Could not check: no internet connection</string>
 </resources>

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -81,7 +82,8 @@ fun sectionTitle(section: SettingsSection): String = stringResource(
         SettingsSection.PLAYBACK -> R.string.settings_section_playback
         SettingsSection.CHANNELS -> R.string.settings_section_channels
         SettingsSection.APPEARANCE -> R.string.settings_section_appearance
-        SettingsSection.ACCESSIBILITY -> R.string.settings_section_accessibility
+        // A plain name for elderly viewers; "Accessibility" is written under it in the section list.
+        SettingsSection.ACCESSIBILITY -> R.string.settings_section_easier
         SettingsSection.REMOTE -> R.string.settings_section_remote
         SettingsSection.GUIDE -> R.string.settings_section_guide
         SettingsSection.PARENTAL -> R.string.settings_section_parental
@@ -89,6 +91,11 @@ fun sectionTitle(section: SettingsSection): String = stringResource(
         SettingsSection.ABOUT -> R.string.settings_section_about
     },
 )
+
+/** A second line under a section's name in the section list, or null. */
+@Composable
+fun sectionSummary(section: SettingsSection): String? =
+    if (section == SettingsSection.ACCESSIBILITY) stringResource(R.string.settings_section_easier_summary) else null
 
 fun sectionIcon(section: SettingsSection) = when (section) {
     SettingsSection.GENERAL -> TellyIcons.Settings
@@ -701,13 +708,25 @@ private fun updateItems(env: SettingsEnv): List<SettingItem> {
     val state by updates.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var manual by remember { mutableStateOf(false) }
+    // When this screen's own check found TellyBari up to date (wall-clock millis); kept while Settings is open.
+    var checkedAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var manualFailed by rememberSaveable { mutableStateOf(false) }
     val upToDate = stringResource(R.string.update_up_to_date)
     val failed = stringResource(R.string.update_failed_network)
     LaunchedEffect(state, manual) {
         if (!manual) return@LaunchedEffect
         when (val st = state) {
-            UpdateState.UpToDate -> { env.toast.show(upToDate); manual = false }
-            is UpdateState.Failed -> if (st.update == null) { env.toast.show(failed); manual = false }
+            UpdateState.UpToDate -> {
+                env.toast.show(upToDate)
+                checkedAt = System.currentTimeMillis()
+                manualFailed = false
+                manual = false
+            }
+            is UpdateState.Failed -> if (st.update == null) {
+                env.toast.show(failed)
+                manualFailed = true
+                manual = false
+            }
             is UpdateState.Available -> manual = false // the update popup takes over
             else -> Unit
         }
@@ -717,7 +736,14 @@ private fun updateItems(env: SettingsEnv): List<SettingItem> {
         SettingItem.Action(
             key = "checkUpdates",
             title = stringResource(R.string.settings_check_updates),
-            summary = if (state is UpdateState.Checking) stringResource(R.string.update_checking) else null,
+            // The result stays written under the row (the toast is gone after a few seconds).
+            summary = when (updateCheckResult(state, checkedAt != null, manualFailed)) {
+                UpdateCheckResult.CHECKING -> stringResource(R.string.update_checking)
+                UpdateCheckResult.UP_TO_DATE_CHECKED_HERE -> stringResource(R.string.update_result_up_to_date_at, env.times.time(checkedAt ?: 0L))
+                UpdateCheckResult.UP_TO_DATE -> stringResource(R.string.update_result_up_to_date)
+                UpdateCheckResult.FAILED -> stringResource(R.string.update_result_failed)
+                UpdateCheckResult.NONE -> null
+            },
             icon = TellyIcons.Download,
             enabled = !busy,
         ) {
@@ -732,6 +758,20 @@ private fun updateItems(env: SettingsEnv): List<SettingItem> {
             onToggle = { on -> env.vm.update { it.copy(autoUpdateCheck = on) } },
         ),
     )
+}
+
+/** What the "Check for updates" row says under its title. */
+enum class UpdateCheckResult { NONE, CHECKING, UP_TO_DATE, UP_TO_DATE_CHECKED_HERE, FAILED }
+
+/**
+ * [checkedHere]: a check started from this row found TellyBari up to date (its time is shown). [failedHere]: such a
+ * check could not reach GitHub. An available update shows nothing here: the update popup takes over.
+ */
+fun updateCheckResult(state: UpdateState, checkedHere: Boolean, failedHere: Boolean): UpdateCheckResult = when (state) {
+    UpdateState.Checking -> UpdateCheckResult.CHECKING
+    UpdateState.UpToDate -> if (checkedHere) UpdateCheckResult.UP_TO_DATE_CHECKED_HERE else UpdateCheckResult.UP_TO_DATE
+    is UpdateState.Failed -> if (failedHere && state.update == null) UpdateCheckResult.FAILED else UpdateCheckResult.NONE
+    else -> UpdateCheckResult.NONE
 }
 
 private fun appVersion(context: Context): String = runCatching {
