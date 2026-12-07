@@ -97,7 +97,7 @@
     <string name="density_compact">ঘন</string>
 
     <string name="settings_simple_mode">সহজ মোড</string>
-    <string name="settings_simple_mode_summary">বড় লেখা, স্পষ্ট রং আর কম মেনু। দুই বা তার বেশি প্রিয় চ্যানেল চললে উপর/নিচ বোতামে শুধু সেগুলোই আসে, না হলে সব চ্যানেল। যে চ্যানেল চলে না, সেটি বাদ দিয়ে পরেরটিতে যায়।</string>
+    <string name="settings_simple_mode_summary">বড় লেখা আর কম মেনু। উপর/নিচ বোতাম প্রিয় চ্যানেলগুলোতে যায় (দুটি বা বেশি চললে), আর যে চ্যানেল চলে না তা বাদ দেয়।</string>
     <string name="settings_high_contrast">উচ্চ কনট্রাস্ট</string>
     <string name="settings_reduced_motion">নড়াচড়া কমান</string>
     <string name="settings_large_text">বড় লেখা</string>

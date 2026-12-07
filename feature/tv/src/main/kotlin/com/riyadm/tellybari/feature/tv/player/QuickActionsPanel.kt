@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.ScrimEdge
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.VideoScrim
-import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
+import com.riyadm.tellybari.core.designsystem.component.rowEdgeFade
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.AspectMode
@@ -328,7 +328,7 @@ private fun RootPage(
         ),
         modifier = Modifier
             .fillMaxSize()
-            .scrollEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade)
+            .rowEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade)
             .focusRequester(rootGroup)
             .focusRestorer(),
     ) {
@@ -412,7 +412,7 @@ private fun ChoicePage(title: String, options: List<Choice>, onChoose: (String?)
             top = Telly.spacing.sm,
             bottom = Telly.spacing.sm + Telly.spacing.tvSafeVertical,
         ),
-        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade),
+        modifier = Modifier.fillMaxSize().rowEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade),
     ) {
         items(options.size) { i ->
             val o = options[i]

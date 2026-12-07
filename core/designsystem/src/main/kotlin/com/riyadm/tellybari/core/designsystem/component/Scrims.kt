@@ -83,9 +83,10 @@ fun Modifier.scrollEdgeFade(state: ScrollableState, color: Color, length: Dp, to
     }
 
 /**
- * [scrollEdgeFade] for a lazy list where an edge fades only while at least one **whole row** is hidden beyond it. A list
- * nudged by a few pixels of padding never greys out the title of its first or last row (which then looked disabled);
- * a row that does run under the edge with more rows behind it still fades, so "there is more" stays visible.
+ * [scrollEdgeFade] for a lazy list, but an edge fades only while a row (or part of one) is really hidden beyond it —
+ * not when only the list's padding is left to scroll. A fully visible first or last row is therefore never greyed out
+ * (it looked disabled), while a row cut by the edge still fades instead of being sliced, and "there is more" stays
+ * visible.
  */
 fun Modifier.rowEdgeFade(state: LazyListState, color: Color, length: Dp, top: Boolean = true, bottom: Boolean = true): Modifier =
     drawWithContent {
@@ -95,13 +96,17 @@ fun Modifier.rowEdgeFade(state: LazyListState, color: Color, length: Dp, top: Bo
         val info = state.layoutInfo
         val visible = info.visibleItemsInfo
         if (visible.isEmpty()) return@drawWithContent
-        if (top && visible.first().index > 0) {
+        val first = visible.first()
+        val last = visible.last()
+        val hiddenAbove = first.index > 0 || first.offset < info.viewportStartOffset
+        val hiddenBelow = last.index < info.totalItemsCount - 1 || last.offset + last.size > info.viewportEndOffset
+        if (top && hiddenAbove) {
             drawRect(
                 Brush.verticalGradient(0f to color, 1f to color.copy(alpha = 0f), startY = 0f, endY = h),
                 size = Size(size.width, h),
             )
         }
-        if (bottom && visible.last().index < info.totalItemsCount - 1) {
+        if (bottom && hiddenBelow) {
             drawRect(
                 Brush.verticalGradient(0f to color.copy(alpha = 0f), 1f to color, startY = size.height - h, endY = size.height),
                 topLeft = Offset(0f, size.height - h),
