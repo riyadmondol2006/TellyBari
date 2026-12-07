@@ -72,6 +72,7 @@ import com.riyadm.tellybari.feature.mobile.channels.LocalChannelRowLogo
 import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
+import com.riyadm.tellybari.feature.mobile.common.fadeHorizontalEdges
 import com.riyadm.tellybari.feature.mobile.common.latinString
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import kotlinx.coroutines.delay
@@ -207,9 +208,12 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
                 }
             }
         }
+        val groupScroll = rememberScrollState()
         Row(
             Modifier
-                .horizontalScroll(rememberScrollState())
+                .fillMaxWidth()
+                .fadeHorizontalEdges(groupScroll)
+                .horizontalScroll(groupScroll)
                 .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.sm),
             horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
         ) {

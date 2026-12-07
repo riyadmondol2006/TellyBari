@@ -87,6 +87,7 @@ import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
 import com.riyadm.tellybari.feature.mobile.common.KeepItemVisible
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.fadeHorizontalEdges
 import com.riyadm.tellybari.feature.mobile.common.TimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.textScale
@@ -265,9 +266,12 @@ fun GuideScreen(
                         title(Modifier.weight(1f))
                         if (g.refreshing) TellyLoadingIndicator(size = 24.dp)
                     }
+                    val toggleScroll = rememberScrollState()
                     Row(
                         Modifier
-                            .horizontalScroll(rememberScrollState())
+                            .fillMaxWidth()
+                            .fadeHorizontalEdges(toggleScroll)
+                            .horizontalScroll(toggleScroll)
                             .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.xs),
                     ) {
                         layoutToggle()
@@ -329,7 +333,6 @@ fun GuideScreen(
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = Telly.spacing.sm),
-                        fadeEnd = true,
                     )
                     if (layout == GuideLayout.GRID) timeButtons()
                     layoutToggle()

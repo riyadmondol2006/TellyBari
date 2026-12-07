@@ -2,9 +2,13 @@ package com.riyadm.tellybari.feature.mobile.live
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
@@ -51,7 +56,9 @@ import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.QuickSheet
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.MobileListItem
+import com.riyadm.tellybari.feature.mobile.common.RowPeek
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
+import com.riyadm.tellybari.feature.mobile.common.fadeHorizontalEdges
 import com.riyadm.tellybari.feature.mobile.common.guideZone
 import com.riyadm.tellybari.feature.mobile.common.latinQuantityString
 import com.riyadm.tellybari.feature.mobile.common.latinStringResource
@@ -64,9 +71,15 @@ import com.riyadm.tellybari.feature.mobile.player.sleepMinutesLeft
 /** Sleep timer choices in minutes (0 = off). */
 val SleepChoices = listOf(0, 15, 30, 45, 60, 90, 120)
 
+/** Natural width (dp) of a quick-action tile: wider with the text size, so labels wrap between words. */
+@Composable
+fun quickActionTileWidth(): Float = QUICK_TILE_DP * textScale().coerceIn(1f, 2f)
+
+private const val QUICK_TILE_DP = 96f
+
 /**
- * One tile in the quick-action row: icon over a label (and an optional state line such as "On"). Tiles get wider
- * with the text size, so labels wrap between words instead of breaking inside them.
+ * One tile in the quick-action row: icon over a label (and an optional state line such as "On"). [width] comes from
+ * the row ([quickActionTileWidth], adjusted by [RowPeek] so the last tile on screen is visibly cut).
  */
 @Composable
 fun QuickActionTile(
@@ -77,8 +90,8 @@ fun QuickActionTile(
     selected: Boolean? = null,
     state: String? = null,
     stateText: String? = null,
+    width: Dp = quickActionTileWidth().dp,
 ) {
-    val width = 96.dp * textScale().coerceIn(1f, 2f)
     TellyMobileSurface(
         onClick = onClick,
         variant = TellyFocusVariant.Card,
@@ -142,46 +155,61 @@ fun QuickActionsRow(
 ) {
     val simple = Telly.simpleMode
     val sleepLeft = sleepMinutesLeft(sleepEndsAt)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
-    ) {
-        QuickActionTile(
-            icon = if (channel.isFavorite) TellyIcons.Star else TellyIcons.StarOutline,
-            label = stringResource(if (channel.isFavorite) UiR.string.action_remove_favorite else UiR.string.action_add_favorite),
-            selected = channel.isFavorite,
-            onClick = onToggleFavorite,
-        )
-        QuickActionTile(TellyIcons.Guide, stringResource(UiR.string.quick_guide), { onOpen(QuickSheet.GUIDE) })
-        if (!simple) QuickActionTile(TellyIcons.AudioTrack, stringResource(UiR.string.quick_audio), { onOpen(QuickSheet.AUDIO) })
-        QuickActionTile(TellyIcons.Subtitles, stringResource(UiR.string.quick_subtitles), { onOpen(QuickSheet.SUBTITLES) })
-        if (!simple) QuickActionTile(TellyIcons.AspectRatio, stringResource(UiR.string.quick_aspect), { onOpen(QuickSheet.PICTURE) })
-        QuickActionTile(
-            icon = TellyIcons.SleepTimer,
-            label = if (sleepLeft != null) {
-                latinStringResource(UiR.string.sleep_remaining, sleepLeft)
-            } else {
-                stringResource(UiR.string.quick_sleep)
-            },
-            onClick = { onOpen(QuickSheet.SLEEP) },
-        )
-        QuickActionTile(TellyIcons.Info, stringResource(UiR.string.quick_channel_info), { onOpen(QuickSheet.INFO) })
-        QuickActionTile(TellyIcons.History, stringResource(UiR.string.quick_previous_channel), onPreviousChannel)
-        if (onToggleSimpleMode != null) {
-            val on = stringResource(UiR.string.settings_on)
-            val off = stringResource(UiR.string.settings_off)
+    val scroll = rememberScrollState()
+    val pad = Telly.spacing.lg
+    val gap = Telly.spacing.sm
+    // Favorite, guide, subtitles, sleep, info, last channel (+ audio and picture size outside Simple Mode, + the switch).
+    val count = 6 + (if (simple) 0 else 2) + (if (onToggleSimpleMode != null) 1 else 0)
+    val base = quickActionTileWidth()
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // The last tile on screen is cut through its middle, so the row never looks finished when it is not.
+        val tileWidth = RowPeek.tileWidth(maxWidth.value, pad.value, pad.value, gap.value, base, count).dp
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .fadeHorizontalEdges(scroll)
+                .horizontalScroll(scroll)
+                // Tiles of one row are equally tall (a two-line label no longer makes its tile stick out).
+                .height(IntrinsicSize.Max)
+                .padding(horizontal = pad, vertical = Telly.spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            val tile = Modifier.fillMaxHeight()
+            val action = @Composable { icon: ImageVector, label: String, onClick: () -> Unit ->
+                QuickActionTile(icon, label, onClick, tile, width = tileWidth)
+            }
             QuickActionTile(
-                icon = TellyIcons.Accessibility,
-                label = stringResource(UiR.string.simple_mode_quick_toggle),
-                selected = simpleMode,
-                state = if (simpleMode) on else off,
-                stateText = if (simpleMode) on else off,
-                onClick = onToggleSimpleMode,
-                modifier = Modifier.semantics { role = Role.Switch },
+                icon = if (channel.isFavorite) TellyIcons.Star else TellyIcons.StarOutline,
+                label = stringResource(if (channel.isFavorite) UiR.string.action_remove_favorite else UiR.string.action_add_favorite),
+                selected = channel.isFavorite,
+                onClick = onToggleFavorite,
+                width = tileWidth,
+                modifier = tile,
             )
+            action(TellyIcons.Guide, stringResource(UiR.string.quick_guide)) { onOpen(QuickSheet.GUIDE) }
+            if (!simple) action(TellyIcons.AudioTrack, stringResource(UiR.string.quick_audio)) { onOpen(QuickSheet.AUDIO) }
+            action(TellyIcons.Subtitles, stringResource(UiR.string.quick_subtitles)) { onOpen(QuickSheet.SUBTITLES) }
+            if (!simple) action(TellyIcons.AspectRatio, stringResource(UiR.string.quick_aspect)) { onOpen(QuickSheet.PICTURE) }
+            action(
+                TellyIcons.SleepTimer,
+                if (sleepLeft != null) latinStringResource(UiR.string.sleep_remaining, sleepLeft) else stringResource(UiR.string.quick_sleep),
+            ) { onOpen(QuickSheet.SLEEP) }
+            action(TellyIcons.Info, stringResource(UiR.string.quick_channel_info)) { onOpen(QuickSheet.INFO) }
+            action(TellyIcons.History, stringResource(UiR.string.quick_previous_channel), onPreviousChannel)
+            if (onToggleSimpleMode != null) {
+                val on = stringResource(UiR.string.settings_on)
+                val off = stringResource(UiR.string.settings_off)
+                QuickActionTile(
+                    icon = TellyIcons.Accessibility,
+                    label = stringResource(UiR.string.simple_mode_quick_toggle),
+                    selected = simpleMode,
+                    state = if (simpleMode) on else off,
+                    stateText = if (simpleMode) on else off,
+                    onClick = onToggleSimpleMode,
+                    width = tileWidth,
+                    modifier = tile.semantics { role = Role.Switch },
+                )
+            }
         }
     }
 }
