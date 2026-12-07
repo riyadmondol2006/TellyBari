@@ -16,6 +16,12 @@ shown in the app (AGENTS.md rule 6).
 - **Formats:** HLS, DASH, progressive HTTP and MPEG-TS over HTTP(S) are supported and tested with local fixtures
   (docs/playback.md). RTMP, RTSP, SRT, UDP/multicast are not supported; such playlist entries are skipped.
 
+## Unverified across the app
+- **Long-session memory:** PSS rose from 70 MB to ~100–120 MB during a 25-minute emulator session (120 channel changes +
+  10 minutes on one channel), fluctuating with the player buffer. No OOM or crash, but no multi-hour soak or heap
+  analysis has been done, so slow growth is not ruled out.
+- **Physical Android TV hardware, Android 8–12 and TalkBack** have not been tested at all (TEST_REPORT.md §7).
+
 ## TV interface (`:feature:tv`)
 
 ### Not shown on TV

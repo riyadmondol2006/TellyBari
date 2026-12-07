@@ -20,3 +20,9 @@
   cached launches: activity displayed 184/194/195 ms, launch → live first frame 1.75/2.08/2.59 s, of which
   1.56–2.38 s was the stream's own start (network). PSS ~131 MB while playing 1080p HLS.
 - Licence review of the release runtime classpath (209 artifacts): all Apache-2.0 → THIRD_PARTY_NOTICES.md.
+- Merged the TV UI (`feature/tv-ui`). Lead's remote-only acceptance pass on the Google TV emulator: all 10 steps of
+  the brief's §43 passed.
+- Independent review: 2 high / 4 medium / 4 low findings, all fixed with regression tests (TEST_REPORT.md §5).
+- Extended stability on the emulator found that a failed channel trapped Up/Down on TV; fixed. Re-run: 120 zaps over
+  59 channels and 10 minutes of continuous playback without crashes or ANRs (TEST_REPORT.md §4).
+- Release candidate packaged in `dist/` (debug-signed), lint clean, 333 tests passing.

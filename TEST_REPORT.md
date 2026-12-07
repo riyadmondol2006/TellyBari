@@ -65,7 +65,7 @@ Acceptance flow from the product brief (§43), all passed:
 | Guide import (4.8 MB gz → 38.7 MB XML, 453 channels matched) | Pixel 6, debug | ≈4 s, in background |
 | Channel switch, local fixtures (no internet), live ↔ VOD HLS | Pixel 6 | median 195 ms (165–252), 10 switches |
 | Startup per format, local fixtures | Pixel 6 | live HLS 135–142 ms, DASH 154–340 ms, MPEG-TS 439–501 ms |
-| Public-stream switch: stream open → first frame | Google TV emulator | see §4 |
+| Public-stream switch: stream open → first frame (35 starts, 59 channels) | Google TV emulator, release | median 1.80 s, p90 3.05 s |
 | Memory (PSS) while playing 1080p HLS | Pixel 6, release | ≈131 MB |
 | Search over 20,000 channels | JVM/Robolectric | 21–39 ms |
 | Parse real playlist | JVM | 85–154 ms |
@@ -76,7 +76,33 @@ the app's own latency from the network's (method: docs/playback.md).
 
 ## 4. Extended stability (Google TV emulator, release build)
 
-_Filled in below after the runs completed._
+**Run 1 (12:31–12:45) found a real defect.** After 20 zaps, channel 6180 failed with HTTP 403; the TV error panel then
+swallowed D-pad Up/Down (treated like an open menu), so every later zap press did nothing and the "continuous" phase
+measured an error screen. This run is **not** counted as a stability result. Fix: on the error panel Up/Down now change
+channel (Left/Right still move between *Try again* / *Next channel*); regression test in `TvKeyMapperTest`.
+
+**Run 2 — zapping stress (12:48–12:52), 16 MB log buffer:** 60 single D-pad Up presses 3 s apart, then 12 bursts of
+5 rapid Down presses. Results from the full log:
+
+| Measure | Value |
+|---|---|
+| Key presses | 120 |
+| Stream starts issued | 83 (rapid presses inside a burst only start the last channel, by design) |
+| Distinct channels | 59 |
+| Started (first frame) | 35 — stream open → first frame median 1.80 s, p90 3.05 s, min 0.81 s, max 4.75 s |
+| Failed (handled, zapping continued) | 8 — NOT_FOUND 4, FORBIDDEN 3, SERVER_ERROR 1 |
+| Superseded before starting | 40 (expected when presses come faster than public streams start) |
+| Old stream stopped immediately on a rapid press | 47 times (no overlapping audio) |
+| Crashes / ANRs | 0 |
+| Memory (PSS) | 70 MB at start → 92 MB after the singles → 100 MB at the end |
+
+**Run 3 — continuous playback (12:53–13:03):** channel 6153 tuned by typing "6153" + OK on the remote; first frame
+3.45 s after the request; then 10 minutes of playback sampled every minute: the screen content changed at every
+sample (video moving), same process, no playback errors, reconnects, crashes or ANRs. PSS 95–120 MB, fluctuating
+with the player buffer.
+
+Not established: absence of slow memory growth over hours (no multi-hour soak or heap-dump analysis was done); behaviour
+on low-RAM physical TV boxes.
 
 ## 5. Independent review
 
@@ -104,5 +130,5 @@ An independent reviewer (separate agent, code-only, no access to the lead's conc
 ## 7. Not tested (honest list)
 Physical Android TV / Google TV devices and remotes; Android 8–12; 4K output; TalkBack; tablets/foldables on hardware;
 multi-window; a real backup file written/restored on the phone; the reminder notification firing; the sleep timer
-running out on TV; long sessions beyond those in §4; low-RAM TV boxes; continuous live MPEG-TS, live DASH,
+running out on TV; multi-hour sessions / memory soak (§4 covers ~25 minutes); low-RAM TV boxes; continuous live MPEG-TS, live DASH,
 multi-bitrate HLS switching, HEVC/AC-3 and subtitles with real streams.
