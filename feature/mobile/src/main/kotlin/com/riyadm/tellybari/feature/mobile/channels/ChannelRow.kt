@@ -48,6 +48,7 @@ fun ChannelRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     onToggleFavorite: (() -> Unit)? = null,
+    showLogo: Boolean = true,
     trailingExtra: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val supporting = nowProgram?.title ?: when {
@@ -72,7 +73,7 @@ fun ChannelRow(
         modifier = modifier.then(a11y),
         leading = {
             ChannelNumberBadge(channel.number)
-            ChannelLogo(url = channel.logoUrl, name = channel.name, size = 44.dp)
+            if (showLogo) ChannelLogo(url = channel.logoUrl, name = channel.name, size = 44.dp)
         },
         trailing = {
             if (onToggleFavorite != null) FavoriteToggle(channel.isFavorite, onToggleFavorite)

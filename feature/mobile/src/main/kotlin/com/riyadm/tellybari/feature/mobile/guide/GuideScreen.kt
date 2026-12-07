@@ -89,7 +89,6 @@ import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import com.riyadm.tellybari.feature.mobile.player.rememberNow
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlin.math.max
 import kotlin.math.roundToInt
 
 private const val HOUR_MS = 60 * 60_000L
@@ -457,8 +456,10 @@ private fun GuideRow(
                     )
                 }
             } else {
+                val minVisiblePx = with(density) { 56.dp.toPx() }
                 for (p in programs) {
-                    val widthDp = with(density) { ((p.endMillis - p.startMillis) * pxPerMs).toFloat().toDp() }
+                    val widthPx = ((p.endMillis - p.startMillis) * pxPerMs).toFloat()
+                    val widthDp = with(density) { widthPx.toDp() }
                     ProgramBlock(
                         program = p,
                         live = p.isLiveAt(now),
@@ -469,7 +470,7 @@ private fun GuideRow(
                             .offset { IntOffset(GuideMath.x(p.startMillis, viewStart(), pxPerMs).roundToInt(), 0) }
                             .width(widthDp)
                             .fillMaxHeight(),
-                        textShift = { max(0, -GuideMath.x(p.startMillis, viewStart(), pxPerMs).roundToInt()) },
+                        textShift = { GuideMath.stickyShift(GuideMath.x(p.startMillis, viewStart(), pxPerMs), widthPx, minVisiblePx) },
                         onClick = { onProgram(p) },
                         onLongClick = { onProgramLong(p) },
                     )
@@ -501,6 +502,7 @@ private fun ProgramBlock(
     Box(
         modifier
             .padding(1.dp)
+            .clipToBounds()
             .background(container, RoundedCornerShape(Telly.radius.xs))
             .combinedClickable(
                 role = Role.Button,

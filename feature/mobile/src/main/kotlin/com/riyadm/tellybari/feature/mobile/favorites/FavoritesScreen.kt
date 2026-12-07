@@ -272,6 +272,8 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
                         playing = ch.id == state.channel?.id,
                         onClick = { nav.watch(ch, filter) },
                         onLongClick = { nav.openChannelActions(ch) },
+                        // Edit order: room for the name next to the Move up / Move down / Remove buttons.
+                        showLogo = !editMode,
                         trailingExtra = {
                             if (editMode) {
                                 IconButton(onClick = { moveTo(index, index - 1) }, enabled = index > 0) {
@@ -292,7 +294,7 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
                                     )
                                 }
                             }
-                            if (order.size > 1) {
+                            if (order.size > 1 && !editMode) {
                                 Box(
                                     Modifier
                                         .size(48.dp)

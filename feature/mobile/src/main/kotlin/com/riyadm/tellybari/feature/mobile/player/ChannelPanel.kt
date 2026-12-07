@@ -85,7 +85,8 @@ fun ChannelPanel(
         )
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val width = min(maxWidth * 0.92f, max(320.dp, maxWidth * widthFraction))
+        // The width setting is tuned for a 960 dp TV; phones need a wider share for readable names.
+        val width = min(maxWidth * 0.92f, max(360.dp, maxWidth * widthFraction * 1.3f))
         AnimatedVisibility(
             visible = open,
             enter = slideInHorizontally(tween(motion.duration(motion.slow), easing = motion.enter)) { -it },

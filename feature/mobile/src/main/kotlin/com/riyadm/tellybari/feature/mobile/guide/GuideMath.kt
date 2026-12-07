@@ -40,6 +40,19 @@ object GuideMath {
         return ((desired - windowStart) / SLOT_MS).toInt()
     }
 
+    /**
+     * How far a program block's title moves right so it stays readable when the block starts left of the viewport
+     * ([blockX] < 0). Never moves the title out of its own block: at most [blockWidth] - [minVisible], and not at all
+     * when less than [minVisible] of the block is still visible.
+     */
+    fun stickyShift(blockX: Float, blockWidth: Float, minVisible: Float): Int {
+        if (blockX >= 0f) return 0
+        // Almost scrolled away: leave the title at the block start (off screen) rather than show a fragment.
+        if (blockX + blockWidth < minVisible) return 0
+        val limit = (blockWidth - minVisible).coerceAtLeast(0f)
+        return (-blockX).coerceAtMost(limit).toInt()
+    }
+
     /** Slot boundaries (every 30 min) covering [from, to]. */
     fun slotStarts(from: Long, to: Long): List<Long> {
         if (to < from) return emptyList()

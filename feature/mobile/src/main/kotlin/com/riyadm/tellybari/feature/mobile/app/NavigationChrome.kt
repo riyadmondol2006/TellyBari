@@ -1,11 +1,24 @@
 package com.riyadm.tellybari.feature.mobile.app
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -13,12 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -60,37 +67,58 @@ fun MobileTab.label(): String = stringResource(
     },
 )
 
-/** Phone portrait navigation. Selected tab = indicator pill + filled icon colour + selected semantics. */
+/**
+ * One navigation destination: icon in a pill (filled with the selected colour when selected), label underneath
+ * (bold when selected). Selection = pill shape + weight + colour + selected/tab semantics, never colour alone.
+ */
+@Composable
+private fun NavItem(tab: MobileTab, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Telly.colors
+    val motion = Telly.motion
+    val pill by animateColorAsState(
+        targetValue = if (selected) c.selected else Color.Transparent,
+        animationSpec = tween(motion.duration(motion.fast)),
+        label = "navPill",
+    )
+    val content = if (selected) c.onSelected else c.textSecondary
+    Column(
+        modifier = modifier
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(vertical = Telly.spacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs, Alignment.CenterVertically),
+    ) {
+        Box(
+            Modifier
+                .size(width = 64.dp, height = 32.dp)
+                .background(pill, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(tab.icon, contentDescription = null, tint = content, modifier = Modifier.size(24.dp))
+        }
+        Text(
+            tab.label(),
+            style = if (selected) Telly.type.label else Telly.type.label.copy(fontWeight = FontWeight.Medium),
+            color = if (selected) c.textPrimary else c.textSecondary,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Phone portrait navigation. */
 @Composable
 fun MobileBottomBar(selected: MobileTab, onSelect: (MobileTab) -> Unit, padding: EdgesDp, modifier: Modifier = Modifier) {
-    val c = Telly.colors
-    NavigationBar(
-        modifier = modifier,
-        containerColor = c.surface,
-        contentColor = c.textPrimary,
-        windowInsets = WindowInsets(left = padding.left.dp, right = padding.right.dp, bottom = padding.bottom.dp),
+    Row(
+        modifier = modifier
+            .background(Telly.colors.surface)
+            .padding(start = padding.left.dp, end = padding.right.dp, bottom = padding.bottom.dp)
+            .selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         for (tab in MobileTab.entries) {
-            NavigationBarItem(
-                selected = tab == selected,
-                onClick = { onSelect(tab) },
-                icon = { Icon(tab.icon, contentDescription = null, modifier = Modifier.size(24.dp)) },
-                label = {
-                    Text(
-                        tab.label(),
-                        style = Telly.type.label,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = c.onSelected,
-                    selectedTextColor = c.textPrimary,
-                    indicatorColor = c.selected,
-                    unselectedIconColor = c.textSecondary,
-                    unselectedTextColor = c.textSecondary,
-                ),
-            )
+            NavItem(tab, tab == selected, { onSelect(tab) }, Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
@@ -98,38 +126,17 @@ fun MobileBottomBar(selected: MobileTab, onSelect: (MobileTab) -> Unit, padding:
 /** Tablet / landscape navigation. */
 @Composable
 fun MobileRail(selected: MobileTab, onSelect: (MobileTab) -> Unit, padding: EdgesDp, modifier: Modifier = Modifier) {
-    val c = Telly.colors
-    NavigationRail(
-        modifier = modifier,
-        containerColor = c.surface,
-        contentColor = c.textPrimary,
-        windowInsets = WindowInsets(left = padding.left.dp, top = padding.top.dp, bottom = padding.bottom.dp),
+    Column(
+        modifier = modifier
+            .background(Telly.colors.surface)
+            .padding(start = padding.left.dp, top = padding.top.dp, bottom = padding.bottom.dp)
+            .verticalScroll(rememberScrollState())
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs, Alignment.CenterVertically),
     ) {
-        Spacer(Modifier.weight(1f))
         for (tab in MobileTab.entries) {
-            NavigationRailItem(
-                selected = tab == selected,
-                onClick = { onSelect(tab) },
-                icon = { Icon(tab.icon, contentDescription = null, modifier = Modifier.size(24.dp)) },
-                label = {
-                    Text(
-                        tab.label(),
-                        style = Telly.type.label,
-                        maxLines = 2,
-                        textAlign = TextAlign.Center,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                colors = NavigationRailItemDefaults.colors(
-                    selectedIconColor = c.onSelected,
-                    selectedTextColor = c.textPrimary,
-                    indicatorColor = c.selected,
-                    unselectedIconColor = c.textSecondary,
-                    unselectedTextColor = c.textSecondary,
-                ),
-            )
+            NavItem(tab, tab == selected, { onSelect(tab) }, Modifier.fillMaxWidth().heightIn(min = 64.dp))
         }
-        Spacer(Modifier.weight(1f))
     }
 }
 
