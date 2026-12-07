@@ -13,3 +13,10 @@
   (35k DAO calls) during import → bulk statements; background refreshes competing with the first channel start;
   no automatic retry when DNS fails while Android still reports a connection.
 - Measurement note: an earlier 70 s import was an artefact of the phone dozing (screen off) during the test.
+- Merged the phone/tablet UI (`feature/mobile-ui`): 48 tests; full Pixel 6 pass by the mobile engineer.
+- Fixed slow logo hosts holding 30 s timeouts: dedicated short-timeout logo client; monogram after 1.2 s.
+- First R8 release build (3.1 MB APK, debug-signed) installed on the Pixel 6, clean install:
+  launch → live first frame 4.85 s on first launch (download + import of 11,423 channels + stream start);
+  cached launches: activity displayed 184/194/195 ms, launch → live first frame 1.75/2.08/2.59 s, of which
+  1.56–2.38 s was the stream's own start (network). PSS ~131 MB while playing 1080p HLS.
+- Licence review of the release runtime classpath (209 artifacts): all Apache-2.0 → THIRD_PARTY_NOTICES.md.
