@@ -58,6 +58,12 @@ class CardFitTest {
     }
 
     @Test
+    fun withoutTheLogoTheHeaderIsTheBadgesAndTheName() {
+        // Very large text on a small phone: no logo, so the header is badges 20 + 2 + name 26 = 48 instead of 56.
+        assertEquals(254f - 8f, CardFit.typicalHeight(default.copy(logo = 0f)), 0.01f)
+    }
+
+    @Test
     fun theBoundaryIsTheMaximumShare() {
         val needed = CardFit.typicalHeight(default)
         assertFalse(CardFit.stacked(default, availableHeight = needed / CardFit.MAX_FRACTION))

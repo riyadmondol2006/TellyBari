@@ -55,6 +55,7 @@ import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.channels.FavoriteToggle
+import com.riyadm.tellybari.feature.mobile.channels.FavoriteToggleWidth
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.fadeScrollEnd
 import com.riyadm.tellybari.feature.mobile.common.guideZone
@@ -159,88 +160,119 @@ fun ChannelCardInfo(
     val program = nowNext.now?.takeIf { it.isLiveAt(now) }
     val next = nowNext.next
     val failedNow = (playback as? PlaybackState.Failed)?.channel?.id == channel.id
-    Column(
-        modifier.padding(start = Telly.spacing.lg, end = Telly.spacing.lg, top = Telly.spacing.md, bottom = Telly.spacing.sm),
-        verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
-            ChannelLogo(url = channel.logoUrl, name = channel.name, size = CardFit.LOGO.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Telly.spacing.xxs)) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(Telly.spacing.xxs),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ChannelNumberBadge(channel.number, emphasized = true)
-                    if (isPlaying(channel, playback)) LiveBadge()
-                    qualityOf(channel, playback)?.let { QualityBadge(it) }
+    BoxWithConstraints(modifier) {
+        val inner = maxWidth - Telly.spacing.lg * 2
+        Column(
+            Modifier.padding(start = Telly.spacing.lg, end = Telly.spacing.lg, top = Telly.spacing.md, bottom = Telly.spacing.sm),
+            verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
+                if (cardShowsLogo(inner)) ChannelLogo(url = channel.logoUrl, name = channel.name, size = CardFit.LOGO.dp)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Telly.spacing.xxs)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+                        verticalArrangement = Arrangement.spacedBy(Telly.spacing.xxs),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ChannelNumberBadge(channel.number, emphasized = true)
+                        if (isPlaying(channel, playback)) LiveBadge()
+                        qualityOf(channel, playback)?.let { QualityBadge(it) }
+                    }
+                    Text(
+                        text = channel.name,
+                        style = Telly.type.headline,
+                        color = c.textPrimary,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        // Announced on every channel change: the banner on the video is left out while this card shows.
+                        modifier = Modifier.semantics {
+                            heading()
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                    )
                 }
+                FavoriteToggle(isFavorite = channel.isFavorite, onToggle = onToggleFavorite)
+            }
+            if (program != null) {
                 Text(
-                    text = channel.name,
-                    style = Telly.type.headline,
+                    text = nowLine(fmt.time(program.startMillis), fmt.time(program.endMillis), minutesLeft(program.endMillis, now), inner),
+                    style = Telly.type.caption,
+                    color = c.textSecondary,
+                )
+                Text(
+                    text = program.title,
+                    style = Telly.type.bodyStrong,
                     color = c.textPrimary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    // Announced on every channel change: the banner on the video is left out while this card shows.
-                    modifier = Modifier.semantics {
-                        heading()
-                        liveRegion = LiveRegionMode.Polite
-                    },
                 )
-            }
-            FavoriteToggle(isFavorite = channel.isFavorite, onToggle = onToggleFavorite)
-        }
-        if (program != null) {
-            Text(
-                text = nowLine(fmt.time(program.startMillis), fmt.time(program.endMillis), minutesLeft(program.endMillis, now)),
-                style = Telly.type.caption,
-                color = c.textSecondary,
-            )
-            Text(
-                text = program.title,
-                style = Telly.type.bodyStrong,
-                color = c.textPrimary,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            ProgramProgressBar(progress = program.progressAt(now))
-            if (next != null) {
-                Text(
-                    text = stringResource(UiR.string.program_next) + " · " + fmt.time(next.startMillis) + "  " + next.title,
-                    style = Telly.type.caption,
-                    color = c.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        } else if (settings.epgEnabled) {
-            Box {
-                // Invisible stand-in with the shape of the program block (now line, title, progress, next), so
-                // a channel without guide data has the same card height and the buttons do not move.
-                Column(
-                    Modifier
-                        .alpha(0f)
-                        .clearAndSetSemantics { },
-                    verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
-                ) {
-                    Text(" ", style = Telly.type.caption)
-                    Text(" ", style = Telly.type.bodyStrong)
-                    ProgramProgressBar(progress = 0f)
-                    Text(" ", style = Telly.type.caption)
+                ProgramProgressBar(progress = program.progressAt(now))
+                if (next != null) {
+                    Text(
+                        text = stringResource(UiR.string.program_next) + " · " + fmt.time(next.startMillis) + "  " + next.title,
+                        style = Telly.type.caption,
+                        color = c.textSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(text = stringResource(UiR.string.program_unavailable), style = Telly.type.body, color = c.textSecondary)
+            } else if (settings.epgEnabled) {
+                Box {
+                    // Invisible stand-in with the shape of the program block (now line, title, progress, next), so
+                    // a channel without guide data has the same card height and the buttons do not move.
+                    Column(
+                        Modifier
+                            .alpha(0f)
+                            .clearAndSetSemantics { },
+                        verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+                    ) {
+                        Text(" ", style = Telly.type.caption)
+                        Text(" ", style = Telly.type.bodyStrong)
+                        ProgramProgressBar(progress = 0f)
+                        Text(" ", style = Telly.type.caption)
+                    }
+                    Text(text = stringResource(UiR.string.program_unavailable), style = Telly.type.body, color = c.textSecondary)
+                }
             }
+            ChannelNotes(channel, failedNow = failedNow)
+            if (filterLabel != null) FilterLine(filterLabel)
         }
-        ChannelNotes(channel, failedNow = failedNow)
-        if (filterLabel != null) FilterLine(filterLabel)
     }
 }
 
-/** "Now · 11:30 – 12:30 · 25 min left". */
+/**
+ * "Now · 11:30 – 12:30 · 25 min left", with the minutes left on their own line when the whole does not fit a card
+ * [width] wide ([NowLine]).
+ */
 @Composable
-private fun nowLine(start: String, end: String, minutes: Int): String =
-    stringResource(UiR.string.program_now) + " · " + stringResource(UiR.string.program_time_range, start, end) + " · " +
-        latinStringResource(UiR.string.program_minutes_left, minutes)
+private fun nowLine(start: String, end: String, minutes: Int, width: Dp): String {
+    val lead = stringResource(UiR.string.program_now) + " · " + stringResource(UiR.string.program_time_range, start, end)
+    val left = latinStringResource(UiR.string.program_minutes_left, minutes)
+    val style = Telly.type.caption
+    val measurer = rememberTextMeasurer()
+    val maxPx = with(LocalDensity.current) { width.roundToPx() }.coerceAtLeast(1)
+    return remember(lead, left, style, maxPx) {
+        NowLine.text(lead, left) { measurer.measure(it, style, constraints = Constraints(maxWidth = maxPx)).lineCount == 1 }
+    }
+}
+
+/**
+ * Whether the card shows the channel logo beside the name in a card whose content is [inner] wide: not when the name
+ * would keep less room than a long word needs (very large text on a small phone), so the name and the badges are not
+ * squeezed onto extra lines next to a decoration; the number and the name identify the channel.
+ */
+@Composable
+fun cardShowsLogo(inner: Dp): Boolean {
+    val style = Telly.type.headline
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val wordPx = remember(style, density) { measurer.measure(LONG_WORD_SAMPLE, style).size.width }
+    val nameRoom = inner - CardFit.LOGO.dp - Telly.spacing.md * 2 - FavoriteToggleWidth
+    return with(density) { wordPx.toDp() } <= nameRoom
+}
+
+/** A long word of a channel name (not shown), as for the channel rows. */
+private const val LONG_WORD_SAMPLE = "Documentary"
 
 /** "Showing: Favorites": which list Previous / Next go through, when it is not All channels. */
 @Composable
@@ -396,7 +428,8 @@ fun PreviousNextButtons(onPrevious: () -> Unit, onNext: () -> Unit, modifier: Mo
 /**
  * [CardFit.Metrics] of a card [width] wide at the current text size and language, measured as the card draws its text
  * (a one-line text is shorter than its line height): badge row, name, a typical "Now · time – time · N min left" line
- * wrapped at the card's width, title, "Next", "Showing: …", and whether Previous / Next have to be stacked.
+ * as the card breaks it ([NowLine]), title, "Next", "Showing: …", whether the logo is shown and whether Previous / Next
+ * have to be stacked.
  */
 @Composable
 fun rememberCardFitMetrics(width: Dp, settings: AppSettings): CardFit.Metrics {
@@ -406,7 +439,7 @@ fun rememberCardFitMetrics(width: Dp, settings: AppSettings): CardFit.Metrics {
     val zone = settings.guideZone()
     val fmt = rememberTimeFormatter(zone)
     val sampleStart = remember(zone) { LocalDate.now(zone).atTime(SAMPLE_HOUR, SAMPLE_MINUTE).atZone(zone).toInstant().toEpochMilli() }
-    val nowSample = nowLine(fmt.time(sampleStart), fmt.time(sampleStart + SAMPLE_LENGTH_MS), SAMPLE_MINUTES_LEFT)
+    val nowSample = nowLine(fmt.time(sampleStart), fmt.time(sampleStart + SAMPLE_LENGTH_MS), SAMPLE_MINUTES_LEFT, inner)
     val nextSample = stringResource(UiR.string.program_next) + " · " + fmt.time(sampleStart)
     val filterSample = stringResource(UiR.string.lineup_chip_label, stringResource(UiR.string.nav_favorites))
     val measurer = rememberTextMeasurer()
@@ -416,7 +449,8 @@ fun rememberCardFitMetrics(width: Dp, settings: AppSettings): CardFit.Metrics {
     }
     val buttonRows = if (previousNextLayout(inner) == PreviousNextLayout.STACKED) 2 else 1
     val spacing = Telly.spacing
-    return remember(t, density, maxWidthPx, nowSample, nextSample, filterSample, buttonRows, spacing) {
+    val logo = if (cardShowsLogo(inner)) CardFit.LOGO else 0f
+    return remember(t, density, maxWidthPx, nowSample, nextSample, filterSample, buttonRows, spacing, logo) {
         CardFit.Metrics(
             badgeRow = max(height(LINE_SAMPLE, t.number), height(LINE_SAMPLE, t.label) + spacing.xxs.value * 2),
             name = height(LINE_SAMPLE, t.headline),
@@ -428,6 +462,7 @@ fun rememberCardFitMetrics(width: Dp, settings: AppSettings): CardFit.Metrics {
             buttonRows = buttonRows,
             gap = spacing.sm.value,
             edge = spacing.md.value,
+            logo = logo,
         )
     }
 }

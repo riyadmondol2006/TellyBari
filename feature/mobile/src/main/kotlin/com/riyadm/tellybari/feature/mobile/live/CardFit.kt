@@ -22,6 +22,7 @@ object CardFit {
      * row, one line of the channel name, the "Now · time – time · N min left" line wrapped at the card's width, one
      * line of the programme title, one "Next · …" line, the "Showing: …" line and one large button. [buttonRows] is 2
      * when Previous / Next are stacked; [gap] is the space between the card's blocks and [edge] its outer padding.
+     * [logo] is the logo's height, 0 when the card leaves it out (very large text on a small phone).
      */
     data class Metrics(
         val badgeRow: Float,
@@ -34,6 +35,7 @@ object CardFit {
         val buttonRows: Int,
         val gap: Float,
         val edge: Float,
+        val logo: Float = LOGO,
     )
 
     /** The logo next to the name. */
@@ -43,12 +45,12 @@ object CardFit {
     const val PROGRESS = 4f
 
     /**
-     * Height of a card with typical content: badges and a one-line name next to the logo, the time line, a one-line
+     * Height of a card with typical content: badges and a one-line name (next to the logo), the time line, a one-line
      * title, the progress bar, a one-line "Next", the "Showing: …" line and the buttons. Longer content (a three-line
      * name, notes) still fits a pinned card by scrolling inside it.
      */
     fun typicalHeight(m: Metrics): Float {
-        val header = max(LOGO, m.badgeRow + NAME_GAP + m.name)
+        val header = max(m.logo, m.badgeRow + NAME_GAP + m.name)
         val program = m.nowLine + m.gap + m.title + m.gap + PROGRESS + m.gap + m.nextLine
         val info = m.edge + header + m.gap + program + m.gap
         val buttons = m.filterLine + m.gap + m.buttonRows * m.button + (m.buttonRows - 1) * m.edge + m.edge
