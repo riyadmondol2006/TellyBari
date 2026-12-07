@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -87,6 +88,7 @@ import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
 import com.riyadm.tellybari.feature.mobile.common.KeepItemVisible
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.fadeHorizontalEdges
 import com.riyadm.tellybari.feature.mobile.common.TimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.textScale
@@ -265,9 +267,12 @@ fun GuideScreen(
                         title(Modifier.weight(1f))
                         if (g.refreshing) TellyLoadingIndicator(size = 24.dp)
                     }
+                    val toggleScroll = rememberScrollState()
                     Row(
                         Modifier
-                            .horizontalScroll(rememberScrollState())
+                            .fillMaxWidth()
+                            .fadeHorizontalEdges(toggleScroll)
+                            .horizontalScroll(toggleScroll)
                             .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.xs),
                     ) {
                         layoutToggle()
@@ -285,19 +290,21 @@ fun GuideScreen(
                         layoutToggle()
                     }
                 }
-                Row(
+                // Days wrap onto a second line instead of scrolling off the screen (review 4: "Wec" for Wednesday at
+                // 2.0, "Tomor" next to the time buttons at 1.0). No calendar icon: "Today", "Tomorrow", "Wed" say it.
+                FlowRow(
                     Modifier
-                        .horizontalScroll(rememberScrollState())
+                        .fillMaxWidth()
                         .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.xs),
                     horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs),
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (layout == GuideLayout.GRID) timeButtons()
+                    if (layout == GuideLayout.GRID) Row(verticalAlignment = Alignment.CenterVertically) { timeButtons() }
                     for (day in 0..3) {
                         TellyFilterChip(
                             label = dayLabel(day),
                             selected = currentDay == day,
-                            leadingIcon = TellyIcons.Calendar,
                             onClick = { pickDay(day) },
                         )
                     }
@@ -329,7 +336,6 @@ fun GuideScreen(
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = Telly.spacing.sm),
-                        fadeEnd = true,
                     )
                     if (layout == GuideLayout.GRID) timeButtons()
                     layoutToggle()

@@ -5,18 +5,27 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import com.riyadm.tellybari.core.designsystem.component.TellyFilterChip
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
@@ -33,7 +42,8 @@ import com.riyadm.tellybari.core.ui.text.languageLabel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
-import com.riyadm.tellybari.feature.mobile.common.fadeScrollEnd
+import com.riyadm.tellybari.feature.mobile.common.RowPeek
+import com.riyadm.tellybari.feature.mobile.common.fadeHorizontalEdges
 import com.riyadm.tellybari.feature.mobile.common.latinQuantityString
 import java.text.Collator
 
@@ -51,9 +61,10 @@ fun channelCountText(resources: Resources, count: Int): String =
     resources.latinQuantityString(UiR.plurals.channel_count, count, count)
 
 /**
- * All / Favorites / Recent / Categories / Countries / Languages. The last three (and Favorites when there are
+ * All channels / Favorites / Recent / Categories / Countries / Languages. The last three (and Favorites when there are
  * several groups) open a picker with channel counts. The selected chip shows a check mark and the chosen name.
- * [fadeEnd] fades the chips out at the end edge while more can be scrolled to (rows that end next to other controls).
+ * The chips fade out at an edge while more can be scrolled to that side ([fadeHorizontalEdges]), and the row is cut
+ * through a chip, not after a whole one or at a sliver: "All channels" becomes "All" when that cuts more clearly.
  */
 @Composable
 fun LineupFilterRow(
@@ -63,26 +74,65 @@ fun LineupFilterRow(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(horizontal = Telly.spacing.lg),
     showRecent: Boolean = true,
-    fadeEnd: Boolean = false,
 ) {
     var picker by rememberSaveable { mutableStateOf<FacetKind?>(null) }
     val groupName = (filter as? ChannelFilter.Favorites)?.let { f -> facets.groups.firstOrNull { it.id == f.groupId }?.name }
     val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    val gap = Telly.spacing.sm
+    val startPad = contentPadding.calculateStartPadding(LocalLayoutDirection.current)
+    // "All channels", or "All" when that cuts the row more clearly: with large text the long label left only a sliver
+    // of the next chip on screen, which reads as the end of the row (review 4).
+    val longLabel = stringResource(UiR.string.filter_all_channels)
+    val shortLabel = stringResource(R.string.mobile_filter_all)
+    val measurer = rememberTextMeasurer()
+    val chipText = Telly.type.body
+    val shorterBy = remember(longLabel, shortLabel, chipText, density) {
+        val px = measurer.measure(longLabel, chipText).size.width - measurer.measure(shortLabel, chipText).size.width
+        with(density) { px.toDp().value }
+    }
+    val chipCount = if (showRecent) 6 else 5
+    var viewport by remember { mutableFloatStateOf(0f) }
+    // Width of the first chip with the long label, measured only while it shows it (so the choice cannot flip back
+    // and forth); measured again when the selection changes its check mark.
+    var firstLong by remember(filter == ChannelFilter.All) { mutableFloatStateOf(0f) }
+    val otherWidths = remember(chipCount) { mutableStateMapOf<Int, Float>() }
+    val short by remember(chipCount, shorterBy, startPad, gap) {
+        derivedStateOf {
+            val others = (1 until chipCount).map { otherWidths[it] ?: return@derivedStateOf false }
+            viewport > 0f && firstLong > 0f &&
+                RowPeek.preferShortFirst(viewport, startPad.value, gap.value, listOf(firstLong) + others, shorterBy)
+        }
+    }
+    // Chip widths in row order (index 0 is "All").
+    fun Modifier.measured(index: Int): Modifier = onSizeChanged {
+        otherWidths[index] = with(density) { it.width.toDp().value }
+    }
     Row(
         modifier = modifier
-            .then(if (fadeEnd) Modifier.fadeScrollEnd(scroll, vertical = false) else Modifier)
+            // The width available to the row (not its own width, which depends on the label chosen here).
+            .layout { measurable, constraints ->
+                if (constraints.hasBoundedWidth) viewport = with(density) { constraints.maxWidth.toDp().value }
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
+            .fadeHorizontalEdges(scroll)
             .horizontalScroll(scroll)
             .padding(contentPadding),
-        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
+        val showsShort = short
+        val r = if (showRecent) 1 else 0
         TellyFilterChip(
-            label = stringResource(UiR.string.filter_all_channels),
+            label = if (showsShort) shortLabel else longLabel,
             selected = filter == ChannelFilter.All,
             onClick = { onFilter(ChannelFilter.All) },
+            modifier = Modifier.onSizeChanged { if (!showsShort) firstLong = with(density) { it.width.toDp().value } },
         )
         TellyFilterChip(
             label = if (filter is ChannelFilter.Favorites && groupName != null) groupName else stringResource(UiR.string.filter_favorites),
             selected = filter is ChannelFilter.Favorites,
+            modifier = Modifier.measured(1),
             leadingIcon = TellyIcons.Star,
             onClick = {
                 if (facets.groups.size > 1) picker = FacetKind.GROUP else onFilter(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID))
@@ -92,6 +142,7 @@ fun LineupFilterRow(
             TellyFilterChip(
                 label = stringResource(UiR.string.filter_recent),
                 selected = filter == ChannelFilter.Recent,
+                modifier = Modifier.measured(2),
                 leadingIcon = TellyIcons.History,
                 onClick = { onFilter(ChannelFilter.Recent) },
             )
@@ -99,18 +150,21 @@ fun LineupFilterRow(
         TellyFilterChip(
             label = if (filter is ChannelFilter.Category) categoryLabel(filter.id) else stringResource(UiR.string.filter_categories),
             selected = filter is ChannelFilter.Category,
+            modifier = Modifier.measured(2 + r),
             leadingIcon = TellyIcons.Category,
             onClick = { picker = FacetKind.CATEGORY },
         )
         TellyFilterChip(
             label = if (filter is ChannelFilter.Country) countryLabel(filter.code) else stringResource(UiR.string.filter_countries),
             selected = filter is ChannelFilter.Country,
+            modifier = Modifier.measured(3 + r),
             leadingIcon = TellyIcons.Globe,
             onClick = { picker = FacetKind.COUNTRY },
         )
         TellyFilterChip(
             label = if (filter is ChannelFilter.Language) languageLabel(filter.code) else stringResource(UiR.string.filter_languages),
             selected = filter is ChannelFilter.Language,
+            modifier = Modifier.measured(4 + r),
             leadingIcon = TellyIcons.Language,
             onClick = { picker = FacetKind.LANGUAGE },
         )

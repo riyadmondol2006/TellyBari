@@ -21,7 +21,8 @@ guide/                        touch program guide (Grid), GuideAgenda, ProgramSh
 more/                         More tab, every settings section, sources (Sources: pure + tested), diagnostics, About,
                               licences, backup/restore
 common/                       MobileButton / MobileListItem / MobileErrorPanel (grow and wrap with large text),
-                              ListScroll + KeepItemVisible (tested), sheets, dialogs, time formatting, URL redaction,
+                              ListScroll + KeepItemVisible (tested), RowPeek + fadeHorizontalEdges (scrolling rows that
+                              show there is more; tested), sheets, dialogs, time formatting, URL redaction,
                               LatinDigits (numbers in 0–9 in every language; tested)
 ```
 
@@ -43,11 +44,18 @@ switching tabs, rotating, going fullscreen or into picture-in-picture only moves
 
 Rail when the window is >= 600 dp wide or a phone is sideways (height < 480 dp). Chrome heights grow with the font
 scale (labels never clip): navigation labels grow with the text size — system font size × the app's text size / Simple
-Mode — up to **1.3×** the default label (`NAV_LABEL_MAX_SCALE`, compared on the size as drawn, since Android 14+ scales
+Mode — up to **1.3×** their default size (`NAV_LABEL_MAX_SCALE`, compared on the size as drawn, since Android 14+ scales
 large text non-linearly), keep at least 8 dp between neighbouring labels, shrink by at most 30 % to stay on one line
-(`TextAutoSize`), and two-word labels ("Live TV", Bengali) may use a second line at large text, for which the bar is
-sized. Only these labels are capped (a five-item bar has about 80 dp per label; at 2.0 "Channels Favorites" ran into
-each other); all other text keeps growing. The mini player bar is sized from its two lines as drawn. Content padding comes from the geometry (status bar, cutouts, gesture handle); the keyboard
+(`TextAutoSize`), and two-word labels ("Live TV", Bengali) may use a second line. The bottom bar keeps room for that
+second line only when a two-word label really wraps in its item at its full capped size (`navLabelLines`, measured;
+e.g. "লাইভ টিভি" on a 360 dp phone at 2.0): before review 4 it was sized for two lines at every large text size, about
+20 dp that every tab lost (bar 101.7 → 80.7 dp at 2.0 on the 411 dp phone). Only these labels are capped (a five-item
+bar has about 80 dp per label; at 2.0 "Channels Favorites" ran into each other); all other text keeps growing.
+**Tablet rail** (both sides >= 600 dp): labels in the body size (15 sp at the default text size instead of the bar's
+12 sp; capped at 1.3× = 19.5 sp; review 4: "too small to read"), and the rail is as wide as its longest label at that
+size (`navRailWidthDp`: 88 dp at least, up to 160 dp, beyond which two-word labels wrap; 105.5 dp at 2.0, 113.5 dp in
+Bengali Simple Mode at 2.0). A phone held sideways keeps the bar's label size; its rail also fits its longest label.
+The mini player bar is sized from its two lines as drawn. Content padding comes from the geometry (status bar, cutouts, gesture handle); the keyboard
 is handled in the layout phase (`imeOverlapPadding`) so the IME animation never recomposes the screen.
 
 ## Navigation
@@ -111,7 +119,15 @@ instead: see below.
 - **Quick actions** (Simple Mode hides Audio and Picture size): Favorite, Program guide (now/next sheet with "Open the
   full program guide"), Audio, Subtitles (one-line status when there is nothing to choose: "One audio track" /
   "No subtitles"), Picture size, Sleep timer, Channel info, Last channel, and a **Simple Mode** switch tile (On/Off as
-  text and as a switch state). Tiles get wider with the text so labels wrap between words.
+  text and as a switch state). Tiles get wider with the text so labels wrap between words; their width is then adjusted
+  (`RowPeek.tileWidth`, at most 5 % narrower) so the last tile on screen is cut through its middle (30–65 % visible),
+  never exactly at the screen edge, and the row fades out at its edges while it can scroll (review 4: the second tile
+  ended at the edge at 2.0 and nothing said there were more). Tiles of one row are equally tall. From a text scale of
+  **1.75** (system font size × the app's text size: system font size 1.8 and 2.0; Simple Mode's 1.15 at system font
+  size 1.5 makes 1.73, not compact) the tiles are **compact**: icon, label and
+  On/Off on one line, as wide as they need, at least 56 dp tall instead of 130 dp at 2.0 — with the lower bottom bar,
+  the Live TV list at 2.0 on a 411 × 914 dp phone shows one whole channel row and the next one's name under the
+  unchanged channel information (review 4: "about one channel row").
 - Wide windows (tablet / large landscape): player + card + quick actions on the left, lineup on the right.
 
 ### Player overlays
@@ -190,8 +206,13 @@ LoadFailed (Try again), NoWorkingChannel (Try again / Browse channels → Channe
 ## Channels, Favorites, Guide
 
 - **Channels**: search as you type (`SearchViewModel`, debounced; at most 200 results), the lineup filter chips —
-  All, Favorites (group picker when there are several groups), Recently watched, Categories / Countries / Languages
-  pickers with channel counts and search; choosing a filter is also what next/previous goes through (DECISIONS D6).
+  All channels, Favorites (group picker when there are several groups), Recently watched, Categories / Countries /
+  Languages pickers with channel counts and search; choosing a filter is also what next/previous goes through
+  (DECISIONS D6). Every chip row (Live TV, Channels, Guide, the fullscreen panel) fades out at an edge while more can be
+  scrolled to that side and is cut through a chip: the first chip says **"All"** instead of "All channels" when the long
+  label would leave only a sliver of the next chip (or a whole chip ending at the edge) and the short one cuts more
+  clearly (`RowPeek.cutScore` / `preferShortFirst`, from the measured chip widths; at 2.0 on the 411 dp phone it is
+  "All" in English, at 1.0–1.5 "All channels", and Bengali at 2.0 keeps "সব চ্যানেল", which already cuts clearly; review 4: only 18 dp of "Recently watched" showed at 2.0).
   `LazyColumn` keyed by channel id; now-playing titles are queried only for the rows on screen. Row: number, logo,
   name (wraps to 2 lines, 3 at very large text), now playing, favorite star toggle, now-playing bars. With very large
   text in a narrow list the logo is left out (`ChannelRowsFitting`, decided once per list from its width: the name must
@@ -225,9 +246,11 @@ LoadFailed (Try again), NoWorkingChannel (Try again / Browse channels → Channe
     app text size) is at least 1.3, else Grid.
   - **Opens** (first time per session, `GuideDefaults.initialFilter`): on Favorites when there are favourites, else on
     Recently watched when it is not empty, else on the Live TV list; scrolled to the playing channel.
-  - Day chips (Today, Tomorrow, two more days) and the same filter chips. Phone held sideways: one row (day, filters,
-    time buttons, layout toggle); the filter chips stop short of the buttons and fade out at their end, so a cut chip
-    never runs into "Grid". Tap a live programme in the grid = watch; tap
+  - Day chips (Today, Tomorrow, two more days with the full weekday name) and the same filter chips. The days (in the
+    grid preceded by Earlier / Now / Later) **wrap onto a second line** instead of scrolling off the screen (review 4:
+    "Wec" for Wednesday at 2.0, and "Tomor" beside the time buttons even at 1.0); they have no calendar icon, so more fit
+    on a line. Phone held sideways: one row (one day chip that opens the day picker, filters, time buttons, layout
+    toggle); the filter chips stop short of the buttons and fade out at their end, so a cut chip never runs into "Grid". Tap a live programme in the grid = watch; tap
     a future/past one (or long-press any) = **details sheet** with Remind me / Cancel reminder and Watch. Setting or
     cancelling a reminder is confirmed **inside the sheet** ("Reminder set for <title>"), not in a snackbar under its
     scrim. On Android 13+ without the notification permission the sheet first says why it is needed
@@ -260,7 +283,8 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
 
 - Every interactive element has text or a content description; toggles expose On/Off, chips and tabs expose
   selection; the zap banner name, errors and search counts are polite live regions; PIN errors are assertive.
-- Touch targets >= 48 dp (chips, icon buttons, rows 56 dp+, quick-action tiles 96 × 80 dp and wider with large text).
+- Touch targets >= 48 dp (chips, icon buttons, rows 56 dp+, quick-action tiles 96 × 80 dp and wider with large text,
+  compact tiles at least 56 dp tall).
 - Large text (system font size 1.3–2.0 and the app's Extra large): buttons (`MobileButton`) and rows (`MobileListItem`)
   have a minimum height instead of a fixed one and wrap; one-word button labels shrink by at most 30 % rather than break
   inside the word; row explanations wrap to 6 lines (3 at the default size: "Block channel … Needs the PIN" was cut in
@@ -268,9 +292,13 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
   (`MobileErrorPanel`). Text is never capped except the navigation labels (1.3×). Where a layout cannot hold the text
   it changes shape instead of clipping: stacked Live TV card, Previous / Next without chevrons or stacked, logos left
   out of narrow channel rows, Favorites header actions on their own line, guide header scrolling with the agenda,
-  Home tiles wider (and "Continue watching" with its Watch button under the name), compact fullscreen error panel.
-  Scrolling areas whose edge cuts content mid-line (pinned card information, stacked Live TV list, landscape guide
-  chips) fade that edge so it reads as "more below / beside".
+  Home tiles wider (and "Continue watching" with its Watch button under the name), compact fullscreen error panel,
+  compact quick actions, guide days on two lines, "All" for "All channels".
+  Scrolling areas whose edge cuts content mid-line (pinned card information, stacked Live TV list) fade that edge so it
+  reads as "more below". Every horizontally scrolling row — filter chips, quick actions, Favorites groups, Home channel
+  rows, the guide layout toggle — fades out at the side where more can be scrolled to (`fadeHorizontalEdges`, an alpha
+  mask, so it works on any background) and keeps part of the next item in view (`RowPeek`), since a fade over a sliver
+  shows nothing.
 - Long-press actions explain Hide and Block in plain words (`hide_channel_summary`, `block_channel_summary`).
 - Simple Mode: theme gives bigger text / high contrast / reduced motion; the UI shows fewer quick actions, keeps
   controls visible longer and hides technical settings; the lineup starts in Favorites (WatchViewModel).
@@ -291,9 +319,9 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
 
 ## Testing (what actually ran)
 
-**JVM unit tests** — `./gradlew :feature:mobile:testDebugUnitTest` (65 JVM tests, all pass): `MobileGeometryTest` (12),
-`GestureMathTest` (11), `GuideMathTest` (8), `CardFitTest` (7), `ListScrollTest` (7), `GuideDefaultsTest` (5),
-`SourcesTest` (5), `ReorderTest` (4), `LatinDigitsTest` (3), `FormatTest` (2), `AutoSkipTest` (1).
+**JVM unit tests** — `./gradlew :feature:mobile:testDebugUnitTest` (72 JVM tests, all pass): `MobileGeometryTest` (12),
+`GestureMathTest` (11), `GuideMathTest` (8), `CardFitTest` (7), `ListScrollTest` (7), `RowPeekTest` (7),
+`GuideDefaultsTest` (5), `SourcesTest` (5), `ReorderTest` (4), `LatinDigitsTest` (3), `FormatTest` (2), `AutoSkipTest` (1).
 
 **Robolectric + Roborazzi screenshot tests** — `MobileScreenshotTest` (40, pass, also with `-Proborazzi.verify=true`):
 the real `MobileApp` (real ViewModels and layout) against a fake `AppGraph` with synthetic "Demo …" channels, at
@@ -329,6 +357,23 @@ repeated: 22 `live_tv_*`, `exit_dialog_phone_font20`, `update_dialog_phone_font2
 differed only by the clock were not re-recorded (the guide renders, `more_bengali_phone_font20`, whose baseline still
 shows an older `:core:ui` Bengali label for Appearance, within the 2 % threshold). Robolectric only: nothing in this
 pass ran on a phone or emulator.
+
+Review 4 (phone) first re-rendered every screenshot at the unchanged code and compared it pixel by pixel with its
+baseline, to find baselines that passed only because of the 2 % threshold. Five showed old text and were re-recorded
+on their own: `more_phone`, `more_phone_font20` ("Accessibility" instead of "Easier to see and use"),
+`more_bengali_phone_font20` (old Bengali Playback / Appearance labels, no "Accessibility" subtitle),
+`options_sheet_bengali_phone_font20` (old Bengali "Playback details"), `settings_general_bengali_phone_font20` ("কিছু না"
+instead of "নেই"). Every other difference was clock text or guide positions. Then each change re-recorded only the
+baselines it changed, in its own commit (renders that differed only by the clock were put back): edge fades and
+peeking tiles / "All" (59: every render with a chip or tile row on screen, including dialogs and sheets over them),
+guide days wrapping (11: the guide renders whose header changed, and the sheets over them — re-recorded for the
+header, not the clock), compact quick actions (10: Live TV at 2.0 / Simple Mode 2.0 / tablet 2.0 and the dialogs over
+them), the lower bottom bar (53: every phone render at 1.3–2.0 with the bar), tablet rail labels (11: tablet and
+sideways-phone renders). Before → after for the review's findings: `more_phone_font20` (stale label);
+`live_tv_phone_font20`, `channels_phone_font20`, `guide_phone_font20` (chips, tiles, list rows at 2.0);
+`guide_phone_font20`, `guide_grid_phone_font20`, `guide_phone` (days); `live_tv_tablet_landscape`,
+`live_tv_tablet_landscape_font20`, `live_tv_bengali_simple_mode_tablet_landscape_font20` (rail). Robolectric only:
+nothing in this pass ran on a phone or emulator.
 
 **Pixel 6, elderly-friendliness pass (debug build `com.riyadm.tellybari.debug`, live IPTV-org data, system font size
 left at 1.0)**: fresh install → first channel 1180 played with the lineup already scrolled to 1180 (1179 above);

@@ -1,6 +1,7 @@
 package com.riyadm.tellybari.feature.mobile.home
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -23,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
@@ -50,11 +54,16 @@ import com.riyadm.tellybari.feature.mobile.channels.FacetKind
 import com.riyadm.tellybari.feature.mobile.channels.FacetPickerSheet
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.RowPeek
+import com.riyadm.tellybari.feature.mobile.common.fadeHorizontalEdges
 import com.riyadm.tellybari.feature.mobile.common.isLargeText
 import com.riyadm.tellybari.feature.mobile.common.textScale
 import com.riyadm.tellybari.feature.mobile.layout.MobileTab
 
 private const val CHIP_PREVIEW = 12
+
+/** Natural width (dp) of a channel tile in the Home rows at the default text size. */
+private const val CHANNEL_TILE_DP = 120f
 
 /**
  * Home sections (HomeViewModel): continue watching, favorites, recently watched, and browse by category /
@@ -224,13 +233,28 @@ private fun ContinueCard(channel: Channel, onWatch: () -> Unit) {
 
 @Composable
 private fun ChannelRail(channels: List<Channel>, onWatch: (Channel) -> Unit) {
+    val state = rememberLazyListState()
+    val pad = Telly.spacing.lg
+    val gap = Telly.spacing.md
+    // Wider with the text size, so names wrap between words instead of being cut.
+    val base = CHANNEL_TILE_DP * textScale().coerceIn(1f, 2f)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // The last tile on screen is cut through its middle, so the row never looks finished when it is not.
+        val tileWidth = RowPeek.tileWidth(maxWidth.value, pad.value, pad.value, gap.value, base, channels.size).dp
+        ChannelRailRow(channels, state, tileWidth, onWatch)
+    }
+}
+
+@Composable
+private fun ChannelRailRow(channels: List<Channel>, state: LazyListState, tileWidth: Dp, onWatch: (Channel) -> Unit) {
     LazyRow(
+        state = state,
         contentPadding = PaddingValues(horizontal = Telly.spacing.lg),
         horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+        modifier = Modifier.fadeHorizontalEdges(state),
     ) {
         items(channels, key = { it.id }) { ch ->
-            // Wider with the text size, so names wrap between words instead of being cut.
-            TellyCard(onClick = { onWatch(ch) }, modifier = Modifier.width(120.dp * textScale().coerceIn(1f, 2f))) {
+            TellyCard(onClick = { onWatch(ch) }, modifier = Modifier.width(tileWidth)) {
                 Column(
                     Modifier.padding(Telly.spacing.md),
                     horizontalAlignment = Alignment.CenterHorizontally,

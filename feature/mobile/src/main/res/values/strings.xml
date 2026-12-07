@@ -28,6 +28,8 @@
     <string name="mobile_search_countries">Search countries</string>
     <string name="mobile_search_languages">Search languages</string>
     <string name="mobile_see_all">See all</string>
+    <!-- First lineup filter chip (short, so the next chip still shows beside it with large text). -->
+    <string name="mobile_filter_all">All</string>
     <string name="mobile_channel_actions">Channel options</string>
     <string name="mobile_add_to_group">Add to a favorite group</string>
     <string name="mobile_channel_hidden">Channel hidden</string>
