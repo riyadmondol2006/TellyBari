@@ -313,12 +313,30 @@ private fun TracksSheet(vm: WatchViewModel, audio: Boolean, onDismiss: () -> Uni
         ) {
             val empty = if (audio) list.size <= 1 else list.isEmpty()
             if (empty) {
-                Text(
-                    stringResource(if (audio) UiR.string.no_audio_options else UiR.string.no_subtitle_options),
-                    style = Telly.type.body,
-                    color = Telly.colors.textSecondary,
-                    modifier = Modifier.padding(Telly.spacing.lg),
-                )
+                // Nothing to choose: say so in two words ("One audio track" / "No subtitles"), plus the track's name.
+                val only = if (audio) list.firstOrNull() else null
+                Row(
+                    Modifier.padding(Telly.spacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+                ) {
+                    Icon(
+                        if (audio) TellyIcons.AudioTrack else TellyIcons.Subtitles,
+                        contentDescription = null,
+                        tint = Telly.colors.textSecondary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Column {
+                        Text(
+                            stringResource(if (audio) UiR.string.track_single_audio else UiR.string.track_no_subtitles),
+                            style = Telly.type.title,
+                            color = Telly.colors.textPrimary,
+                        )
+                        if (only != null) {
+                            Text(trackLabel(only, 0, locale), style = Telly.type.body, color = Telly.colors.textSecondary)
+                        }
+                    }
+                }
             }
             if (audio && list.size > 1) {
                 MobileListItem(

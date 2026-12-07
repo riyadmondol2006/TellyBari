@@ -149,6 +149,7 @@ fun SwitchRow(
     onChange: (Boolean) -> Unit,
     summary: String? = null,
     enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val on = stringResource(UiR.string.settings_on)
     val off = stringResource(UiR.string.settings_off)
@@ -156,6 +157,7 @@ fun SwitchRow(
         title = title,
         summary = summary,
         enabled = enabled,
+        leading = leading,
         onClick = { onChange(!checked) },
         modifier = Modifier.semantics {
             role = Role.Switch

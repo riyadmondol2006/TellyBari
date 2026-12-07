@@ -111,14 +111,14 @@ fun ChannelActionsSheet(
                 OptionRow(TellyIcons.Dialpad, stringResource(UiR.string.settings_custom_number), supporting = ch.number.toString()) {
                     numberDialog = true
                 }
-                val hideHint = stringResource(R.string.mobile_hide_hint)
+                val hideHint = stringResource(UiR.string.hide_channel_summary)
                 OptionRow(TellyIcons.EyeOff, stringResource(UiR.string.action_hide_channel), supporting = hideHint) {
                     if (state.channel?.id == ch.id) vm.zapNext()
                     settingsVm.setHidden(ch.id, true)
                     showMessage(resources.getString(R.string.mobile_channel_hidden))
                     onDismiss()
                 }
-                val blockHint = stringResource(R.string.mobile_block_hint)
+                val blockHint = stringResource(UiR.string.block_channel_summary)
                 OptionRow(TellyIcons.Block, stringResource(UiR.string.action_block_channel), supporting = blockHint) {
                     if (state.channel?.id == ch.id) vm.zapNext()
                     settingsVm.setBlocked(ch.id, true)

@@ -456,26 +456,31 @@ fun AccessibilitySettings(s: SettingsContext) {
             checked = st.simpleMode,
             onChange = { v -> s.update { it.copy(simpleMode = v) } },
         )
-        if (st.simpleMode) {
-            // Simple Mode already includes high contrast, reduced motion and large text.
-            SettingsNote(stringResource(R.string.mobile_simple_mode_includes))
-        } else {
-            SwitchRow(
-                title = stringResource(UiR.string.settings_high_contrast),
-                checked = st.highContrast,
-                onChange = { v -> s.update { it.copy(highContrast = v) } },
-            )
-            SwitchRow(
-                title = stringResource(UiR.string.settings_reduced_motion),
-                checked = st.motion == MotionPreference.REDUCED,
-                onChange = { v -> s.update { it.copy(motion = if (v) MotionPreference.REDUCED else MotionPreference.SYSTEM) } },
-            )
-            SwitchRow(
-                title = stringResource(UiR.string.settings_large_text),
-                checked = st.textSize != TextSize.DEFAULT,
-                onChange = { v -> s.update { it.copy(textSize = if (v) TextSize.LARGE else TextSize.DEFAULT) } },
-            )
-        }
+        // Simple Mode already includes high contrast, reduced motion and large text: the switches stay visible (so
+        // the viewer sees what Simple Mode does), shown on and marked "Included in Simple Mode".
+        val simple = st.simpleMode
+        val included = if (simple) stringResource(UiR.string.included_in_simple_mode) else null
+        SwitchRow(
+            title = stringResource(UiR.string.settings_high_contrast),
+            checked = simple || st.highContrast,
+            enabled = !simple,
+            summary = included,
+            onChange = { v -> s.update { it.copy(highContrast = v) } },
+        )
+        SwitchRow(
+            title = stringResource(UiR.string.settings_reduced_motion),
+            checked = simple || st.motion == MotionPreference.REDUCED,
+            enabled = !simple,
+            summary = included,
+            onChange = { v -> s.update { it.copy(motion = if (v) MotionPreference.REDUCED else MotionPreference.SYSTEM) } },
+        )
+        SwitchRow(
+            title = stringResource(UiR.string.settings_large_text),
+            checked = simple || st.textSize != TextSize.DEFAULT,
+            enabled = !simple,
+            summary = included,
+            onChange = { v -> s.update { it.copy(textSize = if (v) TextSize.LARGE else TextSize.DEFAULT) } },
+        )
         SwitchRow(
             title = stringResource(UiR.string.settings_longer_overlay),
             checked = st.infoOverlaySeconds >= 10,
@@ -770,7 +775,8 @@ fun AdvancedSettings(s: SettingsContext) {
     SettingsPage(stringResource(UiR.string.settings_section_advanced), s.padding, onBack = { s.nav.pop() }) {
         ActionRow(
             title = stringResource(UiR.string.settings_playlists),
-            summary = res.getQuantityString(R.plurals.mobile_source_count, sources.size, sources.size),
+            summary = stringResource(UiR.string.settings_playlists_summary) + "\n" +
+                res.getQuantityString(R.plurals.mobile_source_count, sources.size, sources.size),
             icon = TellyIcons.Playlist,
             onClick = { s.nav.push(MoreRoute.PLAYLISTS) },
         )
