@@ -46,13 +46,14 @@ annotation class TellyPreviews
  */
 @Composable
 fun TellyPreviewSurface(
+    modifier: Modifier = Modifier,
     isTv: Boolean = LocalConfiguration.current.isTelevision(),
     settings: AppSettings = AppSettings(),
     content: @Composable () -> Unit,
 ) {
     TellyBariTheme(settings = settings, isTv = isTv) {
         Box(
-            Modifier
+            modifier
                 .background(Telly.colors.background)
                 .padding(if (isTv) 32.dp else 16.dp),
         ) {

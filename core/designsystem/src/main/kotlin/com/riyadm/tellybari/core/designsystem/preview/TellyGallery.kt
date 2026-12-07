@@ -263,7 +263,7 @@ internal object TellyGallery {
         ) {
             SampleChannels.forEach { ChannelLogo(url = null, name = it) }
             ChannelLogo(url = null, name = SampleChannels[1], shape = ChannelLogoShape.Circle)
-            ChannelLogo(url = "file:///sdcard/not-allowed.png", name = SampleChannels[0], plate = ChannelLogoPlate.Light)
+            ChannelLogo(url = "content://media/logo.png", name = SampleChannels[0], plate = ChannelLogoPlate.Light)
         }
     }
 
@@ -279,7 +279,11 @@ internal object TellyGallery {
 
     @Composable
     fun Feedback() {
-        Row(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xxl), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xxl),
+            verticalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
             TellyLoadingIndicator()
             TellyLoadingIndicator(label = "Loading channels")
             ErrorPanel(

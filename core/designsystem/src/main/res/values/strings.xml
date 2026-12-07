@@ -16,11 +16,12 @@
     <!-- Spoken for a channel number badge, e.g. "Channel 12". -->
     <string name="telly_cd_channel_number">Channel %1$d</string>
     <!-- Spoken for a program progress bar, e.g. "40 percent watched". -->
-    <string name="telly_cd_program_progress">%1$d percent watched</string>
+    <plurals name="telly_cd_program_progress">
+        <item quantity="one">%1$d percent watched</item>
+        <item quantity="other">%1$d percent watched</item>
+    </plurals>
     <!-- Spoken for a channel logo image, e.g. "BBC News logo". -->
     <string name="telly_cd_channel_logo">%1$s logo</string>
-    <!-- Spoken state of a selected chip or row. -->
-    <string name="telly_selected">Selected</string>
     <!-- Loading indicator label. -->
     <string name="telly_loading">Loading</string>
 </resources>

@@ -6,8 +6,10 @@
     <string name="telly_favorite">প্রিয়</string>
     <string name="telly_now_playing">এখন চলছে</string>
     <string name="telly_cd_channel_number">চ্যানেল %1$d</string>
-    <string name="telly_cd_program_progress">%1$d শতাংশ দেখা হয়েছে</string>
+    <plurals name="telly_cd_program_progress">
+        <item quantity="one">%1$d শতাংশ দেখা হয়েছে</item>
+        <item quantity="other">%1$d শতাংশ দেখা হয়েছে</item>
+    </plurals>
     <string name="telly_cd_channel_logo">%1$s লোগো</string>
-    <string name="telly_selected">নির্বাচিত</string>
     <string name="telly_loading">লোড হচ্ছে</string>
 </resources>

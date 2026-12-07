@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -218,7 +219,7 @@ fun ProgramProgressBar(
 ) {
     val value = progress.coerceIn(0f, 1f)
     val percent = (value * 100).roundToInt()
-    val description = stringResource(R.string.telly_cd_program_progress, percent)
+    val description = pluralStringResource(R.plurals.telly_cd_program_progress, percent, percent)
     Canvas(
         modifier
             .fillMaxWidth()

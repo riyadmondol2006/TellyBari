@@ -4,7 +4,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -50,7 +49,7 @@ fun TellyFilterChip(
     TellySurface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.defaultMinSize(minHeight = height),
+        modifier = modifier,
         enabled = enabled,
         selected = selected,
         variant = TellyFocusVariant.Chip,

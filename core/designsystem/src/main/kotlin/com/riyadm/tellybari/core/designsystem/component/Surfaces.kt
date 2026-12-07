@@ -167,6 +167,9 @@ object TellySurfaceDefaults {
  *
  * Disabled surfaces stay focusable so D-pad focus never disappears; they show the ring but do not scale or click.
  *
+ * Size the **content**, not the surface (as tv-material's own Button does): tv-material's Surface does not pass
+ * minimum constraints on to its content, so a `size()` on the surface leaves the content wrap-sized at the start.
+ *
  * @param selected null for plain actions; true/false for selectable items (exposed to accessibility services).
  */
 @Composable

@@ -42,7 +42,7 @@ enum class TellyFocusVariant {
     /** Cards and tiles: larger scale. */
     Card,
 
-    /** Filter chips. */
+    /** Filter chips (card scale: chips are wide, so the small-control scale would crowd neighbours). */
     Chip,
 
     /** Buttons and icon buttons. */
@@ -90,7 +90,7 @@ fun rememberTellyFocusIndication(
     val focusedScale = when {
         !scaleOnFocus || !enabled -> 1f
         variant == TellyFocusVariant.Row -> tokens.scale
-        variant == TellyFocusVariant.Card -> tokens.scaleLarge
+        variant == TellyFocusVariant.Card || variant == TellyFocusVariant.Chip -> tokens.scaleLarge
         else -> tokens.scaleSmall
     }
     // Pressing OK pushes the element back towards its resting size: visible confirmation of the press.

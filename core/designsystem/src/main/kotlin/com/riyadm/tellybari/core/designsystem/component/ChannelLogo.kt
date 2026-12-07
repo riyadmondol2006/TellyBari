@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +34,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.riyadm.tellybari.core.designsystem.R
+import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.designsystem.theme.TellyMonogramPalette
 import java.text.BreakIterator
@@ -118,21 +120,26 @@ private val LightPlate = Color(0xFFE3E9E8)
 
 @Composable
 private fun Monogram(name: String, size: Dp) {
-    val initials = remember(name) { monogramInitials(name) }
+    val monogram = remember(name) { monogram(name) }
     val (container, ink) = remember(name) { monogramTint(name) }
     val fontScale = LocalDensity.current.fontScale
     // Size the letters to the plate, independent of the user's font scale, so they never overflow it.
-    val factor = if (initials.length <= 1) 0.46f else 0.36f
+    val factor = if (monogram.clusters <= 1) 0.44f else 0.36f
     Box(Modifier.fillMaxSize().background(container), contentAlignment = Alignment.Center) {
-        Text(
-            text = initials,
-            color = ink,
-            fontSize = (size.value * factor / fontScale).sp,
-            fontWeight = FontWeight.SemiBold,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            softWrap = false,
-        )
+        if (monogram.text.isEmpty()) {
+            // No usable name either: a neutral TV glyph rather than an empty tile.
+            Icon(TellyIcons.Tv, contentDescription = null, tint = ink, modifier = Modifier.size(size * 0.5f))
+        } else {
+            Text(
+                text = monogram.text,
+                color = ink,
+                fontSize = (size.value * factor / fontScale).sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -148,19 +155,33 @@ internal fun monogramTint(name: String): Pair<Color, Color> {
 }
 
 /**
- * Up to two initials: the first grapheme cluster of the first two words. Grapheme clusters keep combining marks
- * (e.g. Bengali vowel signs) with their base letter; clusters that end in a virama or ZWJ are extended so
- * conjuncts are not split on older ICU versions. Latin initials are upper-cased.
+ * Monogram initials for a channel name.
+ *
+ * - Scripts with letter case (Latin, Cyrillic, Greek) and digits: first grapheme of the first two words, upper-cased
+ *   ("Riverside News" -> "RN").
+ * - Other scripts (Bengali and other Indic scripts, Arabic, CJK): the first grapheme cluster only, kept whole —
+ *   combining marks stay with their base letter and conjuncts joined by a virama/ZWJ are not split
+ *   ("ক্ষণিকা বাংলা" -> "ক্ষ", "টিভি" -> "টি"), independent of the device's ICU version.
  */
-internal fun monogramInitials(name: String): String {
+internal fun monogramInitials(name: String): String = monogram(name).text
+
+/** Initials plus how many grapheme clusters they contain (0, 1 or 2), for sizing. */
+internal data class MonogramText(val text: String, val clusters: Int)
+
+internal fun monogram(name: String): MonogramText {
     val words = name.trim()
         .split(WordSeparators)
         .filter { w -> w.codePoints().anyMatch { Character.isLetterOrDigit(it) } }
-    if (words.isEmpty()) return ""
+    if (words.isEmpty()) return MonogramText("", 0)
     val first = firstGrapheme(words[0])
-    val second = if (words.size > 1) firstGrapheme(words[1]) else ""
-    return (first + second).uppercase(Locale.ROOT)
+    val cased = first.isNotEmpty() && first.codePointAt(0).let { Character.isDigit(it) || hasCase(it) }
+    val second = if (cased && words.size > 1) firstGrapheme(words[1]) else ""
+    val clusters = (if (first.isEmpty()) 0 else 1) + (if (second.isEmpty()) 0 else 1)
+    return MonogramText((first + second).uppercase(Locale.ROOT), clusters)
 }
+
+private fun hasCase(codePoint: Int): Boolean =
+    Character.isUpperCase(codePoint) || Character.isLowerCase(codePoint) || Character.isTitleCase(codePoint)
 
 private val WordSeparators = Regex("[\\s\\-_.,:;/|()\\[\\]{}+&]+")
 
@@ -170,27 +191,37 @@ private fun firstGrapheme(word: String): String {
         start += Character.charCount(word.codePointAt(start))
     }
     if (start >= word.length) return ""
-    val it = BreakIterator.getCharacterInstance(Locale.ROOT)
-    it.setText(word)
-    var end = it.following(start)
-    while (end != BreakIterator.DONE && end < word.length && word[end - 1].isJoiner()) {
-        end = it.next()
+    val iterator = BreakIterator.getCharacterInstance(Locale.ROOT)
+    iterator.setText(word)
+    var end = iterator.following(start).let { if (it == BreakIterator.DONE) word.length else it }
+    // Extend explicitly so the result does not depend on the platform's grapheme rules.
+    while (end < word.length) {
+        val next = word.codePointAt(end)
+        val joinsNext = word[end - 1].isJoiner()
+        if (!joinsNext && !isCombiningMark(next) && next != ZERO_WIDTH_JOINER.code) break
+        end += Character.charCount(next)
     }
-    if (end == BreakIterator.DONE) end = word.length
     return word.substring(start, end)
 }
 
+private fun isCombiningMark(codePoint: Int): Boolean = when (Character.getType(codePoint).toByte()) {
+    Character.NON_SPACING_MARK, Character.COMBINING_SPACING_MARK, Character.ENCLOSING_MARK -> true
+    else -> false
+}
+
+private const val ZERO_WIDTH_JOINER = '\u200D'
+
 /** Virama (halant) of the major Indic scripts, and the zero-width joiner. */
-private fun Char.isJoiner(): Boolean = this == '‍' || this in Viramas
+private fun Char.isJoiner(): Boolean = this == ZERO_WIDTH_JOINER || this in Viramas
 
 private val Viramas = charArrayOf(
-    '्', // Devanagari
-    '্', // Bengali
-    '੍', // Gurmukhi
-    '્', // Gujarati
-    '୍', // Oriya
-    '்', // Tamil
-    '్', // Telugu
-    '್', // Kannada
-    '്', // Malayalam
+    '\u094D', // Devanagari
+    '\u09CD', // Bengali
+    '\u0A4D', // Gurmukhi
+    '\u0ACD', // Gujarati
+    '\u0B4D', // Oriya
+    '\u0BCD', // Tamil
+    '\u0C4D', // Telugu
+    '\u0CCD', // Kannada
+    '\u0D4D', // Malayalam
 )

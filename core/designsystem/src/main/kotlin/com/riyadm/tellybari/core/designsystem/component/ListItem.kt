@@ -24,10 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.riyadm.tellybari.core.designsystem.R
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 
@@ -102,9 +100,10 @@ fun TellyListItem(
                 }
                 trailing?.invoke(this)
                 if (selected == true) {
+                    // Decorative: the row already exposes `selected` to accessibility services.
                     Icon(
                         imageVector = TellyIcons.Check,
-                        contentDescription = stringResource(R.string.telly_selected),
+                        contentDescription = null,
                         modifier = Modifier.size(if (tv) 24.dp else 22.dp),
                     )
                 }

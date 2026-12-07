@@ -73,15 +73,17 @@ fun TellyButton(
     TellySurface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.defaultMinSize(minWidth = height * 2, minHeight = height),
+        modifier = modifier,
         enabled = enabled,
         variant = TellyFocusVariant.Button,
         shape = CircleShape,
         colors = colors,
         interactionSource = interactionSource,
     ) {
+        // Size the content, not the surface: tv-material's Surface does not pass minimum constraints to content.
         Row(
             modifier = Modifier
+                .defaultMinSize(minWidth = height * 2)
                 .height(height)
                 .padding(horizontal = if (large) Telly.spacing.xxl else Telly.spacing.xl),
             verticalAlignment = Alignment.CenterVertically,
@@ -116,7 +118,7 @@ fun TellyIconButton(
     TellySurface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.size(size),
+        modifier = modifier,
         enabled = enabled,
         selected = selected,
         variant = TellyFocusVariant.Button,
@@ -124,7 +126,7 @@ fun TellyIconButton(
         colors = TellySurfaceDefaults.secondaryButtonColors(),
         interactionSource = interactionSource,
     ) {
-        Box(contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = contentDescription, modifier = Modifier.size(size * 0.45f))
         }
     }
