@@ -100,6 +100,11 @@ class DefaultBackupRepository(
             return Result.failure(e)
         }
         val now = clock.nowMillis()
+        // With a parental PIN set, a backup must not be a way around it: keep the current PIN, locked categories
+        // and blocked channels (a backup may add blocks, never remove them).
+        val current = settings.awaitLoaded()
+        val pinActive = current.parentalPinHash != null
+        val currentlyBlocked = if (pinActive) db.prefsDao().blockedKeys().toSet() else emptySet()
         db.withTransaction {
             // Favorites: replace all groups and items.
             val favorites = db.favoriteDao()
@@ -121,9 +126,9 @@ class DefaultBackupRepository(
             // Per-channel choices: replace.
             val prefs = db.prefsDao()
             prefs.deleteAll()
-            val keys = (doc.hidden + doc.blocked + doc.customNumbers.keys).toSet()
+            val blocked = doc.blocked.toSet() + currentlyBlocked
+            val keys = (doc.hidden + blocked + doc.customNumbers.keys).toSet()
             val hidden = doc.hidden.toSet()
-            val blocked = doc.blocked.toSet()
             prefs.insertAll(
                 keys.map { key ->
                     ChannelPrefEntity(key, key in hidden, key in blocked, doc.customNumbers[key], now)
@@ -146,7 +151,13 @@ class DefaultBackupRepository(
                 if (sources.epgByUrl(e.url) == null) sources.insertEpg(EpgSourceEntity(url = e.url, enabled = e.enabled))
             }
         }
-        settings.update { doc.settings }
+        settings.update {
+            if (pinActive) {
+                doc.settings.copy(parentalPinHash = current.parentalPinHash, restrictedCategories = current.restrictedCategories)
+            } else {
+                doc.settings
+            }
+        }
         return Result.success(Unit)
     }
 

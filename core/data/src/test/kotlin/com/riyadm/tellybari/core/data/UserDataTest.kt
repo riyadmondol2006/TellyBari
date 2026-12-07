@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -227,5 +228,37 @@ class UserDataTest {
         assertEquals(ThemeMode.TRUE_BLACK, env.settings.settings.value.theme)
         assertEquals(1, env.db.sourceDao().playlists().size)
         assertTrue(env.db.sourceDao().playlist(PlaylistSource.DEFAULT_ID)!!.enabled)
+    }
+
+    // --- Regression tests for review finding M1: resets and backups must not bypass the parental PIN ------------
+
+    @Test
+    fun restoreDefaultsKeepsParentalControls() = runBlocking {
+        val file = File(Files.createTempDirectory("settings-reset").toFile(), "settings.json")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val repo = DefaultSettingsRepository(file, scope)
+        repo.awaitLoaded()
+        repo.update { it.copy(parentalPinHash = "salt:hash", restrictedCategories = setOf("movies"), simpleMode = true) }
+        repo.resetToDefaults()
+        val s = repo.settings.value
+        scope.cancel()
+        assertEquals("salt:hash", s.parentalPinHash)
+        assertEquals(setOf("movies"), s.restrictedCategories)
+        assertEquals(false, s.simpleMode)
+    }
+
+    @Test
+    fun backupImportWithPinSetKeepsPinLocksAndBlocks() = runBlocking {
+        val backup = DefaultBackupRepository(env.db, env.settings, env.clock)
+        val clean = backup.exportJson() // made before any lock existed
+        env.channels.setBlocked(id("b.us"), true)
+        env.settings.update { it.copy(parentalPinHash = "salt:hash", restrictedCategories = setOf("news")) }
+
+        assertTrue(backup.importJson(clean).isSuccess)
+
+        val s = env.settings.awaitLoaded()
+        assertEquals("salt:hash", s.parentalPinHash)
+        assertEquals(setOf("news"), s.restrictedCategories)
+        assertTrue("blocked channel stays blocked", env.channels.getChannelByKey("b.us")!!.isBlocked)
     }
 }

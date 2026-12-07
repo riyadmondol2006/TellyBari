@@ -397,6 +397,9 @@ interface PrefsDao {
     @Query("SELECT custom_number FROM channel_prefs WHERE custom_number IS NOT NULL")
     suspend fun customNumbers(): List<Int>
 
+    @Query("SELECT channel_key FROM channel_prefs WHERE blocked = 1")
+    suspend fun blockedKeys(): List<String>
+
     @Query("SELECT EXISTS(SELECT 1 FROM channel_prefs WHERE custom_number = :number AND channel_key != :exceptKey)")
     suspend fun isCustomNumberUsedByOther(number: Int, exceptKey: String): Boolean
 

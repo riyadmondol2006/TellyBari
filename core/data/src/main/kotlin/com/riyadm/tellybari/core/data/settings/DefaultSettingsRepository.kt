@@ -10,13 +10,15 @@ import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.SettingsRepository
 import com.riyadm.tellybari.core.parsing.Countries
 import com.riyadm.tellybari.core.parsing.Languages
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -82,30 +84,46 @@ class DefaultSettingsRepository internal constructor(
 
     constructor(file: File, scope: CoroutineScope) : this(create(file, scope), scope)
 
-    override val settings: StateFlow<AppSettings> = store.data
-        .map { SettingsSanitizer.sanitize(it) }
-        .catch { e ->
-            DataLog.w("Settings", "settings unreadable, using defaults", e)
-            emit(AppSettings())
-        }
-        .stateIn(scope, SharingStarted.Eagerly, AppSettings())
+    private val state = MutableStateFlow(AppSettings())
+    private val loaded = CompletableDeferred<Unit>()
 
-    override suspend fun update(transform: (AppSettings) -> AppSettings) {
-        store.updateData { current -> SettingsSanitizer.sanitize(transform(current)) }
+    init {
+        scope.launch {
+            store.data
+                .map { SettingsSanitizer.sanitize(it) }
+                .catch { e ->
+                    DataLog.w("Settings", "settings unreadable, using defaults", e)
+                    emit(AppSettings())
+                }
+                .collect {
+                    // Publish the value before signalling "loaded", so settings.value is current after awaitLoaded().
+                    state.value = it
+                    loaded.complete(Unit)
+                }
+        }
     }
 
+    override val settings: StateFlow<AppSettings> = state.asStateFlow()
+
+    override suspend fun update(transform: (AppSettings) -> AppSettings) {
+        // Publish the written value at once, so reads right after a write are never stale.
+        state.value = store.updateData { current -> SettingsSanitizer.sanitize(transform(current)) }
+    }
+
+    /** Resets everything except parental controls: a reset must not be a way around the PIN lock. */
     override suspend fun resetToDefaults() {
-        store.updateData { AppSettings() }
+        state.value = store.updateData { current ->
+            AppSettings(parentalPinHash = current.parentalPinHash, restrictedCategories = current.restrictedCategories)
+        }
     }
 
     /** Reads the persisted value (waits for the first read, unlike [settings]). */
     suspend fun current(): AppSettings = SettingsSanitizer.sanitize(store.data.first())
 
-    override suspend fun awaitLoaded(): AppSettings =
-        runCatching { current() }.getOrElse { e ->
-            DataLog.w("Settings", "settings unreadable at start-up, using defaults", e)
-            AppSettings()
-        }
+    override suspend fun awaitLoaded(): AppSettings {
+        loaded.await()
+        return state.value
+    }
 
     private companion object {
         fun create(file: File, scope: CoroutineScope): DataStore<AppSettings> = DataStoreFactory.create(

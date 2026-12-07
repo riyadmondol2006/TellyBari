@@ -64,7 +64,8 @@ class MainActivity : ComponentActivity() {
             ),
         )
         observeAppLanguage()
-        handleIntent(intent)
+        // Only a fresh launch carries a new deep link; after re-creation the intent was already handled.
+        if (savedInstanceState == null) handleIntent(intent)
 
         setContent {
             val settings by appGraph.settings.settings.collectAsStateWithLifecycle()
@@ -85,15 +86,32 @@ class MainActivity : ComponentActivity() {
         if (intent?.action != ACTION_PLAY_CHANNEL) return
         val key = intent.getStringExtra(EXTRA_CHANNEL_KEY)?.takeIf { it.isNotBlank() && it.length < 512 } ?: return
         watchViewModel.tuneByKey(key)
+        // Consume it, so a later re-creation of this activity does not jump back to that channel.
+        setIntent(Intent(intent).apply { action = Intent.ACTION_MAIN; removeExtra(EXTRA_CHANNEL_KEY) })
     }
 
-    /** Applies settings.appLanguage: per-app locale API on Android 13+, configuration override below. */
+    /**
+     * Applies settings.appLanguage. On Android 13+ the system "App languages" screen is the source of truth at start
+     * (its choice is copied into the setting); the setting is pushed to the system only when changed in the app.
+     * Below Android 13 a configuration override is used.
+     */
     private fun observeAppLanguage() {
         lifecycleScope.launch {
-            val languages = appGraph.settings.settings.map { it.appLanguage }.distinctUntilChanged()
-            // Apply the stored value once (covers a restore / first read), then react to changes.
-            applyLanguage(appGraph.settings.awaitLoaded().appLanguage, recreateIfChanged = true)
-            languages.drop(1).collect { applyLanguage(it, recreateIfChanged = true) }
+            val stored = appGraph.settings.awaitLoaded().appLanguage
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val system = getSystemService(LocaleManager::class.java)?.applicationLocales
+                val fromSystem = when (system?.takeIf { !it.isEmpty }?.get(0)?.language) {
+                    null -> AppLanguage.SYSTEM
+                    "bn" -> AppLanguage.BENGALI
+                    "en" -> AppLanguage.ENGLISH
+                    else -> stored
+                }
+                if (fromSystem != stored) appGraph.settings.update { it.copy(appLanguage = fromSystem) }
+            } else {
+                applyLanguage(stored, recreateIfChanged = true)
+            }
+            appGraph.settings.settings.map { it.appLanguage }.distinctUntilChanged().drop(1)
+                .collect { applyLanguage(it, recreateIfChanged = true) }
         }
     }
 

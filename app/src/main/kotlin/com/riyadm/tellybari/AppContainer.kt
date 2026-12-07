@@ -19,17 +19,22 @@ import com.riyadm.tellybari.core.ui.watch.toPlaybackConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Manual DI root (see DECISIONS.md D2). Everything here is an app-lifetime singleton, created lazily on first use.
  */
 class AppContainer(private val context: Context) : AppGraph {
 
-    /** Lives as long as the process. Main-immediate so playback calls stay on the main thread. */
+    /** Lives as long as the process. Main-immediate: the playback engine must be driven from the main thread. */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
-    val data: DataContainer by lazy { DataContainer(context.applicationContext, appScope) }
+    /** Background scope for the data layer: refresh and import work must never run on the main thread. */
+    private val dataScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val data: DataContainer by lazy { DataContainer(context.applicationContext, dataScope) }
 
     override val channels: ChannelRepository get() = data.channelRepository
     override val playlists: PlaylistRepository get() = data.playlistRepository
@@ -47,8 +52,16 @@ class AppContainer(private val context: Context) : AppGraph {
             okHttpClient = data.okHttpClient,
             healthReporter = data.streamHealthReporter,
             scope = appScope,
-            config = data.settingsRepository.settings.value.toPlaybackConfig(),
+            // Decoder mode is fixed when the player is built, so build it with the saved settings. The read is a
+            // tiny local file already being loaded since Application.onCreate; bounded so start-up can never hang.
+            config = runBlocking {
+                withTimeoutOrNull(SETTINGS_WAIT_MS) { data.settingsRepository.awaitLoaded() }
+            }?.toPlaybackConfig() ?: data.settingsRepository.settings.value.toPlaybackConfig(),
         )
+    }
+
+    private companion object {
+        const val SETTINGS_WAIT_MS = 750L
     }
 
     override suspend fun clearImageCache() {
