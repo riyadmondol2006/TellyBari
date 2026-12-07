@@ -33,3 +33,6 @@ signing.properties
 /dist/
 /artifacts/
 /.claude/locks/
+
+# Python bytecode from the branding generators
+__pycache__/
