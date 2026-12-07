@@ -78,8 +78,16 @@ fun quickActionTileWidth(): Float = QUICK_TILE_DP * textScale().coerceIn(1f, 2f)
 private const val QUICK_TILE_DP = 96f
 
 /**
- * One tile in the quick-action row: icon over a label (and an optional state line such as "On"). [width] comes from
- * the row ([quickActionTileWidth], adjusted by [RowPeek] so the last tile on screen is visibly cut).
+ * From this text scale (system font size × the app's text size) the quick actions are compact: icon beside a
+ * one-line label instead of above a wrapped one, about half as tall, so Live TV keeps room for the channel list
+ * (review 4: at 2.0 the tiles were 130 dp tall and the list showed about one channel).
+ */
+const val COMPACT_TILES_SCALE = 1.75f
+
+/**
+ * One quick action: icon over a label (and an optional state line such as "On"), [width] wide (from the row:
+ * [quickActionTileWidth], adjusted by [RowPeek] so the last tile on screen is visibly cut). [compact]: icon, label and
+ * state on one line, as wide as they need (very large text).
  */
 @Composable
 fun QuickActionTile(
@@ -91,22 +99,17 @@ fun QuickActionTile(
     state: String? = null,
     stateText: String? = null,
     width: Dp = quickActionTileWidth().dp,
+    compact: Boolean = false,
 ) {
     TellyMobileSurface(
         onClick = onClick,
         variant = TellyFocusVariant.Card,
         selected = selected,
         modifier = modifier
-            .width(width)
+            .then(if (compact) Modifier else Modifier.width(width))
             .then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier),
     ) {
-        Column(
-            Modifier
-                .heightIn(min = 80.dp)
-                .padding(horizontal = Telly.spacing.xs, vertical = Telly.spacing.md),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs, Alignment.CenterVertically),
-        ) {
+        val iconView = @Composable {
             Icon(
                 icon,
                 contentDescription = null,
@@ -117,14 +120,8 @@ fun QuickActionTile(
                 },
                 modifier = Modifier.size(26.dp),
             )
-            Text(
-                text = label,
-                style = Telly.type.caption,
-                color = LocalContentColor.current,
-                textAlign = TextAlign.Center,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
+        }
+        val stateView = @Composable {
             if (stateText != null) {
                 Text(
                     text = stateText,
@@ -135,12 +132,47 @@ fun QuickActionTile(
                 )
             }
         }
+        if (compact) {
+            Row(
+                Modifier
+                    .heightIn(min = COMPACT_TILE_MIN_HEIGHT)
+                    .padding(horizontal = Telly.spacing.md, vertical = Telly.spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+            ) {
+                iconView()
+                Text(text = label, style = Telly.type.caption, color = LocalContentColor.current, maxLines = 2)
+                stateView()
+            }
+        } else {
+            Column(
+                Modifier
+                    .heightIn(min = 80.dp)
+                    .padding(horizontal = Telly.spacing.xs, vertical = Telly.spacing.md),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs, Alignment.CenterVertically),
+            ) {
+                iconView()
+                Text(
+                    text = label,
+                    style = Telly.type.caption,
+                    color = LocalContentColor.current,
+                    textAlign = TextAlign.Center,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                stateView()
+            }
+        }
     }
 }
 
+/** A compact tile is never lower than this (above the 48 dp touch minimum). */
+private val COMPACT_TILE_MIN_HEIGHT = 56.dp
+
 /**
  * Favorite, guide, audio, subtitles, picture size, sleep timer, channel info, last channel and the Simple Mode
- * switch (so it can be found without opening Settings). Fewer in Simple Mode.
+ * switch (so it can be found without opening Settings). Fewer in Simple Mode. Compact from [COMPACT_TILES_SCALE].
  */
 @Composable
 fun QuickActionsRow(
@@ -161,6 +193,7 @@ fun QuickActionsRow(
     // Favorite, guide, subtitles, sleep, info, last channel (+ audio and picture size outside Simple Mode, + the switch).
     val count = 6 + (if (simple) 0 else 2) + (if (onToggleSimpleMode != null) 1 else 0)
     val base = quickActionTileWidth()
+    val compact = textScale() >= COMPACT_TILES_SCALE
     BoxWithConstraints(modifier.fillMaxWidth()) {
         // The last tile on screen is cut through its middle, so the row never looks finished when it is not.
         val tileWidth = RowPeek.tileWidth(maxWidth.value, pad.value, pad.value, gap.value, base, count).dp
@@ -176,7 +209,7 @@ fun QuickActionsRow(
         ) {
             val tile = Modifier.fillMaxHeight()
             val action = @Composable { icon: ImageVector, label: String, onClick: () -> Unit ->
-                QuickActionTile(icon, label, onClick, tile, width = tileWidth)
+                QuickActionTile(icon, label, onClick, tile, width = tileWidth, compact = compact)
             }
             QuickActionTile(
                 icon = if (channel.isFavorite) TellyIcons.Star else TellyIcons.StarOutline,
@@ -184,6 +217,7 @@ fun QuickActionsRow(
                 selected = channel.isFavorite,
                 onClick = onToggleFavorite,
                 width = tileWidth,
+                compact = compact,
                 modifier = tile,
             )
             action(TellyIcons.Guide, stringResource(UiR.string.quick_guide)) { onOpen(QuickSheet.GUIDE) }
@@ -207,6 +241,7 @@ fun QuickActionsRow(
                     stateText = if (simpleMode) on else off,
                     onClick = onToggleSimpleMode,
                     width = tileWidth,
+                    compact = compact,
                     modifier = tile.semantics { role = Role.Switch },
                 )
             }
