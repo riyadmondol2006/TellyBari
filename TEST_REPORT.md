@@ -107,6 +107,10 @@ only in the programme times drawn from the device clock (time-of-day dependent; 
   KNOWN_ISSUES › In-app updates). The first injected Back did not leave the TV Settings page; the second did.
   Found: "What's new" showed raw commit subjects ("tv: screenshot tests … re-recorded baselines") — replaced by
   plain-language notes from `Release-note:` / `Release-note-bn:` commit trailers (CONTRIBUTING.md).
+- Lead, release 1.0.142 (first release with plain-language notes): Pixel 6 `1.0.118 → 1.0.142` — popup "What's new"
+  showed the three viewer sentences (no commit subjects); Play Protect as before; reopened by itself on the same
+  channel (first frame 2.2 s). Google TV emulator `1.0.140 → 1.0.142` with the remote — same notes; TellyBari was now
+  the installer of record, so the update installed silently in ~6 s; Android then left the launcher on screen.
 
 ## 3. Measurements (actual, with context)
 
