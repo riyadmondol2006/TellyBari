@@ -1,7 +1,9 @@
 package com.riyadm.tellybari.core.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,6 +62,11 @@ fun TellyListItem(
 ) {
     val tv = Telly.isTv
     val spacing = Telly.spacing
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    // A long name on the focused TV row must still be readable: scroll it (or wrap it under reduced motion).
+    val revealHeadline = tv && focused
+    val reduced = Telly.motion.reduced
     TellySurface(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -65,7 +74,7 @@ fun TellyListItem(
         enabled = enabled,
         selected = selected,
         variant = TellyFocusVariant.Row,
-        interactionSource = interactionSource,
+        interactionSource = source,
     ) {
         Box {
             Row(
@@ -82,8 +91,13 @@ fun TellyListItem(
                         text = headline,
                         style = Telly.type.rowTitle,
                         color = LocalContentColor.current,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        maxLines = if (revealHeadline && reduced) 3 else 1,
+                        overflow = if (revealHeadline && !reduced) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        modifier = if (revealHeadline && !reduced) {
+                            Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 900)
+                        } else {
+                            Modifier
+                        },
                     )
                     if (supporting != null) {
                         Text(
