@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -279,63 +280,94 @@ fun PlaybackErrorOverlay(
         contentAlignment = Alignment.Center,
     ) {
         if (fullscreen) {
-            Column(
-                Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .verticalScroll(rememberScrollState())
-                    .widthIn(max = 480.dp)
-                    .padding(Telly.spacing.xl),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
-            ) {
-                Box(
-                    Modifier
-                        .size(72.dp)
-                        .background(c.surfaceRaised, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(icon, contentDescription = null, tint = c.warning, modifier = Modifier.size(36.dp))
+            // A phone held sideways is short: with large text the icon goes next to the title and the three buttons
+            // share rows, so all of them are on screen without scrolling (stacked, the last one was cut at 2.0).
+            BoxWithConstraints(Modifier.windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+                val short = maxHeight < SHORT_ERROR_PANEL_HEIGHT && isLargeText()
+                val retryButton = @Composable { m: Modifier ->
+                    MobileButton(text = retry, icon = TellyIcons.Refresh, onClick = onRetry, size = TellyButtonSize.Large, modifier = m)
                 }
-                Text(
-                    text = title,
-                    style = Telly.type.headline,
-                    color = c.textPrimary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics {
-                        heading()
-                        liveRegion = LiveRegionMode.Polite
-                    },
-                )
-                Text(
-                    stringResource(UiR.string.playback_error_hint),
-                    style = Telly.type.body,
-                    color = c.textSecondary,
-                    textAlign = TextAlign.Center,
-                )
-                if (countdown != null) AutoSkipNotice(countdown, large = true)
-                MobileButton(
-                    text = retry,
-                    icon = TellyIcons.Refresh,
-                    onClick = onRetry,
-                    size = TellyButtonSize.Large,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                MobileButton(
-                    text = next,
-                    icon = TellyIcons.NextChannel,
-                    onClick = onNext,
-                    style = TellyButtonStyle.Secondary,
-                    size = TellyButtonSize.Large,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                MobileButton(
-                    text = list,
-                    icon = TellyIcons.ChannelList,
-                    onClick = onChannelList,
-                    style = TellyButtonStyle.Secondary,
-                    size = TellyButtonSize.Large,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                val nextButton = @Composable { m: Modifier ->
+                    MobileButton(
+                        text = next,
+                        icon = TellyIcons.NextChannel,
+                        onClick = onNext,
+                        style = TellyButtonStyle.Secondary,
+                        size = TellyButtonSize.Large,
+                        modifier = m,
+                    )
+                }
+                val listButton = @Composable { m: Modifier ->
+                    MobileButton(
+                        text = list,
+                        icon = TellyIcons.ChannelList,
+                        onClick = onChannelList,
+                        style = TellyButtonStyle.Secondary,
+                        size = TellyButtonSize.Large,
+                        modifier = m,
+                    )
+                }
+                val titleText = @Composable {
+                    Text(
+                        text = title,
+                        style = Telly.type.headline,
+                        color = c.textPrimary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics {
+                            heading()
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                    )
+                }
+                Column(
+                    Modifier
+                        .verticalScroll(rememberScrollState())
+                        .widthIn(max = if (short) SHORT_ERROR_PANEL_WIDTH else 480.dp)
+                        .padding(if (short) Telly.spacing.lg else Telly.spacing.xl),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+                ) {
+                    if (short) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+                        ) {
+                            Icon(icon, contentDescription = null, tint = c.warning, modifier = Modifier.size(36.dp))
+                            titleText()
+                        }
+                    } else {
+                        Box(
+                            Modifier
+                                .size(72.dp)
+                                .background(c.surfaceRaised, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(icon, contentDescription = null, tint = c.warning, modifier = Modifier.size(36.dp))
+                        }
+                        titleText()
+                    }
+                    Text(
+                        stringResource(UiR.string.playback_error_hint),
+                        style = Telly.type.body,
+                        color = c.textSecondary,
+                        textAlign = TextAlign.Center,
+                    )
+                    if (countdown != null) AutoSkipNotice(countdown, large = true)
+                    if (short) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+                        ) {
+                            retryButton(Modifier)
+                            nextButton(Modifier)
+                            listButton(Modifier)
+                        }
+                    } else {
+                        retryButton(Modifier.fillMaxWidth())
+                        nextButton(Modifier.fillMaxWidth())
+                        listButton(Modifier.fillMaxWidth())
+                    }
+                }
             }
         } else {
             Column(
@@ -510,3 +542,9 @@ fun SleepRemainingText(endsAt: Long?, modifier: Modifier = Modifier) {
         Text(stringResource(UiR.string.sleep_remaining, minutes), style = Telly.type.caption, color = Telly.colors.textPrimary)
     }
 }
+
+/** Fullscreen windows lower than this (a phone held sideways) get the compact error panel at large text. */
+private val SHORT_ERROR_PANEL_HEIGHT = 480.dp
+
+/** Width of the compact error panel: room for its three buttons in one or two rows. */
+private val SHORT_ERROR_PANEL_WIDTH = 760.dp
