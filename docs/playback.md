@@ -171,14 +171,21 @@ Not supported: RTMP, RTSP, SRT, UDP/RTP (rejected by the scheme allowlist; the d
 `DefaultLoadControl` values (design choices, not measurements). Media3 1.11 streaming defaults for comparison:
 min 50 s, max 50 s, start 1 s, after rebuffer 2 s, target bytes computed (≈131 MB for video).
 
-| Profile | min buffer | max buffer | start after | resume after rebuffer | memory cap |
-| --- | --- | --- | --- | --- | --- |
-| FAST_START | 8 s | 25 s | 0.5 s | 1.5 s | 24 MiB |
-| BALANCED (default) | 15 s | 40 s | 1.0 s | 2.5 s | 40 MiB |
-| STABLE | 30 s | 60 s | 2.5 s | 5.0 s | 64 MiB |
+| Profile | min buffer | max buffer | start after | resume after rebuffer | memory cap | memory cap, low-RAM device |
+| --- | --- | --- | --- | --- | --- | --- |
+| FAST_START | 8 s | 25 s | 0.5 s | 1.5 s | 24 MiB | 12 MiB |
+| BALANCED (default) | 15 s | 40 s | 1.0 s | 2.5 s | 40 MiB | 16 MiB |
+| STABLE | 30 s | 60 s | 2.5 s | 5.0 s | 64 MiB | 24 MiB |
 
-No back buffer; time is not prioritised over the memory cap (protects low-RAM TV boxes). Live HLS rarely reaches
-max buffer because the playlist window is shorter.
+No back buffer; time is not prioritised over the memory cap (protects low-RAM TV boxes): at the cap loading stops,
+and playback may start even below "start after". Live HLS rarely reaches max buffer because the playlist window is
+shorter. Low-RAM device = `DeviceMemory.isLowRam` (Android low-RAM flag, per-app heap ≤ 128 MB, or < 1.5 GiB RAM);
+the controller logs `low-RAM device: media buffer capped at N MiB` at start.
+
+The memory cap is enforced by `SwitchableLoadControl` itself: Media3 1.11's DefaultLoadControl counts bytes per player
+through the allocator it hands out, which this player does not use (it uses the one allocator shared by all profiles),
+so before December 2026 the caps above were not applied at all and only the durations bounded the buffer
+(`BufferProfilesTest` covers the cap; docs/performance.md).
 
 Changing the profile at runtime: `SwitchableLoadControl` keeps one `DefaultLoadControl` per profile with a shared
 allocator and switches only in `onPrepared`, i.e. when the player leaves IDLE. Every stream open calls

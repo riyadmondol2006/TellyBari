@@ -101,6 +101,12 @@ internal object BufferProfiles {
  * controller stops the player before every stream start, so a new profile applies on the next channel start.
  * All delegates share one allocator, which the player caches.
  *
+ * Memory cap: since Media3 1.11, DefaultLoadControl counts buffered bytes per player through the allocator *it* hands
+ * out (`getAllocator(playerId)`). The player here uses the shared allocator instead, so the delegates always see 0 bytes
+ * and their `targetBufferBytes` never applied. This class therefore enforces the active profile's cap itself, with the
+ * same rule DefaultLoadControl uses when time is not prioritised over size: at the cap, stop loading and allow playback
+ * to start. (Before this, only the duration limits bounded the buffer.)
+ *
  * All LoadControl callbacks run on the playback thread; [requestProfile] may be called from any thread.
  */
 @OptIn(UnstableApi::class)
@@ -122,6 +128,10 @@ internal class SwitchableLoadControl(
 
     private var active: DefaultLoadControl = delegateFor(initial)
 
+    /** Memory cap of [activeProfile], in bytes of the shared allocator. */
+    @Volatile
+    private var activeTargetBytes: Int = BufferProfiles.valuesFor(initial, lowRam).targetBufferBytes
+
     fun requestProfile(profile: BufferProfile) {
         requested = profile
     }
@@ -134,6 +144,7 @@ internal class SwitchableLoadControl(
         if (wanted != activeProfile) {
             active = delegateFor(wanted)
             activeProfile = wanted
+            activeTargetBytes = BufferProfiles.valuesFor(wanted, lowRam).targetBufferBytes
         }
         active.onPrepared(playerId)
     }
@@ -154,9 +165,13 @@ internal class SwitchableLoadControl(
 
     override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean = active.retainBackBufferFromKeyframe(playerId)
 
-    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean = active.shouldContinueLoading(parameters)
+    private fun memoryFull(): Boolean = allocator.totalBytesAllocated >= activeTargetBytes
 
-    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean = active.shouldStartPlayback(parameters)
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
+        !memoryFull() && active.shouldContinueLoading(parameters)
+
+    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean =
+        active.shouldStartPlayback(parameters) || memoryFull()
 
     override fun shouldContinuePreloading(
         playerId: PlayerId,

@@ -78,6 +78,39 @@ class BufferProfilesTest {
         assertFalse("after rebuffer FAST_START needs 1500 ms", control.shouldStartPlayback(params(600, rebuffering = true)))
     }
 
+    /** Buffers [mib] MiB through the allocator the player gets, then asks the load control. */
+    private fun withBuffered(control: SwitchableLoadControl, mib: Int, ask: (SwitchableLoadControl) -> Boolean): Boolean {
+        control.onPrepared(PlayerId.UNSET)
+        val allocator = control.getAllocator(PlayerId.UNSET)
+        repeat(mib * 1024 * 1024 / allocator.individualAllocationLength) { allocator.allocate() }
+        return ask(control)
+    }
+
+    @Test
+    fun `memory cap stops loading even below the minimum duration`() {
+        // Regression: Media3 1.11 counts bytes per player via DefaultLoadControl's own allocator, which the player
+        // never used, so no cap applied before. 5 s buffered is below every profile's minimum duration.
+        val loading = { c: SwitchableLoadControl -> c.shouldContinueLoading(params(bufferedMs = 5_000)) }
+        assertTrue("BALANCED keeps loading at 17 MiB", withBuffered(SwitchableLoadControl(BufferProfile.BALANCED), 17, loading))
+        assertFalse("BALANCED stops at 40 MiB", withBuffered(SwitchableLoadControl(BufferProfile.BALANCED), 41, loading))
+        assertFalse("low-RAM BALANCED stops at 16 MiB", withBuffered(SwitchableLoadControl(BufferProfile.BALANCED, lowRam = true), 17, loading))
+    }
+
+    @Test
+    fun `a full buffer lets playback start`() {
+        // As in DefaultLoadControl: when memory is full, playback may start below the start threshold (no deadlock).
+        val start = { c: SwitchableLoadControl -> c.shouldStartPlayback(params(bufferedMs = 300)) }
+        assertFalse(withBuffered(SwitchableLoadControl(BufferProfile.STABLE, lowRam = true), 1, start))
+        assertTrue(withBuffered(SwitchableLoadControl(BufferProfile.STABLE, lowRam = true), 25, start))
+    }
+
+    @Test
+    fun `memory cap follows the profile applied at prepare`() {
+        val control = SwitchableLoadControl(BufferProfile.STABLE)
+        control.requestProfile(BufferProfile.FAST_START)
+        assertFalse("FAST_START caps at 24 MiB", withBuffered(control, 25) { it.shouldContinueLoading(params(bufferedMs = 5_000)) })
+    }
+
     @Test
     fun `allocator is shared across profiles`() {
         val control = SwitchableLoadControl(BufferProfile.STABLE)
