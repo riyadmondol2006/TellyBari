@@ -74,16 +74,25 @@ fun TvTextField(
     val keyboard = LocalSoftwareKeyboardController.current
     var editing by remember { mutableStateOf(startEditing) }
     var wasEditing by remember { mutableStateOf(false) }
+    var pendingSubmit by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Telly.radius.md)
     val height = 64.dp
     val textState = rememberTextFieldState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
-    // Two-way sync: typing reports changes; a value changed from outside (cleared, trimmed) is shown.
+    // Two-way sync. Typing reports changes; only a value that differs from what this field last reported (cleared or
+    // trimmed by the owner) is written back — an echo of an older keystroke must never overwrite newer typing.
+    val lastReported = remember { mutableStateOf(value) }
     LaunchedEffect(textState) {
-        snapshotFlow { textState.text.toString() }.drop(1).collect { currentOnValueChange(it) }
+        snapshotFlow { textState.text.toString() }.drop(1).collect {
+            lastReported.value = it
+            currentOnValueChange(it)
+        }
     }
     LaunchedEffect(value) {
-        if (textState.text.toString() != value) textState.setTextAndPlaceCursorAtEnd(value)
+        if (value != lastReported.value && textState.text.toString() != value) {
+            lastReported.value = value
+            textState.setTextAndPlaceCursorAtEnd(value)
+        }
     }
 
     BackHandler(enabled = editing) { editing = false }
@@ -136,8 +145,9 @@ fun TvTextField(
                     cursorBrush = SolidColor(c.focus),
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false),
                     onKeyboardAction = {
+                        // Submit after the field has handed focus back, so onSubmit may move focus elsewhere.
+                        pendingSubmit = true
                         editing = false
-                        onSubmit()
                     },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -159,6 +169,11 @@ fun TvTextField(
             keyboard?.hide()
             awaitFrame()
             outer.tryRequestFocus()
+            if (pendingSubmit) {
+                pendingSubmit = false
+                awaitFrame()
+                onSubmit()
+            }
         }
     }
 }

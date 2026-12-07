@@ -115,8 +115,18 @@ fun TvSettings(
 
     LaunchedEffect(Unit) { backup.refreshDownloadsBackups() }
 
+    val sectionsState = androidx.compose.foundation.lazy.rememberLazyListState()
+
+    /** Back/Left to the section list: bring the selected section into view first (its row may be scrolled away). */
     fun focusSections() {
-        sectionFocus[section]?.tryRequestFocus()
+        if (sectionFocus[section]?.tryRequestFocus() == true) return
+        scope.launch {
+            sectionsState.scrollToItem(sections.indexOf(section).coerceAtLeast(0))
+            repeat(8) {
+                awaitFrame()
+                if (sectionFocus[section]?.tryRequestFocus() == true) return@launch
+            }
+        }
     }
 
     fun openPage(page: SettingsPage, fromKey: String) {
@@ -157,6 +167,7 @@ fun TvSettings(
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl)) {
             // Left: sections.
             LazyColumn(
+                state = sectionsState,
                 contentPadding = PaddingValues(Telly.spacing.listFocusPadding),
                 modifier = Modifier
                     .width(320.dp)
