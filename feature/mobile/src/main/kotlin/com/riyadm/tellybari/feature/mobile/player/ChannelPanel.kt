@@ -54,6 +54,8 @@ import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.channels.ChannelRow
+import com.riyadm.tellybari.feature.mobile.channels.ChannelRowsFitting
+import com.riyadm.tellybari.feature.mobile.channels.FavoriteToggleWidth
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
 import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
 import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
@@ -162,23 +164,25 @@ private fun PanelContent(vm: WatchViewModel, modifier: Modifier, onClose: () -> 
                 modifier = Modifier.padding(Telly.spacing.xl),
             )
         }
-        LazyColumn(
-            state = listState,
-            contentPadding = PaddingValues(horizontal = Telly.spacing.xs, vertical = Telly.spacing.xs),
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            items(lineup, key = { it.id }, contentType = { "channel" }) { channel ->
-                ChannelRow(
-                    channel = channel,
-                    nowProgram = nowPlaying[channel.id],
-                    playing = channel.id == currentId,
-                    onClick = {
-                        vm.tune(channel, state.lineupFilter)
-                        onClose()
-                    },
-                    onLongClick = { onChannelActions(channel) },
-                    onToggleFavorite = { vm.toggleFavorite(channel) },
-                )
+        ChannelRowsFitting(trailing = FavoriteToggleWidth, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                contentPadding = PaddingValues(horizontal = Telly.spacing.xs, vertical = Telly.spacing.xs),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(lineup, key = { it.id }, contentType = { "channel" }) { channel ->
+                    ChannelRow(
+                        channel = channel,
+                        nowProgram = nowPlaying[channel.id],
+                        playing = channel.id == currentId,
+                        onClick = {
+                            vm.tune(channel, state.lineupFilter)
+                            onClose()
+                        },
+                        onLongClick = { onChannelActions(channel) },
+                        onToggleFavorite = { vm.toggleFavorite(channel) },
+                    )
+                }
             }
         }
     }

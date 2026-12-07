@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -29,6 +30,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -79,8 +82,8 @@ fun MobileButton(
 ) {
     val large = size == TellyButtonSize.Large
     val minHeight: Dp = if (large) 56.dp else 48.dp
-    val textStyle = if (large) Telly.type.title else Telly.type.bodyStrong
-    val iconSize = if (large) 28.dp else 22.dp
+    val textStyle = mobileButtonTextStyle(large)
+    val iconSize = mobileButtonIconSize(large)
     val colors = when (style) {
         TellyButtonStyle.Primary -> TellySurfaceDefaults.primaryButtonColors()
         TellyButtonStyle.Secondary -> TellySurfaceDefaults.secondaryButtonColors()
@@ -99,14 +102,7 @@ fun MobileButton(
         Row(
             modifier = Modifier
                 .defaultMinSize(minWidth = minHeight * 2, minHeight = minHeight)
-                .padding(
-                    horizontal = when {
-                        textScale() >= 1.3f -> Telly.spacing.md
-                        large -> Telly.spacing.xl
-                        else -> Telly.spacing.lg
-                    },
-                    vertical = Telly.spacing.xs,
-                ),
+                .padding(horizontal = mobileButtonPadding(large), vertical = Telly.spacing.xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm, Alignment.CenterHorizontally),
         ) {
@@ -133,6 +129,36 @@ fun MobileButton(
     }
 }
 
+@Composable
+private fun mobileButtonTextStyle(large: Boolean): TextStyle = if (large) Telly.type.title else Telly.type.bodyStrong
+
+private fun mobileButtonIconSize(large: Boolean): Dp = if (large) 28.dp else 22.dp
+
+@Composable
+private fun mobileButtonPadding(large: Boolean): Dp = when {
+    textScale() >= 1.3f -> Telly.spacing.md
+    large -> Telly.spacing.xl
+    else -> Telly.spacing.lg
+}
+
+/**
+ * True when the one-word label [text] fits on one line in a [MobileButton] [width] wide at the smallest size the
+ * button may shrink it to, with or without an icon. Lets callers choose a layout (side by side, without icons,
+ * stacked) instead of cutting a word.
+ */
+@Composable
+fun mobileButtonLabelFits(text: String, width: Dp, size: TellyButtonSize, withIcon: Boolean): Boolean {
+    val large = size == TellyButtonSize.Large
+    val style = mobileButtonTextStyle(large)
+    val reserved = mobileButtonPadding(large) * 2 + if (withIcon) mobileButtonIconSize(large) + Telly.spacing.sm else 0.dp
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val textWidth = remember(text, style, density) {
+        measurer.measure(text, style.copy(fontSize = style.fontSize * MIN_AUTO_SIZE), maxLines = 1, softWrap = false).size.width
+    }
+    return with(density) { textWidth.toDp() } <= width - reserved
+}
+
 /**
  * Phone list row with the [com.riyadm.tellybari.core.designsystem.component.TellyListItem] look (selection bar +
  * check, now-playing bars), but its text wraps: headline up to [headlineMaxLines], supporting text up to
@@ -153,7 +179,8 @@ fun MobileListItem(
     enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     headlineMaxLines: Int = 2,
-    supportingMaxLines: Int = 3,
+    // Large text wraps explanations onto more lines ("Needs the PIN…" must not be cut).
+    supportingMaxLines: Int = if (textScale() >= 1.3f) 6 else 3,
     dimmed: Boolean = false,
     supportingIcon: ImageVector? = null,
     meta: String? = null,

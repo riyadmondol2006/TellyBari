@@ -12,7 +12,8 @@ app/                          MobileAppState (tabs, More stack, fullscreen flags
                               mini player bar, start-up screens
 player/                       PlayerHost (the one video surface + overlays), controls, banner, error/status overlays,
                               channel panel, gestures (GestureMath is pure + tested), window effects (PiP, bars, orientation)
-live/                         Live TV tab, current-channel card (Previous / Next), quick actions + their sheets
+live/                         Live TV tab, current-channel card (Previous / Next; CardFit is pure + tested), quick
+                              actions + their sheets
 home/                         Home sections (HomeViewModel)
 channels/                     Channels tab, channel row (not-working state), filter chips + pickers, actions sheet
 favorites/                    Favorites tab, MobileFavoritesViewModel, Reorder (pure + tested), group editor
@@ -40,9 +41,12 @@ switching tabs, rotating, going fullscreen or into picture-in-picture only moves
 | Nothing tuned (start-up "home screen") | Bar or rail | `HIDDEN` (zero size); Live TV shows the Home sections |
 
 Rail when the window is >= 600 dp wide or a phone is sideways (height < 480 dp). Chrome heights grow with the font
-scale (labels never clip): navigation labels follow the system font size up to 1.5× (`NAV_LABEL_MAX_FONT_SCALE`; about
-80 dp per label in a five-item bar), shrink by at most 30 % to stay on one line (`TextAutoSize`), and two-word labels
-("Live TV", Bengali) may use a second line at large text, for which the bar is sized. Content padding comes from the geometry (status bar, cutouts, gesture handle); the keyboard
+scale (labels never clip): navigation labels grow with the text size — system font size × the app's text size / Simple
+Mode — up to **1.3×** the default label (`NAV_LABEL_MAX_SCALE`, compared on the size as drawn, since Android 14+ scales
+large text non-linearly), keep at least 8 dp between neighbouring labels, shrink by at most 30 % to stay on one line
+(`TextAutoSize`), and two-word labels ("Live TV", Bengali) may use a second line at large text, for which the bar is
+sized. Only these labels are capped (a five-item bar has about 80 dp per label; at 2.0 "Channels Favorites" ran into
+each other); all other text keeps growing. The mini player bar is sized from its two lines as drawn. Content padding comes from the geometry (status bar, cutouts, gesture handle); the keyboard
 is handled in the layout phase (`imeOverlapPadding`) so the IME animation never recomposes the screen.
 
 ## Navigation
@@ -61,21 +65,39 @@ is handled in the layout phase (`imeOverlapPadding`) so the IME animation never 
 ## Live TV
 
 Portrait: player, then the **current channel card** (pinned: it does not scroll with the list), then one list with the
-quick actions, the filter chips and the lineup.
+quick actions, the filter chips and the lineup. When the card does not fit (large text, small phones) it is stacked
+instead: see below.
 
 - **Card**: number, logo, name (up to 3 lines), LIVE, quality (measured decoded size while playing, otherwise what the
   playlist declares), now/next with time range, minutes left and progress, or "Program information unavailable";
   playlist notes ("Not on air all day", "Not working right now" for a channel that failed); **"Showing: <filter>"**
   (`lineup_chip_label` + `filterLabel`) when the lineup is not All channels; and large labelled **◀ Previous / Next ▶**
   buttons (TalkBack: "Previous channel" / "Next channel") that go through the lineup.
-- The buttons never scroll away: the card takes at most 55 % of the space under the player and its information scrolls
-  inside it at very large text sizes. They also do not jump between channels: the card keeps the space of a program
-  block even when a channel has no guide data, and it never gets shorter while shown (found on the Pixel 6: a shorter
-  card moved Next up, and a second tap landed on the list). A longer name or a note can still move them down a little.
-- **Lineup position**: the list opens scrolled to the playing channel (one row of context above it) and keeps that row
-  visible after every channel change or filter change (`KeepItemVisible` / pure `ListScroll.keepVisible`, smallest
-  scroll for a partly visible row, a jump for a far one; it also follows the list resizing for 1.5 s afterwards, e.g.
-  when the card fills in program information). Rows the viewer scrolled to are left alone otherwise.
+- **Pinned** (when it fits): the card takes at most 55 % of the space under the player (70 % beside the lineup on wide
+  windows, where only the quick actions are under it). The buttons never scroll away: a channel whose information is
+  taller (a three-line name, notes) scrolls inside the card, the bottom edge fading out while there is more. They also
+  do not jump between channels: the card keeps the space of a program block even when a channel has no guide data, and
+  it never gets shorter while shown (found on the Pixel 6: a shorter card moved Next up, and a second tap landed on the
+  list). A longer name or a note can still move them down a little.
+- **Stacked** (large text, small phones): when a *typical* card (badges + one-line name, the time line as it wraps,
+  title, progress, Next, "Showing", the buttons) is taller than that share (`CardFit`, heights measured with
+  `TextMeasurer` in the current language), the information becomes the first item of the Live TV list (nothing is
+  squeezed or cut: it scrolls with the quick actions, chips and lineup) and Previous / Next (plus Try again / Channel
+  list for a failed channel at large text) are pinned at the bottom above the navigation, where they never move; the
+  list's bottom edge fades while there is more. The list then opens at the top, on the information, and stays there on
+  Previous / Next; once the viewer has scrolled into the lineup the playing row is followed as usual. The decision
+  depends on text size, language and window only — never on the channel — so the layout does not switch while
+  zapping. In practice: stacked at system font size 2.0 on a 411 × 914 dp phone (English, Bengali, Simple Mode), on
+  1280 × 800 dp tablets in landscape at 2.0, and on 360 × 640 dp phones at every size (there the old card cut its
+  own information even at 1.0); pinned at 1.3 and 1.5 on the larger phone and at 1.0 everywhere else tested.
+- **Previous / Next** are side by side with chevrons; without the chevrons when the words would not fit next to them at
+  70 % size (Simple Mode at 2.0 on a small phone), and one above the other when even the words would not fit
+  (`previousNextLayout`): never "Previo…".
+- **Lineup position** (pinned card; a stacked card opens the list at the top, see above): the list opens scrolled to
+  the playing channel (one row of context above it) and keeps that row visible after every channel change or filter
+  change (`KeepItemVisible` / pure `ListScroll.keepVisible`, smallest scroll for a partly visible row, a jump for a far
+  one; it also follows the list resizing for 1.5 s afterwards, e.g. when the card fills in program information). Rows
+  the viewer scrolled to are left alone otherwise.
 - **Quick actions** (Simple Mode hides Audio and Picture size): Favorite, Program guide (now/next sheet with "Open the
   full program guide"), Audio, Subtitles (one-line status when there is nothing to choose: "One audio track" /
   "No subtitles"), Picture size, Sleep timer, Channel info, Last channel, and a **Simple Mode** switch tile (On/Off as
@@ -94,7 +116,9 @@ quick actions, the filter chips and the lineup.
   stacked large buttons, Channel list opens the slide-in panel; inline: a compact version, Channel list opens the
   Channels tab). With large text the small inline video only shows "Channel not available" and the countdown; Try again
   and Channel list then appear in the channel card above Previous / Next. While a channel has failed, tapping the video
-  shows the top/bottom controls but not the previous/pause/next row (it would cover the panel's buttons).
+  shows the top/bottom controls but not the previous/pause/next row (it would cover the panel's buttons). Fullscreen on a
+  phone held sideways with large text: the icon sits next to the title and the three buttons share one or two rows
+  (stacked, "Channel list" was cut at 2.0).
   Network loss recovers automatically (WatchViewModel).
 - **Simple Mode automatic skip** (WatchViewModel `autoSkipAt`, 6 s, at most 5 in a row): "Going to the next channel in
   N…" + "Tap to stay" on the video (and the countdown in the mini player on other tabs). **Any touch anywhere in the
@@ -150,12 +174,16 @@ LoadFailed (Try again), NoWorkingChannel (Try again / Browse channels → Channe
   All, Favorites (group picker when there are several groups), Recently watched, Categories / Countries / Languages
   pickers with channel counts and search; choosing a filter is also what next/previous goes through (DECISIONS D6).
   `LazyColumn` keyed by channel id; now-playing titles are queried only for the rows on screen. Row: number, logo,
-  name (wraps to 2 lines, 3 at very large text), now playing, favorite star toggle, now-playing bars. A channel that is
+  name (wraps to 2 lines, 3 at very large text), now playing, favorite star toggle, now-playing bars. With very large
+  text in a narrow list the logo is left out (`ChannelRowsFitting`, decided once per list from its width: the name must
+  keep room for a long word such as "Documentary"), so names do not break inside words ("Dem-o"); Live TV lineup,
+  Channels, Favorites and the fullscreen panel. "Not working right now" may take 3 lines at very large text. A channel that is
   not working (`isTemporarilyUnavailable`, or the tuned channel whose playback just failed — `LocalFailedChannelId`) is
   dimmed, labelled "Not working right now" with a warning icon, and never shows the now-playing bars. Tap = watch (and go to Live TV), long-press (or the
   TalkBack action "Channel options") = actions sheet: Watch, favorite, add to favorite groups, channel number (custom
   or automatic), hide, block, channel info. Phone held sideways: search and filters share one row.
-- **Favorites**: groups as chips (+ New group), the selected group in the user's order. Reorder by pressing and
+- **Favorites**: groups as chips (+ New group), the selected group in the user's order. Header: "Edit order" and the
+  groups button move under the title when they do not fit beside it (large text on a small phone). Reorder by pressing and
   holding the drag handle, or "Edit order" (Move up / Move down / Remove buttons). Every row also exposes Move up /
   Move down / Remove as TalkBack custom actions, and a spoken "Moved to position n". Optimistic local order, persisted
   through `FavoritesRepository.reorder`. Group management: create, rename, delete (the built-in group cannot be deleted).
@@ -169,12 +197,18 @@ LoadFailed (Try again), NoWorkingChannel (Try again / Browse channels → Channe
   - **Agenda** (`GuideAgenda`): one channel's programmes for one day, top to bottom — time range, LIVE / "Ended" /
     reminder as text, wrapping title and subtitle, and a visible "Details" action (the row opens the details sheet).
     ◀ / ▶ change the channel, tapping the channel opens a searchable picker. Starts on the playing channel and scrolls
-    to the programme on air. Reads `EpgRepository.observePrograms` for that one channel and day.
+    to the programme on air, the list starting at a whole row (`KeepItemVisible(snap = true)`; the row itself at the
+    top when it and the one before do not fit together). Reads `EpgRepository.observePrograms` for that one channel
+    and day. Large text in a short window (the fixed header would take more than 40 % of the guide's height, e.g. a
+    360 × 640 dp phone at 2.0): the guide header and the channel row scroll with the programmes instead of leaving the
+    list a sliver; the agenda still opens at the programme on air (scroll up for days, filters and the layout toggle).
   - **Default layout** (`GuideDefaults.defaultLayout`): Agenda in Simple Mode and when the text scale (system font size ×
     app text size) is at least 1.3, else Grid.
   - **Opens** (first time per session, `GuideDefaults.initialFilter`): on Favorites when there are favourites, else on
     Recently watched when it is not empty, else on the Live TV list; scrolled to the playing channel.
-  - Day chips (Today, Tomorrow, two more days) and the same filter chips. Tap a live programme in the grid = watch; tap
+  - Day chips (Today, Tomorrow, two more days) and the same filter chips. Phone held sideways: one row (day, filters,
+    time buttons, layout toggle); the filter chips stop short of the buttons and fade out at their end, so a cut chip
+    never runs into "Grid". Tap a live programme in the grid = watch; tap
     a future/past one (or long-press any) = **details sheet** with Remind me / Cancel reminder and Watch. Setting or
     cancelling a reminder is confirmed **inside the sheet** ("Reminder set for <title>"), not in a snackbar under its
     scrim. On Android 13+ without the notification permission the sheet first says why it is needed
@@ -210,7 +244,14 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
 - Touch targets >= 48 dp (chips, icon buttons, rows 56 dp+, quick-action tiles 96 × 80 dp and wider with large text).
 - Large text (system font size 1.3–2.0 and the app's Extra large): buttons (`MobileButton`) and rows (`MobileListItem`)
   have a minimum height instead of a fixed one and wrap; one-word button labels shrink by at most 30 % rather than break
-  inside the word; sheet titles wrap to 4 lines; dialogs and start-up errors use the same buttons (`MobileErrorPanel`).
+  inside the word; row explanations wrap to 6 lines (3 at the default size: "Block channel … Needs the PIN" was cut in
+  the long-press sheet); sheet titles wrap to 4 lines; dialogs and start-up errors use the same buttons
+  (`MobileErrorPanel`). Text is never capped except the navigation labels (1.3×). Where a layout cannot hold the text
+  it changes shape instead of clipping: stacked Live TV card, Previous / Next without chevrons or stacked, logos left
+  out of narrow channel rows, Favorites header actions on their own line, guide header scrolling with the agenda,
+  Home tiles wider (and "Continue watching" with its Watch button under the name), compact fullscreen error panel.
+  Scrolling areas whose edge cuts content mid-line (pinned card information, stacked Live TV list, landscape guide
+  chips) fade that edge so it reads as "more below / beside".
 - Long-press actions explain Hide and Block in plain words (`hide_channel_summary`, `block_channel_summary`).
 - Simple Mode: theme gives bigger text / high contrast / reduced motion; the UI shows fewer quick actions, keeps
   controls visible longer and hides technical settings; the lineup starts in Favorites (WatchViewModel).
@@ -219,9 +260,9 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
 
 ## Testing (what actually ran)
 
-**JVM unit tests** — `./gradlew :feature:mobile:testDebugUnitTest` (53 JVM tests, all pass): `MobileGeometryTest` (12),
-`GestureMathTest` (11), `GuideMathTest` (8), `ListScrollTest` (5), `GuideDefaultsTest` (5), `SourcesTest` (5),
-`ReorderTest` (4), `FormatTest` (2), `AutoSkipTest` (1).
+**JVM unit tests** — `./gradlew :feature:mobile:testDebugUnitTest` (62 JVM tests, all pass): `MobileGeometryTest` (12),
+`GestureMathTest` (11), `GuideMathTest` (8), `CardFitTest` (7), `ListScrollTest` (7), `GuideDefaultsTest` (5),
+`SourcesTest` (5), `ReorderTest` (4), `FormatTest` (2), `AutoSkipTest` (1).
 
 **Robolectric + Roborazzi screenshot tests** — `MobileScreenshotTest` (38, pass, also with `-Proborazzi.verify=true`):
 the real `MobileApp` (real ViewModels and layout) against a fake `AppGraph` with synthetic "Demo …" channels, at
@@ -231,7 +272,16 @@ Live TV, Live TV Simple Mode, Channels, Favorites, Guide (Agenda by default), Gu
 Bengali Live TV, tablet landscape, phone landscape Channels and Guide; **at 1.5**: Live TV, Channels, Guide; plus a failed channel in Simple Mode with the
 countdown (1.0 and 2.0), the Agenda at 1.0, Accessibility in Simple Mode, Extra channel lists with the three statuses
 (1.3), and the reminder lead-in and in-sheet confirmation (whole-screen captures, sheets are separate windows).
-Baselines in `feature/mobile/src/test/screenshots/`. The video area is black (no Media3 in tests); guide data is
+`LargeTextScreenshotTest` (56, pass, also with `-Proborazzi.verify=true`; shared set-up in `ScreenshotHarness`) adds,
+at font scale 2.0 unless noted: fullscreen controls (English, Bengali), the slide-in channel panel, a failed channel in
+fullscreen (1.0 and 2.0); the options, sleep timer, now/next, channel info, long-press actions and program details
+sheets (options also in Bengali); the exit, PIN and new-group dialogs; the shared **update prompt** (`UpdatePrompt` from
+`:core:ui`, English, Bengali, phone sideways); every More › Settings page (General also in Bengali) and About; Home;
+start-up loading; Favorites › Edit order; Simple Mode Live TV at 1.5; Bengali Live TV at 1.3 and 1.5 and Bengali
+Channels, Favorites, Guide and More; a **small phone** (360 × 640 dp): Live TV at 1.0, 1.3, 1.5 and 2.0, Simple Mode,
+Bengali, a failed channel, Channels, Guide, More, Favorites; a **portrait tablet** (800 × 1280 dp) at 2.0, the
+landscape tablet at 1.5 and Bengali Simple Mode at 2.0, the tablet guide at 2.0; Favorites and More with the phone held
+sideways. Baselines in `feature/mobile/src/test/screenshots/`. The video area is black (no Media3 in tests); guide data is
 generated around the real time, so comparisons allow 2 % changed pixels. Every PNG was looked at.
 
 **Pixel 6, elderly-friendliness pass (debug build `com.riyadm.tellybari.debug`, live IPTV-org data, system font size

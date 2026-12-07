@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -36,12 +37,22 @@ object ListScroll {
     /**
      * What to do so item [index] is fully inside [viewportStart, viewportEnd]. A partly visible row is brought in
      * with the smallest scroll (a row at the bottom edge moves up just enough); a row that is not laid out at all
-     * is jumped to with [context] rows of the list above it, so the viewer sees where it is.
+     * is jumped to with [context] rows of the list above it, so the viewer sees where it is. With [snap] a partly
+     * visible row is also jumped to that way, so the list starts at a row boundary (no row cut at the top).
      */
-    fun keepVisible(index: Int, visible: List<Span>, viewportStart: Int, viewportEnd: Int, context: Int = 1): Action {
+    fun keepVisible(
+        index: Int,
+        visible: List<Span>,
+        viewportStart: Int,
+        viewportEnd: Int,
+        context: Int = 1,
+        snap: Boolean = false,
+    ): Action {
         val item = visible.firstOrNull { it.index == index } ?: return Action.To((index - context).coerceAtLeast(0))
         return when {
             item.start >= viewportStart && item.end <= viewportEnd -> Action.None
+            // Snap: start the list at a whole row (the one [context] rows above), never in the middle of one.
+            snap -> Action.To((index - context).coerceAtLeast(0))
             // Below (or taller than the viewport): bring its bottom in, but never push its top out.
             item.end > viewportEnd && item.start > viewportStart -> Action.By(minOf(item.end - viewportEnd, item.start - viewportStart))
             item.start < viewportStart -> Action.By(item.start - viewportStart)
@@ -54,30 +65,50 @@ object ListScroll {
  * Keeps the row [index] of [listState] visible: runs once for every new [trigger] (e.g. the tuned channel id and
  * the filter), waiting until the row exists and has been laid out. [index] returns null/-1 while the row is not
  * in the list (then nothing happens). Short moves animate (instant under reduced motion); far jumps do not.
+ * Nothing moves while [hold] returns true (e.g. the list shows the channel information at its top).
  */
 @Composable
-fun KeepItemVisible(listState: LazyListState, trigger: Any?, context: Int = 1, index: () -> Int?) {
+fun KeepItemVisible(
+    listState: LazyListState,
+    trigger: Any?,
+    context: Int = 1,
+    hold: () -> Boolean = { false },
+    snap: Boolean = false,
+    index: () -> Int?,
+) {
     val reduced = Telly.motion.reduced
     val currentIndex by rememberUpdatedState(index)
+    val currentHold by rememberUpdatedState(hold)
     LaunchedEffect(listState, trigger) {
         val first = snapshotFlow {
             currentIndex()?.takeIf { it >= 0 && listState.layoutInfo.totalItemsCount > it }
         }.filterNotNull().first()
-        suspend fun ensure(i: Int) {
+        fun action(i: Int, context: Int): ListScroll.Action {
             val info = listState.layoutInfo
-            val action = ListScroll.keepVisible(
+            return ListScroll.keepVisible(
                 index = i,
                 visible = info.visibleItemsInfo.map { ListScroll.Span(it.index, it.offset, it.offset + it.size) },
                 viewportStart = 0,
                 viewportEnd = info.viewportEndOffset - info.afterContentPadding,
                 context = context,
+                snap = snap,
             )
-            when (action) {
+        }
+        suspend fun ensure(i: Int) {
+            if (currentHold()) return
+            when (val action = action(i, context)) {
                 ListScroll.Action.None -> Unit
                 is ListScroll.Action.By -> {
                     if (reduced) listState.scrollBy(action.px.toFloat()) else listState.animateScrollBy(action.px.toFloat())
                 }
-                is ListScroll.Action.To -> listState.scrollToItem(action.index)
+                is ListScroll.Action.To -> {
+                    listState.scrollToItem(action.index)
+                    if (snap && action.index < i) {
+                        // The rows above and the row itself do not fit together (large text): the row goes to the top.
+                        withFrameNanos { }
+                        if (action(i, context = 0) != ListScroll.Action.None) listState.scrollToItem(i)
+                    }
+                }
             }
         }
         ensure(first)

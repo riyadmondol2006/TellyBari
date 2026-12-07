@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.PendingIntent
 import androidx.media3.common.Player
 import com.riyadm.tellybari.core.model.AppSettings
+import com.riyadm.tellybari.core.model.AppUpdate
 import com.riyadm.tellybari.core.model.BackupRepository
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
@@ -27,6 +28,8 @@ import com.riyadm.tellybari.core.model.ReminderRepository
 import com.riyadm.tellybari.core.model.SettingsRepository
 import com.riyadm.tellybari.core.model.SortMode
 import com.riyadm.tellybari.core.model.StreamSource
+import com.riyadm.tellybari.core.model.UpdateRepository
+import com.riyadm.tellybari.core.model.UpdateState
 import com.riyadm.tellybari.core.playback.PlayRequest
 import com.riyadm.tellybari.core.playback.PlaybackConfig
 import com.riyadm.tellybari.core.playback.PlaybackController
@@ -106,6 +109,8 @@ class FakeGraph(
     val playlistSources: List<PlaylistSource> = listOf(
         PlaylistSource(PlaylistSource.DEFAULT_ID, PlaylistSource.DEFAULT_NAME, PlaylistSource.DEFAULT_URL, isBuiltIn = true),
     ),
+    /** In-app update state; null = a build that cannot update itself (no update UI). */
+    val updateState: UpdateState? = null,
 ) : AppGraph {
     private val favIds = MutableStateFlow(favoriteIds)
     private val hist = MutableStateFlow(historyIds)
@@ -291,5 +296,15 @@ class FakeGraph(
         override fun setChannelSkipHandler(handler: ((direction: Int) -> Unit)?) = Unit
         override fun setSessionActivity(intent: PendingIntent) = Unit
         override fun release() = Unit
+    }
+
+    override val updates = object : UpdateRepository {
+        override val isSupported = updateState != null
+        override val state = MutableStateFlow(updateState ?: UpdateState.Idle)
+        override suspend fun check(manual: Boolean) = Unit
+        override fun downloadAndInstall(update: AppUpdate) = Unit
+        override fun dismiss() {
+            state.value = UpdateState.Idle
+        }
     }
 }

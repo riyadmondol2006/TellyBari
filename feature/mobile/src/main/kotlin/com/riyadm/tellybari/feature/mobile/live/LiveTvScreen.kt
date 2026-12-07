@@ -35,10 +35,13 @@ import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.channels.ChannelRow
+import com.riyadm.tellybari.feature.mobile.channels.ChannelRowsFitting
+import com.riyadm.tellybari.feature.mobile.channels.FavoriteToggleWidth
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
 import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
 import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
 import com.riyadm.tellybari.feature.mobile.common.KeepItemVisible
+import com.riyadm.tellybari.feature.mobile.common.fadeScrollEnd
 import com.riyadm.tellybari.feature.mobile.home.HomeContent
 import com.riyadm.tellybari.feature.mobile.layout.MobileGeometry
 import com.riyadm.tellybari.feature.mobile.layout.MobileTab
@@ -49,11 +52,16 @@ import com.riyadm.tellybari.feature.mobile.layout.PlayerMode
  * Previous / Next buttons (always visible: it never scrolls away), and below it a list with the quick actions, the
  * filter chips and the lineup. Wide windows: player + channel card + quick actions on the left, lineup on the right.
  * The lineup opens scrolled to the playing channel and keeps it visible after every channel change.
+ *
+ * When the card does not fit its share of the space (large text, small phones; [CardFit]) it is **stacked**: the
+ * channel information becomes the first item of the list (it scrolls, nothing is squeezed or cut), and Previous /
+ * Next are pinned at the bottom, where they never move. The list then opens at the top, on the information.
  * Nothing tuned (start-up set to "home screen"): the home sections.
  */
 @Composable
 fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: MobileGeometry, nav: MobileNav) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val channel = state.channel
     val pad = geometry.contentPadding
     if (channel == null || geometry.player == PlayerMode.HIDDEN) {
@@ -79,17 +87,25 @@ fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: Mo
                     .fillMaxHeight()
                     .padding(top = player.bottom.dp, start = player.x.dp),
             ) {
-                val cardMax = maxHeight * CARD_MAX_FRACTION
+                val stacked = CardFit.stacked(rememberCardFitMetrics(maxWidth, settings), maxHeight.value, CardFit.SIDE_MAX_FRACTION)
+                val cardMax = maxHeight * CardFit.SIDE_MAX_FRACTION
                 Column(Modifier.fillMaxSize()) {
-                    Card(vm, channel, nav, Modifier.heightIn(max = cardMax))
+                    if (!stacked) Card(vm, channel, nav, Modifier.heightIn(max = cardMax))
+                    val actionsScroll = rememberScrollState()
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .verticalScroll(rememberScrollState())
-                            .padding(bottom = pad.bottom.dp),
+                            .then(if (stacked) Modifier.fadeScrollEnd(actionsScroll, vertical = true) else Modifier)
+                            .verticalScroll(actionsScroll)
+                            .padding(bottom = if (stacked) 0.dp else pad.bottom.dp),
                     ) {
+                        if (stacked) CardInfo(vm, channel)
                         Actions(vm, settingsVm, channel, nav)
+                    }
+                    if (stacked) {
+                        Divider()
+                        CardButtons(vm, channel, nav, Modifier.padding(bottom = pad.bottom.dp))
                     }
                 }
             }
@@ -113,46 +129,63 @@ fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: Mo
                 .fillMaxSize()
                 .padding(top = player.bottom.dp),
         ) {
-            val cardMax = maxHeight * CARD_MAX_FRACTION
+            val stacked = CardFit.stacked(rememberCardFitMetrics(maxWidth - (pad.left + pad.right).dp, settings), maxHeight.value)
+            val cardMax = maxHeight * CardFit.MAX_FRACTION
             Column(Modifier.fillMaxSize()) {
-                Card(
-                    vm,
-                    channel,
-                    nav,
-                    Modifier
-                        .heightIn(max = cardMax)
-                        .padding(start = pad.left.dp, end = pad.right.dp),
-                )
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(1.dp)
-                        .background(Telly.colors.outline),
-                )
+                if (!stacked) {
+                    Card(
+                        vm,
+                        channel,
+                        nav,
+                        Modifier
+                            .heightIn(max = cardMax)
+                            .padding(start = pad.left.dp, end = pad.right.dp),
+                    )
+                    Divider()
+                }
                 LineupList(
                     vm = vm,
                     nav = nav,
                     contentPadding = PaddingValues(start = pad.left.dp, end = pad.right.dp, bottom = pad.bottom.dp + Telly.spacing.lg),
                     actions = { Actions(vm, settingsVm, channel, nav) },
+                    info = if (stacked) ({ CardInfo(vm, channel) }) else null,
                     modifier = Modifier.weight(1f),
                 )
+                if (stacked) {
+                    Divider()
+                    CardButtons(vm, channel, nav, Modifier.padding(start = pad.left.dp, end = pad.right.dp))
+                }
             }
         }
     }
 }
 
-/** The card never takes more than this share of the space under the player, so the lineup always has room. */
-private const val CARD_MAX_FRACTION = 0.55f
-
 @Composable
-private fun Card(vm: WatchViewModel, channel: Channel, nav: MobileNav, modifier: Modifier) {
+private fun Divider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(Telly.colors.outline),
+    )
+}
+
+/** "Favorites", "News", … for the card's "Showing:" line; null when the lineup is All channels. */
+@Composable
+private fun lineupFilterLabel(vm: WatchViewModel): String? {
     val state by vm.state.collectAsStateWithLifecycle()
-    val settings by vm.settings.collectAsStateWithLifecycle()
-    val playback by vm.playbackState.collectAsStateWithLifecycle()
-    val nowNext by vm.nowNext.collectAsStateWithLifecycle()
     val groups by vm.favoriteGroups.collectAsStateWithLifecycle()
     val filter = state.lineupFilter
     val groupName = (filter as? ChannelFilter.Favorites)?.let { f -> groups.firstOrNull { it.id == f.groupId }?.name }
+    return if (filter == ChannelFilter.All) null else filterLabel(filter, groupName)
+}
+
+/** The pinned card (information + buttons), used when it fits. */
+@Composable
+private fun Card(vm: WatchViewModel, channel: Channel, nav: MobileNav, modifier: Modifier) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val playback by vm.playbackState.collectAsStateWithLifecycle()
+    val nowNext by vm.nowNext.collectAsStateWithLifecycle()
     CurrentChannelCard(
         channel = channel,
         nowNext = nowNext,
@@ -163,7 +196,38 @@ private fun Card(vm: WatchViewModel, channel: Channel, nav: MobileNav, modifier:
         onNext = vm::zapNext,
         onRetry = vm::retry,
         onChannelList = { nav.selectTab(MobileTab.CHANNELS) },
-        filterLabel = if (filter == ChannelFilter.All) null else filterLabel(filter, groupName),
+        filterLabel = lineupFilterLabel(vm),
+        modifier = modifier,
+    )
+}
+
+/** Stacked card, part 1: the channel information (with "Showing: …"), scrolling with the list. */
+@Composable
+private fun CardInfo(vm: WatchViewModel, channel: Channel) {
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val playback by vm.playbackState.collectAsStateWithLifecycle()
+    val nowNext by vm.nowNext.collectAsStateWithLifecycle()
+    ChannelCardInfo(
+        channel = channel,
+        nowNext = nowNext,
+        playback = playback,
+        settings = settings,
+        onToggleFavorite = { vm.toggleFavorite(channel) },
+        filterLabel = lineupFilterLabel(vm),
+    )
+}
+
+/** Stacked card, part 2: Try again / Channel list (failed channel) and Previous / Next, pinned at the bottom. */
+@Composable
+private fun CardButtons(vm: WatchViewModel, channel: Channel, nav: MobileNav, modifier: Modifier) {
+    val playback by vm.playbackState.collectAsStateWithLifecycle()
+    ChannelCardButtons(
+        channel = channel,
+        playback = playback,
+        onPrevious = vm::zapPrevious,
+        onNext = vm::zapNext,
+        onRetry = vm::retry,
+        onChannelList = { nav.selectTab(MobileTab.CHANNELS) },
         modifier = modifier,
     )
 }
@@ -194,6 +258,7 @@ private fun LineupList(
     contentPadding: PaddingValues,
     actions: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
+    info: (@Composable () -> Unit)? = null,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -206,46 +271,60 @@ private fun LineupList(
     val nowPlaying: Map<Long, Program> by rememberNowPlaying(vm, listState, settings.epgEnabled)
     val currentId = state.channel?.id
     val filter = state.lineupFilter
-    // Items before the first channel row: quick actions (portrait only) and the filter chips.
-    val headerCount = if (actions != null) 2 else 1
-    KeepItemVisible(listState, trigger = currentId to filter) {
+    // Items before the first channel row: the channel information (stacked card), the quick actions (portrait only)
+    // and the filter chips.
+    val headerCount = (if (info != null) 1 else 0) + (if (actions != null) 1 else 0) + 1
+    // With the information at the top of the list, it stays in view while the list is there (Previous / Next must not
+    // scroll it away); once the viewer has scrolled into the lineup, the playing row is followed as usual.
+    val holdAtTop = info != null
+    KeepItemVisible(listState, trigger = currentId to filter, hold = { holdAtTop && listState.firstVisibleItemIndex == 0 }) {
         lineup.indexOfFirst { it.id == currentId }.takeIf { it >= 0 }?.plus(headerCount)
     }
-    LazyColumn(state = listState, contentPadding = contentPadding, modifier = modifier.fillMaxSize()) {
-        if (actions != null) item(key = "actions", contentType = "actions") { actions() }
-        item(key = "filters", contentType = "filters") {
-            LineupFilterRow(
-                filter = filter,
-                facets = FilterFacets(categories, countries, languages, groups),
-                onFilter = vm::setLineupFilter,
-                modifier = Modifier.padding(vertical = Telly.spacing.sm),
-            )
-        }
-        items(lineup, key = { it.id }, contentType = { "channel" }) { channel ->
-            ChannelRow(
-                channel = channel,
-                nowProgram = nowPlaying[channel.id],
-                playing = channel.id == currentId,
-                onClick = { vm.tune(channel, filter) },
-                onLongClick = { nav.openChannelActions(channel) },
-                onToggleFavorite = { vm.toggleFavorite(channel) },
-                modifier = Modifier.padding(horizontal = Telly.spacing.xs),
-            )
-        }
-        if (lineup.isEmpty()) {
-            item(key = "empty", contentType = "empty") {
-                Text(
-                    text = stringResource(
-                        when (filter) {
-                            is ChannelFilter.Favorites -> UiR.string.favorites_empty
-                            ChannelFilter.Recent -> UiR.string.recent_empty
-                            else -> UiR.string.list_empty
-                        },
-                    ),
-                    style = Telly.type.body,
-                    color = Telly.colors.textSecondary,
-                    modifier = Modifier.padding(Telly.spacing.xl),
+    ChannelRowsFitting(trailing = FavoriteToggleWidth, modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            contentPadding = contentPadding,
+            // Stacked card: the list ends at the pinned Previous / Next; fade a row cut by that edge.
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (info != null) Modifier.fadeScrollEnd(listState, vertical = true) else Modifier),
+        ) {
+            if (info != null) item(key = "info", contentType = "info") { info() }
+            if (actions != null) item(key = "actions", contentType = "actions") { actions() }
+            item(key = "filters", contentType = "filters") {
+                LineupFilterRow(
+                    filter = filter,
+                    facets = FilterFacets(categories, countries, languages, groups),
+                    onFilter = vm::setLineupFilter,
+                    modifier = Modifier.padding(vertical = Telly.spacing.sm),
                 )
+            }
+            items(lineup, key = { it.id }, contentType = { "channel" }) { channel ->
+                ChannelRow(
+                    channel = channel,
+                    nowProgram = nowPlaying[channel.id],
+                    playing = channel.id == currentId,
+                    onClick = { vm.tune(channel, filter) },
+                    onLongClick = { nav.openChannelActions(channel) },
+                    onToggleFavorite = { vm.toggleFavorite(channel) },
+                    modifier = Modifier.padding(horizontal = Telly.spacing.xs),
+                )
+            }
+            if (lineup.isEmpty()) {
+                item(key = "empty", contentType = "empty") {
+                    Text(
+                        text = stringResource(
+                            when (filter) {
+                                is ChannelFilter.Favorites -> UiR.string.favorites_empty
+                                ChannelFilter.Recent -> UiR.string.recent_empty
+                                else -> UiR.string.list_empty
+                            },
+                        ),
+                        style = Telly.type.body,
+                        color = Telly.colors.textSecondary,
+                        modifier = Modifier.padding(Telly.spacing.xl),
+                    )
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.riyadm.tellybari.feature.mobile.channels
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
@@ -7,6 +8,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -14,11 +16,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
 import com.riyadm.tellybari.core.designsystem.component.ChannelNumberBadge
@@ -59,7 +64,7 @@ fun ChannelRow(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     onToggleFavorite: (() -> Unit)? = null,
-    showLogo: Boolean = true,
+    showLogo: Boolean = LocalChannelRowLogo.current,
     trailingExtra: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val notWorking = channel.isTemporarilyUnavailable || LocalFailedChannelId.current == channel.id
@@ -82,7 +87,8 @@ fun ChannelRow(
         supporting = supporting,
         supportingIcon = if (notWorking) TellyIcons.Warning else null,
         headlineMaxLines = if (textScale() >= 1.6f) 3 else 2,
-        supportingMaxLines = 2,
+        // "Not working right now" must not be cut ("working ri…") in a narrow name column at large text.
+        supportingMaxLines = if (textScale() >= 1.6f) 3 else 2,
         dimmed = notWorking,
         onClick = onClick,
         onLongClick = onLongClick,
@@ -90,7 +96,7 @@ fun ChannelRow(
         modifier = modifier.then(a11y),
         leading = {
             ChannelNumberBadge(channel.number)
-            if (showLogo) ChannelLogo(url = channel.logoUrl, name = channel.name, size = 44.dp)
+            if (showLogo) ChannelLogo(url = channel.logoUrl, name = channel.name, size = LOGO_SIZE)
         },
         trailing = {
             if (onToggleFavorite != null) FavoriteToggle(channel.isFavorite, onToggleFavorite)
@@ -98,6 +104,49 @@ fun ChannelRow(
         },
     )
 }
+
+/**
+ * Whether the channel rows inside [ChannelRowsFitting] show the channel logo. False when, with very large text in
+ * a narrow list, the logo would leave the name too little room (names would break inside words: "Dem-o"); the
+ * channel number and name stay.
+ */
+val LocalChannelRowLogo = staticCompositionLocalOf { true }
+
+/**
+ * Hosts a list of [ChannelRow]s and decides once, from the list's width, whether their logos fit
+ * ([LocalChannelRowLogo]): the name must keep room for a long word ("Documentary") next to the number, the logo,
+ * the now-playing bars and [trailing] (the buttons after the name, e.g. the 48 dp favorite star).
+ */
+@Composable
+fun ChannelRowsFitting(trailing: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    BoxWithConstraints(modifier) {
+        val t = Telly.type
+        val s = Telly.spacing
+        val density = LocalDensity.current
+        val measurer = rememberTextMeasurer()
+        val (numberPx, wordPx) = remember(t, density) {
+            measurer.measure(NUMBER_SAMPLE, t.number).size.width to measurer.measure(LONG_WORD_SAMPLE, t.rowTitle).size.width
+        }
+        val number = with(density) { numberPx.toDp() }
+        val word = with(density) { wordPx.toDp() }
+        // List padding, row padding, number, logo, now-playing bars, trailing, and the gaps between them.
+        val withLogo = s.xs * 2 + s.lg * 2 + number + LOGO_SIZE + NOW_PLAYING_SIZE + trailing + s.md * 4
+        CompositionLocalProvider(LocalChannelRowLogo provides (maxWidth - withLogo >= word)) { content() }
+    }
+}
+
+/** Width samples (not shown): a long channel number and a long word of a channel name. */
+private const val NUMBER_SAMPLE = "9999"
+private const val LONG_WORD_SAMPLE = "Documentary"
+
+/** The channel logo in a row. */
+private val LOGO_SIZE = 44.dp
+
+/** [com.riyadm.tellybari.core.designsystem.component.NowPlayingIndicator] in a row. */
+private val NOW_PLAYING_SIZE = 18.dp
+
+/** Width of the favorite star button after the name. */
+val FavoriteToggleWidth = 48.dp
 
 /** 48 dp star toggle: filled amber star = favorite, outline = not. Announced as add/remove. */
 @Composable
@@ -107,7 +156,7 @@ fun FavoriteToggle(isFavorite: Boolean, onToggle: () -> Unit, modifier: Modifier
     IconButton(
         onClick = onToggle,
         modifier = modifier
-            .size(48.dp)
+            .size(FavoriteToggleWidth)
             .semantics { stateDescription = state },
     ) {
         Icon(
