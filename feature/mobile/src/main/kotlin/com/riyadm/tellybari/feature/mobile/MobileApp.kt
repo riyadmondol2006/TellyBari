@@ -329,7 +329,7 @@ fun MobileApp() {
             if (!fullscreen) {
                 holder.SaveableStateProvider(app.tab) {
                     when (app.tab) {
-                        MobileTab.LIVE -> LiveTvScreen(vm = vm, geometry = g, nav = nav)
+                        MobileTab.LIVE -> LiveTvScreen(vm = vm, settingsVm = settingsVm, geometry = g, nav = nav)
                         MobileTab.CHANNELS -> ChannelsScreen(
                             vm = vm,
                             padding = g.contentPadding,

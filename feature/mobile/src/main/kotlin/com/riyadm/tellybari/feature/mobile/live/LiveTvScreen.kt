@@ -2,10 +2,11 @@ package com.riyadm.tellybari.feature.mobile.live
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -30,23 +30,28 @@ import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.ui.R as UiR
+import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.channels.ChannelRow
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
 import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
 import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
+import com.riyadm.tellybari.feature.mobile.common.KeepItemVisible
 import com.riyadm.tellybari.feature.mobile.home.HomeContent
 import com.riyadm.tellybari.feature.mobile.layout.MobileGeometry
 import com.riyadm.tellybari.feature.mobile.layout.PlayerMode
 
 /**
- * Live TV tab. Portrait: the player (placed by MobileApp) at the top, then the current channel, quick actions and
- * the lineup. Wide windows: player + channel card on the left, lineup on the right. Nothing tuned (start-up set to
- * "home screen"): the home sections.
+ * Live TV tab. Portrait: the player (placed by MobileApp) at the top, then the current channel card with large
+ * Previous / Next buttons (always visible: it never scrolls away), and below it a list with the quick actions, the
+ * filter chips and the lineup. Wide windows: player + channel card + quick actions on the left, lineup on the right.
+ * The lineup opens scrolled to the playing channel and keeps it visible after every channel change.
+ * Nothing tuned (start-up set to "home screen"): the home sections.
  */
 @Composable
-fun LiveTvScreen(vm: WatchViewModel, geometry: MobileGeometry, nav: MobileNav) {
+fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: MobileGeometry, nav: MobileNav) {
     val state by vm.state.collectAsStateWithLifecycle()
     val channel = state.channel
     val pad = geometry.contentPadding
@@ -67,20 +72,24 @@ fun LiveTvScreen(vm: WatchViewModel, geometry: MobileGeometry, nav: MobileNav) {
     val player = geometry.playerInContent
     if (geometry.player == PlayerMode.SIDE) {
         Row(Modifier.fillMaxSize()) {
-            Column(
+            BoxWithConstraints(
                 Modifier
                     .width((player.x + player.width).dp)
-                    .fillMaxHeight(),
+                    .fillMaxHeight()
+                    .padding(top = player.bottom.dp, start = player.x.dp),
             ) {
-                Spacer(Modifier.height(player.bottom.dp))
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                        .padding(start = player.x.dp, bottom = pad.bottom.dp),
-                ) {
-                    CardAndActions(vm, channel, nav)
+                val cardMax = maxHeight * CARD_MAX_FRACTION
+                Column(Modifier.fillMaxSize()) {
+                    Card(vm, channel, Modifier.heightIn(max = cardMax))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = pad.bottom.dp),
+                    ) {
+                        Actions(vm, settingsVm, channel, nav)
+                    }
                 }
             }
             Box(
@@ -93,54 +102,94 @@ fun LiveTvScreen(vm: WatchViewModel, geometry: MobileGeometry, nav: MobileNav) {
                     vm = vm,
                     nav = nav,
                     contentPadding = PaddingValues(top = pad.top.dp, end = pad.right.dp, bottom = pad.bottom.dp + Telly.spacing.lg),
-                    header = null,
+                    actions = null,
                 )
             }
         }
     } else {
-        Column(Modifier.fillMaxSize()) {
-            Spacer(Modifier.height(player.bottom.dp))
-            LineupList(
-                vm = vm,
-                nav = nav,
-                contentPadding = PaddingValues(start = pad.left.dp, end = pad.right.dp, bottom = pad.bottom.dp + Telly.spacing.lg),
-                header = { item(key = "card", contentType = "card") { CardAndActions(vm, channel, nav) } },
-            )
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .padding(top = player.bottom.dp),
+        ) {
+            val cardMax = maxHeight * CARD_MAX_FRACTION
+            Column(Modifier.fillMaxSize()) {
+                Card(
+                    vm,
+                    channel,
+                    Modifier
+                        .heightIn(max = cardMax)
+                        .padding(start = pad.left.dp, end = pad.right.dp),
+                )
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Telly.colors.outline),
+                )
+                LineupList(
+                    vm = vm,
+                    nav = nav,
+                    contentPadding = PaddingValues(start = pad.left.dp, end = pad.right.dp, bottom = pad.bottom.dp + Telly.spacing.lg),
+                    actions = { Actions(vm, settingsVm, channel, nav) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
     }
 }
 
+/** The card never takes more than this share of the space under the player, so the lineup always has room. */
+private const val CARD_MAX_FRACTION = 0.55f
+
 @Composable
-private fun CardAndActions(vm: WatchViewModel, channel: Channel, nav: MobileNav) {
+private fun Card(vm: WatchViewModel, channel: Channel, modifier: Modifier) {
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
     val nowNext by vm.nowNext.collectAsStateWithLifecycle()
-    Column {
-        CurrentChannelCard(
-            channel = channel,
-            nowNext = nowNext,
-            playback = playback,
-            settings = settings,
-            onToggleFavorite = { vm.toggleFavorite(channel) },
-        )
-        QuickActionsRow(
-            channel = channel,
-            sleepEndsAt = state.sleepTimerEndsAt,
-            onToggleFavorite = { vm.toggleFavorite(channel) },
-            onOpen = nav::openSheet,
-            onPreviousChannel = vm::previousChannel,
-        )
-    }
+    val groups by vm.favoriteGroups.collectAsStateWithLifecycle()
+    val filter = state.lineupFilter
+    val groupName = (filter as? ChannelFilter.Favorites)?.let { f -> groups.firstOrNull { it.id == f.groupId }?.name }
+    CurrentChannelCard(
+        channel = channel,
+        nowNext = nowNext,
+        playback = playback,
+        settings = settings,
+        onToggleFavorite = { vm.toggleFavorite(channel) },
+        onPrevious = vm::zapPrevious,
+        onNext = vm::zapNext,
+        filterLabel = if (filter == ChannelFilter.All) null else filterLabel(filter, groupName),
+        modifier = modifier,
+    )
 }
 
-/** The shared lineup (what next/previous goes through) with its filter chips. */
+@Composable
+private fun Actions(vm: WatchViewModel, settingsVm: SettingsViewModel, channel: Channel, nav: MobileNav) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    QuickActionsRow(
+        channel = channel,
+        sleepEndsAt = state.sleepTimerEndsAt,
+        simpleMode = settings.simpleMode,
+        onToggleFavorite = { vm.toggleFavorite(channel) },
+        onOpen = nav::openSheet,
+        onPreviousChannel = vm::previousChannel,
+        onToggleSimpleMode = { settingsVm.update { it.copy(simpleMode = !it.simpleMode) } },
+    )
+}
+
+/**
+ * The shared lineup (what next/previous goes through) with its filter chips, optionally preceded by [actions].
+ * Opens scrolled to the playing channel and keeps it visible after every channel change or filter change.
+ */
 @Composable
 private fun LineupList(
     vm: WatchViewModel,
     nav: MobileNav,
     contentPadding: PaddingValues,
-    header: (LazyListScope.() -> Unit)?,
+    actions: (@Composable () -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -153,14 +202,30 @@ private fun LineupList(
     val nowPlaying: Map<Long, Program> by rememberNowPlaying(vm, listState, settings.epgEnabled)
     val currentId = state.channel?.id
     val filter = state.lineupFilter
-    LazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
-        header?.invoke(this)
+    // Items before the first channel row: quick actions (portrait only) and the filter chips.
+    val headerCount = if (actions != null) 2 else 1
+    KeepItemVisible(listState, trigger = currentId to filter) {
+        lineup.indexOfFirst { it.id == currentId }.takeIf { it >= 0 }?.plus(headerCount)
+    }
+    LazyColumn(state = listState, contentPadding = contentPadding, modifier = modifier.fillMaxSize()) {
+        if (actions != null) item(key = "actions", contentType = "actions") { actions() }
         item(key = "filters", contentType = "filters") {
             LineupFilterRow(
                 filter = filter,
                 facets = FilterFacets(categories, countries, languages, groups),
                 onFilter = vm::setLineupFilter,
                 modifier = Modifier.padding(vertical = Telly.spacing.sm),
+            )
+        }
+        items(lineup, key = { it.id }, contentType = { "channel" }) { channel ->
+            ChannelRow(
+                channel = channel,
+                nowProgram = nowPlaying[channel.id],
+                playing = channel.id == currentId,
+                onClick = { vm.tune(channel, filter) },
+                onLongClick = { nav.openChannelActions(channel) },
+                onToggleFavorite = { vm.toggleFavorite(channel) },
+                modifier = Modifier.padding(horizontal = Telly.spacing.xs),
             )
         }
         if (lineup.isEmpty()) {
@@ -178,17 +243,6 @@ private fun LineupList(
                     modifier = Modifier.padding(Telly.spacing.xl),
                 )
             }
-        }
-        items(lineup, key = { it.id }, contentType = { "channel" }) { channel ->
-            ChannelRow(
-                channel = channel,
-                nowProgram = nowPlaying[channel.id],
-                playing = channel.id == currentId,
-                onClick = { vm.tune(channel, filter) },
-                onLongClick = { nav.openChannelActions(channel) },
-                onToggleFavorite = { vm.toggleFavorite(channel) },
-                modifier = Modifier.padding(horizontal = Telly.spacing.xs),
-            )
         }
     }
 }

@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -50,6 +52,7 @@ import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.QuickSheet
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
+import com.riyadm.tellybari.feature.mobile.common.textScale
 import com.riyadm.tellybari.feature.mobile.common.guideZone
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.sheetListMaxHeight
@@ -59,7 +62,10 @@ import com.riyadm.tellybari.feature.mobile.player.sleepMinutesLeft
 /** Sleep timer choices in minutes (0 = off). */
 val SleepChoices = listOf(0, 15, 30, 45, 60, 90, 120)
 
-/** One square tile in the quick-action row: icon over a two-line label. */
+/**
+ * One tile in the quick-action row: icon over a label (and an optional state line such as "On"). Tiles get wider
+ * with the text size, so labels wrap between words instead of breaking inside them.
+ */
 @Composable
 fun QuickActionTile(
     icon: ImageVector,
@@ -68,13 +74,15 @@ fun QuickActionTile(
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
     state: String? = null,
+    stateText: String? = null,
 ) {
+    val width = 96.dp * textScale().coerceIn(1f, 2f)
     TellyMobileSurface(
         onClick = onClick,
         variant = TellyFocusVariant.Card,
         selected = selected,
         modifier = modifier
-            .width(96.dp)
+            .width(width)
             .then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier),
     ) {
         Column(
@@ -87,7 +95,11 @@ fun QuickActionTile(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (selected == true) contentAwareAccent(Telly.colors.favorite) else LocalContentColor.current,
+                tint = if (selected == true && icon == TellyIcons.Star) {
+                    contentAwareAccent(Telly.colors.favorite)
+                } else {
+                    LocalContentColor.current
+                },
                 modifier = Modifier.size(26.dp),
             )
             Text(
@@ -95,14 +107,26 @@ fun QuickActionTile(
                 style = Telly.type.caption,
                 color = LocalContentColor.current,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (stateText != null) {
+                Text(
+                    text = stateText,
+                    style = Telly.type.label,
+                    color = LocalContentColor.current,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
 
-/** Favorite, guide, audio, subtitles, picture size, sleep timer, channel info, last channel. Fewer in Simple Mode. */
+/**
+ * Favorite, guide, audio, subtitles, picture size, sleep timer, channel info, last channel and the Simple Mode
+ * switch (so it can be found without opening Settings). Fewer in Simple Mode.
+ */
 @Composable
 fun QuickActionsRow(
     channel: Channel,
@@ -111,6 +135,8 @@ fun QuickActionsRow(
     onOpen: (QuickSheet) -> Unit,
     onPreviousChannel: () -> Unit,
     modifier: Modifier = Modifier,
+    simpleMode: Boolean = Telly.simpleMode,
+    onToggleSimpleMode: (() -> Unit)? = null,
 ) {
     val simple = Telly.simpleMode
     val sleepLeft = sleepMinutesLeft(sleepEndsAt)
@@ -142,6 +168,19 @@ fun QuickActionsRow(
         )
         QuickActionTile(TellyIcons.Info, stringResource(UiR.string.quick_channel_info), { onOpen(QuickSheet.INFO) })
         QuickActionTile(TellyIcons.History, stringResource(UiR.string.quick_previous_channel), onPreviousChannel)
+        if (onToggleSimpleMode != null) {
+            val on = stringResource(UiR.string.settings_on)
+            val off = stringResource(UiR.string.settings_off)
+            QuickActionTile(
+                icon = TellyIcons.Accessibility,
+                label = stringResource(UiR.string.simple_mode_quick_toggle),
+                selected = simpleMode,
+                state = if (simpleMode) on else off,
+                stateText = if (simpleMode) on else off,
+                onClick = onToggleSimpleMode,
+                modifier = Modifier.semantics { role = Role.Switch },
+            )
+        }
     }
 }
 
