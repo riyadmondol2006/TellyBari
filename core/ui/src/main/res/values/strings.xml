@@ -247,4 +247,24 @@
     <string name="source_status_failed">Could not be loaded</string>
     <string name="confirm_turn_off_builtin">Turn off the built-in channel list? You will not see its channels until you turn it back on.</string>
     <string name="confirm_delete_source">Delete this source?</string>
+
+    <!-- In-app updates -->
+    <string name="update_title">A new TellyBari is ready</string>
+    <string name="update_message">Version %1$s. Your channels, favorites and settings stay as they are.</string>
+    <string name="update_whats_new">What\'s new</string>
+    <string name="update_now">Update now</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading the update…</string>
+    <string name="update_downloading_percent">Downloading the update… %1$d%%</string>
+    <string name="update_keep_watching_hint">This takes a minute. TV keeps playing meanwhile.</string>
+    <string name="update_installing">Installing…</string>
+    <string name="update_confirm_hint">Android will ask you to confirm. Choose "Update" or "Install".</string>
+    <string name="update_failed">The update could not be installed. Please try again later.</string>
+    <string name="update_failed_network">No internet connection. Please try again later.</string>
+    <string name="update_failed_verify">The downloaded file could not be verified, so it was not installed.</string>
+    <string name="update_up_to_date">TellyBari is up to date</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="settings_check_updates">Check for updates</string>
+    <string name="settings_auto_update">Check for updates automatically</string>
+    <string name="settings_auto_update_summary">Once a day, from the TellyBari page on GitHub</string>
 </resources>

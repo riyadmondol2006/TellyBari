@@ -16,6 +16,13 @@ shown in the app (AGENTS.md rule 6).
 - **Formats:** HLS, DASH, progressive HTTP and MPEG-TS over HTTP(S) are supported and tested with local fixtures
   (docs/playback.md). RTMP, RTSP, SRT, UDP/multicast are not supported; such playlist entries are skipped.
 
+## In-app updates
+- Only builds signed with the release key (CI releases) can update themselves. The earlier local
+  `1.0.0-rc.1` test build was debug-signed: uninstall it once before installing a release from GitHub.
+- The first in-app update always shows Android's own confirmation; on some TVs Android also asks to allow
+  "install unknown apps" for TellyBari once.
+- A manual "Check for updates" button in Settings is pending (the automatic daily check and popup work).
+
 ## Unverified across the app
 - **Long-session memory:** PSS rose from 70 MB to ~100–120 MB during a 25-minute emulator session (120 channel changes +
   10 minutes on one channel), fluctuating with the player buffer. No OOM or crash, but no multi-hour soak or heap

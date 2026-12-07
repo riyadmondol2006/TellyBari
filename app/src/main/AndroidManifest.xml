@@ -6,6 +6,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Detect connectivity changes to recover playback and refresh when the network returns. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- In-app updates from GitHub Releases: install a verified new version through Android's package installer
+         (the system always asks the user to confirm). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: once TellyBari installed an update itself, later updates may be installed without extra taps. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- Program reminders only. Requested at runtime (Android 13+) the first time a reminder is set. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 

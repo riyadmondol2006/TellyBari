@@ -1,0 +1,54 @@
+package com.riyadm.tellybari.core.data.update
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ReleaseParsingTest {
+    private fun release(
+        tag: String = "v1.0.80",
+        assets: List<GitHubAsset> = listOf(
+            GitHubAsset("TellyBari-1.0.80.apk", 3_400_000, "https://github.com/o/r/releases/download/v1.0.80/TellyBari-1.0.80.apk"),
+            GitHubAsset("TellyBari-1.0.80.apk.sha256", 90, "https://github.com/o/r/releases/download/v1.0.80/TellyBari-1.0.80.apk.sha256"),
+        ),
+        draft: Boolean = false,
+        prerelease: Boolean = false,
+        body: String = "## What's new\n- Faster channel list\n- Bigger text\n\n**Full Changelog**: https://x",
+    ) = GitHubRelease(tagName = tag, body = body, draft = draft, prerelease = prerelease, htmlUrl = "https://github.com/o/r/releases/tag/$tag", assets = assets)
+
+    @Test
+    fun parsesVersionCodeFromTag_andFindsApkAndChecksum() {
+        val u = GitHubUpdateRepository.parseRelease(release())
+        assertNotNull(u)
+        assertEquals(80, u!!.versionCode)
+        assertEquals("1.0.80", u.versionName)
+        assertEquals(3_400_000, u.apkSizeBytes)
+        assertEquals(true, u.sha256Url.endsWith(".apk.sha256"))
+    }
+
+    @Test
+    fun notesAreCleanedOfMarkdownNoise() {
+        val notes = GitHubUpdateRepository.parseRelease(release())!!.notes
+        assertEquals("What's new\nFaster channel list\nBigger text", notes)
+    }
+
+    @Test
+    fun rejectsReleasesWithoutChecksumOrApk_badTags_drafts_prereleases_andNonHttps() {
+        assertNull(GitHubUpdateRepository.parseRelease(release(assets = release().assets.take(1))))
+        assertNull(GitHubUpdateRepository.parseRelease(release(assets = release().assets.drop(1))))
+        assertNull(GitHubUpdateRepository.parseRelease(release(tag = "nightly")))
+        assertNull(GitHubUpdateRepository.parseRelease(release(tag = "v1.0.0-rc.1")))
+        assertNull(GitHubUpdateRepository.parseRelease(release(draft = true)))
+        assertNull(GitHubUpdateRepository.parseRelease(release(prerelease = true)))
+        val http = release().assets.map { it.copy(url = it.url.replace("https://", "http://")) }
+        assertNull(GitHubUpdateRepository.parseRelease(release(assets = http)))
+    }
+
+    @Test
+    fun longNotesAreCapped() {
+        val notes = GitHubUpdateRepository.parseRelease(release(body = "x".repeat(5_000)))!!.notes
+        assertFalse(notes.length > 600)
+    }
+}

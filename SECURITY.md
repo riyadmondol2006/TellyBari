@@ -22,6 +22,16 @@ Playlists, guide data, logos and streams come from third parties and are treated
 - **Parental PIN** is stored as a salted SHA-256 hash. It is a household convenience lock, not strong security.
 - **DRM / geo-blocking / access control** are never bypassed.
 
+## In-app updates
+- Source: only this repository's GitHub Releases over HTTPS (no HTTPS→HTTP redirects).
+- A release is used only if its tag is `v<major>.<minor>.<build>`, it is not a draft/pre-release and it has both
+  `TellyBari-<version>.apk` and `<apk>.sha256` assets on https URLs.
+- Before installing, the downloaded APK must match the published SHA-256, have the package name
+  `com.riyadm.tellybari`, a higher version code, and **the same signing certificate as the installed app**.
+  Android's package installer then asks the user to confirm (it also enforces the signature).
+- Releases are built and signed only by CI from `main`; the keystore lives in GitHub Actions secrets and is never
+  committed. Debug builds and builds without the release key never check for updates.
+
 ## Dependencies
 All dependencies are open-source from Google Maven / Maven Central with pinned versions in
 `gradle/libs.versions.toml`. See `THIRD_PARTY_NOTICES.md` and the dependency review in `TEST_REPORT.md`.

@@ -240,4 +240,24 @@
     <string name="source_status_failed">লোড করা যায়নি</string>
     <string name="confirm_turn_off_builtin">অন্তর্নির্মিত চ্যানেল তালিকা বন্ধ করবেন? আবার চালু না করা পর্যন্ত এর চ্যানেলগুলো দেখা যাবে না।</string>
     <string name="confirm_delete_source">এই উৎসটি মুছে ফেলবেন?</string>
+
+    <!-- অ্যাপ হালনাগাদ -->
+    <string name="update_title">TellyBari-র নতুন সংস্করণ প্রস্তুত</string>
+    <string name="update_message">সংস্করণ %1$s। আপনার চ্যানেল, প্রিয় তালিকা ও সেটিংস যেমন আছে তেমনই থাকবে।</string>
+    <string name="update_whats_new">নতুন কী আছে</string>
+    <string name="update_now">এখনই হালনাগাদ করুন</string>
+    <string name="update_later">পরে</string>
+    <string name="update_downloading">হালনাগাদ ডাউনলোড হচ্ছে…</string>
+    <string name="update_downloading_percent">হালনাগাদ ডাউনলোড হচ্ছে… %1$d%%</string>
+    <string name="update_keep_watching_hint">এক মিনিট লাগবে। এর মধ্যে টিভি চলতে থাকবে।</string>
+    <string name="update_installing">ইনস্টল হচ্ছে…</string>
+    <string name="update_confirm_hint">Android নিশ্চিত করতে বলবে। "হালনাগাদ" বা "ইনস্টল" বেছে নিন।</string>
+    <string name="update_failed">হালনাগাদ ইনস্টল করা যায়নি। পরে আবার চেষ্টা করুন।</string>
+    <string name="update_failed_network">ইন্টারনেট সংযোগ নেই। পরে আবার চেষ্টা করুন।</string>
+    <string name="update_failed_verify">ডাউনলোড করা ফাইলটি যাচাই করা যায়নি, তাই ইনস্টল করা হয়নি।</string>
+    <string name="update_up_to_date">TellyBari হালনাগাদ আছে</string>
+    <string name="update_checking">হালনাগাদ খোঁজা হচ্ছে…</string>
+    <string name="settings_check_updates">হালনাগাদ খুঁজুন</string>
+    <string name="settings_auto_update">স্বয়ংক্রিয়ভাবে হালনাগাদ খুঁজুন</string>
+    <string name="settings_auto_update_summary">দিনে একবার, GitHub-এ TellyBari-র পাতা থেকে</string>
 </resources>

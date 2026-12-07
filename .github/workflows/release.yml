@@ -1,0 +1,135 @@
+# Build, test and publish TellyBari.
+#  - Every push to main: unit tests → signed release APK (one universal APK for phones, tablets, Android TV and
+#    Google TV) → GitHub Release "vX.Y.N" with the APK and its SHA-256. The app's in-app updater reads these releases.
+#  - Pull requests: unit tests + a debug build only (no secrets, no release).
+# Version: versionName = <major>.<minor>.<N> from version.properties, versionCode = N = commit count on main.
+name: Build & Release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Test, build and release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout (full history for the version number and release notes)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platforms;android-37.2 build-tools;37.0.0 platform-tools"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Compute version
+        id: version
+        run: |
+          BUILD=$(git rev-list --count HEAD)
+          LINE=$(./gradlew -q :app:printVersion -Ptellybari.buildNumber="$BUILD" | grep versionName=)
+          NAME=$(echo "$LINE" | sed -E 's/.*versionName=([^ ]+).*/\1/')
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "TellyBari $NAME (versionCode $BUILD)"
+
+      - name: Unit tests
+        run: ./gradlew testDebugUnitTest :core:parsing:test --stacktrace
+
+      - name: Restore release keystore
+        if: github.event_name != 'pull_request'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::KEYSTORE_BASE64 secret is missing"; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+
+      - name: Build signed release APK
+        if: github.event_name != 'pull_request'
+        env:
+          TELLYBARI_REQUIRE_SIGNING: "true"
+          TELLYBARI_KEYSTORE_PATH: ${{ runner.temp }}/release.jks
+          TELLYBARI_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          TELLYBARI_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          TELLYBARI_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease -Ptellybari.buildNumber=${{ steps.version.outputs.build }} --stacktrace
+
+      - name: Debug build check (pull requests)
+        if: github.event_name == 'pull_request'
+        run: ./gradlew :app:assembleDebug -Ptellybari.buildNumber=${{ steps.version.outputs.build }}
+
+      - name: Verify signature, rename and checksum
+        if: github.event_name != 'pull_request'
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort | tail -1)
+          SRC=app/build/outputs/apk/release/app-release.apk
+          "$APKSIGNER" verify --print-certs "$SRC" | grep -E "certificate (DN|SHA-256 digest)"
+          if "$APKSIGNER" verify --print-certs "$SRC" | grep -q "CN=Android Debug"; then
+            echo "::error::release APK is debug-signed"; exit 1
+          fi
+          mkdir -p dist
+          OUT="dist/TellyBari-${{ steps.version.outputs.name }}.apk"
+          cp "$SRC" "$OUT"
+          (cd dist && sha256sum "$(basename "$OUT")" > "$(basename "$OUT").sha256")
+          ls -l dist
+
+      - name: Upload APK artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TellyBari-${{ steps.version.outputs.name }}
+          path: dist/*
+          retention-days: 30
+
+      - name: Write release notes
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          PREV=$(git describe --tags --abbrev=0 --match 'v*.*.*' 2>/dev/null || true)
+          if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
+          {
+            echo "## TellyBari ${{ steps.version.outputs.name }}"
+            echo
+            echo "Free, open-source live TV & IPTV player for **Android phones, tablets, Android TV and Google TV** — one APK for all of them."
+            echo
+            echo "### What's new"
+            git log $RANGE --no-merges --pretty='- %s' -n 30 | grep -viE '^- (docs|test|ci|build)[:(]' || true
+            echo
+            echo "### Install"
+            echo "- **Phone / tablet:** download \`TellyBari-${{ steps.version.outputs.name }}.apk\` below and open it."
+            echo "- **Android TV / Google TV:** install it with a downloader app or \`adb install\`."
+            echo "- **Already installed?** TellyBari offers this update itself inside the app."
+            echo "- Checksum: \`TellyBari-${{ steps.version.outputs.name }}.apk.sha256\` (SHA-256)."
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Publish GitHub Release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v${{ steps.version.outputs.name }}"
+          gh release create "$TAG" dist/*.apk dist/*.sha256 \
+            --title "TellyBari ${{ steps.version.outputs.name }}" \
+            --notes-file release-notes.md \
+            --target "$GITHUB_SHA" \
+            --latest

@@ -63,3 +63,17 @@ Web search found no existing product named "TellyBari". Adjacent names exist: *T
 in Bari with an iOS app), *Telly* (US free smart-TV company; Czech IPTV service Telly s.r.o.). "Telly" is a
 common English word for television. Not judged a blocking conflict; a formal trademark search is on the
 release checklist before any public release.
+
+### D14 — In-app updates from GitHub Releases
+Sideloaded users (TV boxes especially) would otherwise never update. TellyBari checks the project's GitHub Releases
+once a day (setting, on by default), shows a two-button popup, downloads the APK, verifies SHA-256 + package + version
++ signing certificate and installs through `PackageInstaller` (one system confirmation; later updates can be silent on
+Android 12+ once TellyBari is the installer of record).
+*Trade-off:* `REQUEST_INSTALL_PACKAGES` is not allowed for this purpose on Google Play; a Play/F-Droid build would need
+a flavor without the updater.
+
+### D15 — Versioning and releases
+`versionName = <major>.<minor>.<build>`, `versionCode = <build>` = commit count on `main` (monotonic as long as `main` is
+never rewritten). Every push to `main` is tested, signed with the release key from GitHub secrets and published as a
+release `v<versionName>`. One universal APK (no ABI or density splits) serves phones, tablets and TVs.
+

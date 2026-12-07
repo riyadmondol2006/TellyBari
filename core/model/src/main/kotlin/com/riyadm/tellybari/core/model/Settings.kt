@@ -81,6 +81,10 @@ data class AppSettings(
     val doubleTapToFavorite: Boolean = false,
     val autoPictureInPicture: Boolean = true,
 
+    // --- Updates ---------------------------------------------------------------------------------------------------
+    /** Check GitHub Releases for a newer TellyBari once a day and offer it in a popup. */
+    val autoUpdateCheck: Boolean = true,
+
     // --- Advanced --------------------------------------------------------------------------------------------------
     val backgroundValidation: Boolean = false,
     val showDiagnosticsOverlay: Boolean = false,

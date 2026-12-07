@@ -18,14 +18,21 @@ import androidx.core.content.edit
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import com.riyadm.tellybari.core.designsystem.theme.TellyBariTheme
+import com.riyadm.tellybari.core.ui.update.UpdatePrompt
 import com.riyadm.tellybari.core.model.AppLanguage
 import com.riyadm.tellybari.core.ui.appGraph
 import com.riyadm.tellybari.core.ui.watch.StartupState
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.MobileApp
 import com.riyadm.tellybari.feature.tv.TvApp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
@@ -67,10 +74,28 @@ class MainActivity : ComponentActivity() {
         // Only a fresh launch carries a new deep link; after re-creation the intent was already handled.
         if (savedInstanceState == null) handleIntent(intent)
 
+        scheduleUpdateCheck()
+
         setContent {
             val settings by appGraph.settings.settings.collectAsStateWithLifecycle()
+            val watch by vm.state.collectAsStateWithLifecycle()
             TellyBariTheme(settings = settings, isTv = isTv) {
-                if (isTv) TvApp() else MobileApp()
+                Box(Modifier.fillMaxSize()) {
+                    if (isTv) TvApp() else MobileApp()
+                    // Never interrupts start-up: only once TV is playing (or the app is otherwise ready).
+                    UpdatePrompt(appGraph.updates, allowed = watch.startup is StartupState.Ready && watch.pinRequestFor == null)
+                }
+            }
+        }
+    }
+
+    /** One automatic update check per day, a little after start so it never competes with the first channel. */
+    private fun scheduleUpdateCheck() {
+        if (!appGraph.updates.isSupported) return
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                delay(UPDATE_CHECK_DELAY_MS)
+                appGraph.updates.check(manual = false)
             }
         }
     }
@@ -137,6 +162,7 @@ class MainActivity : ComponentActivity() {
         /** Must match the data layer's reminder notification intent. */
         const val ACTION_PLAY_CHANNEL = "com.riyadm.tellybari.action.PLAY_CHANNEL"
         const val EXTRA_CHANNEL_KEY = "channel_key"
+        private const val UPDATE_CHECK_DELAY_MS = 25_000L
     }
 }
 

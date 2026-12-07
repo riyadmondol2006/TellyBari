@@ -3,6 +3,8 @@ package com.riyadm.tellybari
 import android.content.Context
 import coil3.SingletonImageLoader
 import com.riyadm.tellybari.core.data.DataContainer
+import com.riyadm.tellybari.core.data.update.GitHubUpdateRepository
+import com.riyadm.tellybari.core.model.UpdateRepository
 import com.riyadm.tellybari.core.model.BackupRepository
 import com.riyadm.tellybari.core.model.ChannelRepository
 import com.riyadm.tellybari.core.model.EpgRepository
@@ -62,6 +64,18 @@ class AppContainer(private val context: Context) : AppGraph {
 
     private companion object {
         const val SETTINGS_WAIT_MS = 750L
+    }
+
+    override val updates: UpdateRepository by lazy {
+        GitHubUpdateRepository(
+            context = context.applicationContext,
+            baseClient = data.okHttpClient,
+            settings = data.settingsRepository,
+            scope = appScope,
+            repository = BuildConfig.UPDATE_REPOSITORY,
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            isSupported = BuildConfig.UPDATES_ENABLED,
+        )
     }
 
     override suspend fun clearImageCache() {

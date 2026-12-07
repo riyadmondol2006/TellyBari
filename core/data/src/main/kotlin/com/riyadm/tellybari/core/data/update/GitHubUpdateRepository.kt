@@ -1,0 +1,375 @@
+package com.riyadm.tellybari.core.data.update
+
+import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInfo
+import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
+import com.riyadm.tellybari.core.data.DataLog
+import com.riyadm.tellybari.core.model.AppUpdate
+import com.riyadm.tellybari.core.model.SettingsRepository
+import com.riyadm.tellybari.core.model.UpdateFailure
+import com.riyadm.tellybari.core.model.UpdateRepository
+import com.riyadm.tellybari.core.model.UpdateState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.net.UnknownHostException
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+
+/**
+ * In-app updates from GitHub Releases of [repository] ("owner/name").
+ *
+ * Flow: GET /repos/{repo}/releases/latest → newest release tag `v<major>.<minor>.<build>` (build = versionCode) →
+ * download the `.apk` asset and its `.apk.sha256` asset → verify checksum, package name, version and that the APK is
+ * signed with the same certificate as this installation → hand it to [PackageInstaller]. Android then shows its own
+ * confirmation (it cannot be skipped for a sideloaded app's first self-update).
+ *
+ * Privacy: one HTTPS request to api.github.com per day (only when the setting is on), plus the download when the user
+ * accepts. Nothing about the user is sent besides what any HTTPS request reveals (IP address, generic User-Agent).
+ */
+class GitHubUpdateRepository(
+    context: Context,
+    baseClient: OkHttpClient,
+    private val settings: SettingsRepository,
+    private val scope: CoroutineScope,
+    private val repository: String,
+    private val currentVersionCode: Int,
+    override val isSupported: Boolean,
+    private val clock: () -> Long = System::currentTimeMillis,
+) : UpdateRepository {
+
+    private val appContext = context.applicationContext
+    private val client = baseClient.newBuilder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(false) // GitHub → objects.githubusercontent.com is https → https; never downgrade
+        .build()
+    private val prefs = appContext.getSharedPreferences("tellybari_updates", Context.MODE_PRIVATE)
+    private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    override val state: StateFlow<UpdateState> = _state.asStateFlow()
+    private var downloadJob: Job? = null
+
+    override suspend fun check(manual: Boolean) {
+        if (!isSupported) return
+        if (!manual) {
+            if (!settings.awaitLoaded().autoUpdateCheck) return
+            if (clock() - prefs.getLong(KEY_LAST_CHECK, 0L) < CHECK_INTERVAL_MS) return
+        }
+        if (_state.value is UpdateState.Downloading || _state.value is UpdateState.Installing) return
+        _state.value = UpdateState.Checking
+        val result = withContext(Dispatchers.IO) { runCatching { fetchLatest() } }
+        prefs.edit().putLong(KEY_LAST_CHECK, clock()).apply()
+        _state.value = result.fold(
+            onSuccess = { update ->
+                when {
+                    update == null || update.versionCode <= currentVersionCode -> UpdateState.UpToDate
+                    // "Later" hides a version until the next daily check; a manual check always shows it.
+                    !manual && prefs.getInt(KEY_DISMISSED_CODE, 0) == update.versionCode &&
+                        clock() - prefs.getLong(KEY_DISMISSED_AT, 0L) < CHECK_INTERVAL_MS -> UpdateState.Idle
+                    else -> UpdateState.Available(update)
+                }
+            },
+            onFailure = { e ->
+                DataLog.w("Update", "update check failed: ${e.javaClass.simpleName}")
+                if (manual) UpdateState.Failed(if (e is UnknownHostException) UpdateFailure.NO_NETWORK else UpdateFailure.CHECK_FAILED, null)
+                else UpdateState.Idle
+            },
+        )
+    }
+
+    override fun dismiss() {
+        val s = _state.value
+        val update = (s as? UpdateState.Available)?.update ?: (s as? UpdateState.Failed)?.update
+        if (update != null) {
+            prefs.edit().putInt(KEY_DISMISSED_CODE, update.versionCode).putLong(KEY_DISMISSED_AT, clock()).apply()
+        }
+        downloadJob?.cancel()
+        _state.value = UpdateState.Idle
+    }
+
+    override fun downloadAndInstall(update: AppUpdate) {
+        if (!isSupported || downloadJob?.isActive == true) return
+        downloadJob = scope.launch {
+            _state.value = UpdateState.Downloading(update, 0f)
+            val apk = withContext(Dispatchers.IO) {
+                runCatching { download(update) }
+            }.getOrElse { e ->
+                DataLog.w("Update", "download failed: ${e.javaClass.simpleName}")
+                _state.value = UpdateState.Failed(
+                    if (e is UnknownHostException) UpdateFailure.NO_NETWORK else UpdateFailure.DOWNLOAD_FAILED,
+                    update,
+                )
+                return@launch
+            }
+            val verified = withContext(Dispatchers.IO) { runCatching { verify(apk, update) }.getOrDefault(false) }
+            if (!verified) {
+                apk.delete()
+                _state.value = UpdateState.Failed(UpdateFailure.VERIFY_FAILED, update)
+                return@launch
+            }
+            _state.value = UpdateState.Installing(update)
+            val started = withContext(Dispatchers.IO) { runCatching { install(apk, update) }.getOrDefault(false) }
+            if (!started) _state.value = UpdateState.Failed(UpdateFailure.INSTALL_FAILED, update)
+        }
+    }
+
+    // --- GitHub ------------------------------------------------------------------------------------------------------
+
+    private fun fetchLatest(): AppUpdate? {
+        val request = Request.Builder()
+            .url("https://api.github.com/repos/$repository/releases/latest")
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "TellyBari-Updater")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (response.code == 404) return null // no release yet
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val body = response.body.string()
+            if (body.length > MAX_RELEASE_JSON) throw IOException("release data too large")
+            val release = json.decodeFromString(GitHubRelease.serializer(), body)
+            return parseRelease(release)
+        }
+    }
+
+    private fun download(update: AppUpdate): File {
+        val dir = File(appContext.cacheDir, "updates").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() } // keep only the update being downloaded
+        val target = File(dir, "TellyBari-${update.versionName}.apk")
+        val request = Request.Builder().url(update.apkUrl).header("User-Agent", "TellyBari-Updater").build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            val total = response.body.contentLength().takeIf { it > 0 } ?: update.apkSizeBytes
+            if (total > MAX_APK_BYTES) throw IOException("update too large")
+            response.body.byteStream().use { input ->
+                target.outputStream().use { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    var read = 0L
+                    var lastReported = 0f
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        read += n
+                        if (read > MAX_APK_BYTES) throw IOException("update too large")
+                        val progress = if (total > 0) (read.toFloat() / total).coerceIn(0f, 1f) else null
+                        if (progress == null || progress - lastReported >= 0.01f) {
+                            lastReported = progress ?: lastReported
+                            _state.value = UpdateState.Downloading(update, progress)
+                        }
+                    }
+                }
+            }
+        }
+        return target
+    }
+
+    /** SHA-256 from the release, same package, newer version, same signing certificate as this installation. */
+    private fun verify(apk: File, update: AppUpdate): Boolean {
+        val expected = client.newCall(Request.Builder().url(update.sha256Url).header("User-Agent", "TellyBari-Updater").build())
+            .execute().use { r ->
+                if (!r.isSuccessful) return false
+                r.body.string().trim().split(Regex("\\s+")).firstOrNull()?.lowercase()
+            } ?: return false
+        if (!expected.matches(Regex("[0-9a-f]{64}"))) return false
+        if (sha256(apk) != expected) {
+            DataLog.w("Update", "checksum mismatch")
+            return false
+        }
+        val pm = appContext.packageManager
+        val archive = archiveInfo(pm, apk.path) ?: return false
+        if (archive.packageName != appContext.packageName) return false
+        @Suppress("DEPRECATION")
+        val archiveCode = if (Build.VERSION.SDK_INT >= 28) archive.longVersionCode else archive.versionCode.toLong()
+        if (archiveCode <= currentVersionCode) return false
+        val installed = signatureDigests(installedInfo(pm))
+        val incoming = signatureDigests(archive)
+        if (installed.isEmpty() || installed != incoming) {
+            DataLog.w("Update", "signing certificate mismatch")
+            return false
+        }
+        return true
+    }
+
+    @SuppressLint("RequestInstallPackagesPolicy")
+    private fun install(apk: File, update: AppUpdate): Boolean {
+        val installer = appContext.packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
+            setAppPackageName(appContext.packageName)
+            setSize(apk.length())
+            if (Build.VERSION.SDK_INT >= 31) {
+                // After the first in-app update TellyBari is the installer of record and later updates can be silent.
+                setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            }
+        }
+        val sessionId = installer.createSession(params)
+        installer.openSession(sessionId).use { session ->
+            apk.inputStream().use { input ->
+                session.openWrite("base.apk", 0, apk.length()).use { out ->
+                    input.copyTo(out)
+                    session.fsync(out)
+                }
+            }
+            installingUpdate = update
+            registerStatusReceiver()
+            val intent = Intent(ACTION_INSTALL_STATUS).setPackage(appContext.packageName)
+            // Mutable is required: the system adds the install status extras. The intent is explicit to our package.
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            val pending = PendingIntent.getBroadcast(appContext, sessionId, intent, flags)
+            session.commit(pending.intentSender)
+        }
+        return true
+    }
+
+    private var receiverRegistered = false
+
+    @Volatile
+    private var installingUpdate: AppUpdate? = null
+
+    private fun registerStatusReceiver() {
+        if (receiverRegistered) return
+        receiverRegistered = true
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+                    PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                        @Suppress("DEPRECATION")
+                        val confirm = if (Build.VERSION.SDK_INT >= 33) {
+                            intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+                        } else {
+                            intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                        }
+                        if (confirm != null) {
+                            runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                                .onFailure { _state.value = UpdateState.Failed(UpdateFailure.INSTALL_FAILED, installingUpdate) }
+                        }
+                    }
+                    PackageInstaller.STATUS_SUCCESS -> Unit // the app is replaced and restarted by the system
+                    else -> {
+                        DataLog.w("Update", "install status ${intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -99)}")
+                        _state.value = UpdateState.Failed(UpdateFailure.INSTALL_FAILED, installingUpdate)
+                    }
+                }
+            }
+        }
+        ContextCompat.registerReceiver(appContext, receiver, IntentFilter(ACTION_INSTALL_STATUS), ContextCompat.RECEIVER_NOT_EXPORTED)
+    }
+
+    // --- Helpers -----------------------------------------------------------------------------------------------------
+
+    @Suppress("DEPRECATION")
+    private fun archiveInfo(pm: PackageManager, path: String): PackageInfo? {
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        return pm.getPackageArchiveInfo(path, flags)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun installedInfo(pm: PackageManager): PackageInfo {
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        return pm.getPackageInfo(appContext.packageName, flags)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signatureDigests(info: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= 28) {
+            info.signingInfo?.let { if (it.hasMultipleSigners()) it.apkContentsSigners else it.signingCertificateHistory }
+        } else {
+            info.signatures
+        } ?: return emptySet()
+        return signatures.map { sha256(it.toByteArray()) }.toSet()
+    }
+
+    companion object {
+        private const val KEY_LAST_CHECK = "last_check"
+        private const val KEY_DISMISSED_CODE = "dismissed_code"
+        private const val KEY_DISMISSED_AT = "dismissed_at"
+        private const val ACTION_INSTALL_STATUS = "com.riyadm.tellybari.action.UPDATE_INSTALL_STATUS"
+        const val CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000
+        private const val MAX_RELEASE_JSON = 512 * 1024
+        private const val MAX_APK_BYTES = 200L * 1024 * 1024
+        private const val MAX_NOTES_CHARS = 600
+
+        private val json = Json { ignoreUnknownKeys = true }
+        private val TAG = Regex("^v?(\\d+)\\.(\\d+)\\.(\\d+)$")
+
+        /** Release → update, or null when it has no usable APK + checksum or the tag is not v<major>.<minor>.<build>. */
+        internal fun parseRelease(release: GitHubRelease): AppUpdate? {
+            if (release.draft || release.prerelease) return null
+            val match = TAG.matchEntire(release.tagName.trim()) ?: return null
+            val versionCode = match.groupValues[3].toIntOrNull() ?: return null
+            val apk = release.assets.firstOrNull { it.name.endsWith(".apk") && it.url.startsWith("https://") } ?: return null
+            val sha = release.assets.firstOrNull { it.name == apk.name + ".sha256" && it.url.startsWith("https://") } ?: return null
+            return AppUpdate(
+                versionName = release.tagName.trim().removePrefix("v"),
+                versionCode = versionCode,
+                notes = cleanNotes(release.body.orEmpty()),
+                apkUrl = apk.url,
+                apkSizeBytes = apk.size,
+                sha256Url = sha.url,
+                releasePageUrl = release.htmlUrl,
+            )
+        }
+
+        /** Strips Markdown noise so notes read as plain short lines. */
+        internal fun cleanNotes(body: String): String = body
+            .lineSequence()
+            .map { it.trim().removePrefix("#").removePrefix("#").removePrefix("#").trim().removePrefix("- ").removePrefix("* ") }
+            .filter { it.isNotBlank() && !it.startsWith("<!--") && !it.startsWith("**Full Changelog") }
+            .joinToString("\n")
+            .take(MAX_NOTES_CHARS)
+
+        private fun sha256(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+
+        private fun sha256(bytes: ByteArray): String =
+            MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    }
+}
+
+@Serializable
+internal data class GitHubRelease(
+    @SerialName("tag_name") val tagName: String,
+    val name: String? = null,
+    val body: String? = null,
+    val draft: Boolean = false,
+    val prerelease: Boolean = false,
+    @SerialName("html_url") val htmlUrl: String = "",
+    val assets: List<GitHubAsset> = emptyList(),
+)
+
+@Serializable
+internal data class GitHubAsset(
+    val name: String,
+    val size: Long = 0,
+    @SerialName("browser_download_url") val url: String,
+)
