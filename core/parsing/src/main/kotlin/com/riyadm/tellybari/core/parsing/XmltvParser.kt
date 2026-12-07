@@ -65,6 +65,10 @@ class XmltvRejectedException(message: String) : Exception(message)
  */
 class XmltvParser(private val limits: XmltvLimits = XmltvLimits()) {
 
+    /**
+     * Parses a whole document. Throws [XmltvRejectedException] for refused or truncated documents and
+     * [XmlPullParserException] for malformed XML; callers must then keep their previous data.
+     */
     @Throws(XmlPullParserException::class, java.io.IOException::class, XmltvRejectedException::class)
     fun parse(
         parser: XmlPullParser,
@@ -98,7 +102,7 @@ class XmltvParser(private val limits: XmltvLimits = XmltvLimits()) {
         // Children of <tv>.
         while (true) {
             event = parser.next()
-            if (event == XmlPullParser.END_DOCUMENT) break
+            if (event == XmlPullParser.END_DOCUMENT) throw truncated()
             if (event == XmlPullParser.END_TAG && parser.depth == 1) break
             if (event != XmlPullParser.START_TAG) continue
             when (parser.name) {
@@ -134,7 +138,7 @@ class XmltvParser(private val limits: XmltvLimits = XmltvLimits()) {
         val depth = p.depth
         while (true) {
             val e = p.next()
-            if (e == XmlPullParser.END_DOCUMENT) break
+            if (e == XmlPullParser.END_DOCUMENT) throw truncated()
             if (e == XmlPullParser.END_TAG && p.depth == depth) break
             if (e != XmlPullParser.START_TAG) continue
             when (p.name) {
@@ -177,7 +181,7 @@ class XmltvParser(private val limits: XmltvLimits = XmltvLimits()) {
         val depth = p.depth
         while (true) {
             val e = p.next()
-            if (e == XmlPullParser.END_DOCUMENT) break
+            if (e == XmlPullParser.END_DOCUMENT) throw truncated()
             if (e == XmlPullParser.END_TAG && p.depth == depth) break
             if (e != XmlPullParser.START_TAG) continue
             when (p.name) {
@@ -226,6 +230,12 @@ class XmltvParser(private val limits: XmltvLimits = XmltvLimits()) {
         )
     }
 
+    /**
+     * Some parsers report a cut-off download as a normal end of document. Treat it as an error so a truncated
+     * guide can never replace a complete one.
+     */
+    private fun truncated() = XmltvRejectedException("Document ended before </tv> (truncated download?)")
+
     /** Filler text some guides put in empty fields ("no info available"). Treated as absent. */
     private fun isPlaceholder(text: String): Boolean = text.lowercase() in PLACEHOLDERS
 
@@ -247,7 +257,7 @@ class XmltvParser(private val limits: XmltvLimits = XmltvLimits()) {
                     val t = p.text
                     if (t != null) sb.append(t, 0, minOf(t.length, max - sb.length))
                 }
-                XmlPullParser.END_DOCUMENT -> return sb.toString().trim()
+                XmlPullParser.END_DOCUMENT -> throw truncated()
             }
         }
         return sb.toString().trim()
@@ -260,7 +270,7 @@ class XmltvParser(private val limits: XmltvLimits = XmltvLimits()) {
             when (p.next()) {
                 XmlPullParser.START_TAG -> depth++
                 XmlPullParser.END_TAG -> depth--
-                XmlPullParser.END_DOCUMENT -> return
+                XmlPullParser.END_DOCUMENT -> throw truncated()
             }
         }
     }

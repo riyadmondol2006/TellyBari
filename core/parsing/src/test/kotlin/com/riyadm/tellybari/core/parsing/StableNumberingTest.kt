@@ -35,9 +35,9 @@ class StableNumberingTest {
     @Test
     fun customNumbersAreReservedAndOverride() {
         val existing = mapOf("a" to 1, "b" to 2)
-        val assigned = StableNumbering.assignNew(existing, listOf("c", "d", "e"), reserved = setOf(3, 5))
-        // New numbers start after max(existing, reserved) and skip reserved numbers.
-        assertEquals(mapOf("c" to 6, "d" to 7, "e" to 8), assigned)
+        val assigned = StableNumbering.assignNew(existing, listOf("c", "d", "e"), reserved = setOf(3, 5, 900))
+        // New numbers continue after the highest automatic number and skip custom (reserved) numbers.
+        assertEquals(mapOf("c" to 4, "d" to 6, "e" to 7), assigned)
         assertEquals(42, StableNumbering.effectiveNumber(1, 42))
         assertEquals(1, StableNumbering.effectiveNumber(1, null))
     }

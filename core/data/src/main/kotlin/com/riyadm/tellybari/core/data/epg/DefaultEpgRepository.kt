@@ -204,6 +204,11 @@ class DefaultEpgRepository(
                 RefreshResult.Failed(outcome.reason, outcome.detail) to null
             }
             is DownloadOutcome.Success -> {
+                if (outcome.value.channels == 0 && outcome.value.programmes == 0 && outcome.value.filtered == 0) {
+                    // An empty/truncated document must not wipe the guide we have.
+                    sourceDao.markEpgAttempt(source.id, runStartedAt, RefreshFailure.INVALID_CONTENT.name)
+                    return RefreshResult.Failed(RefreshFailure.INVALID_CONTENT, "empty guide") to null
+                }
                 // Programmes of this source that were not in this download are gone from the guide.
                 programDao.deleteStaleFromSource(source.id, runStartedAt)
                 sourceDao.updateEpg(

@@ -184,6 +184,24 @@ class XmltvParserTest {
     }
 
     @Test
+    fun truncatedDocumentsAreRejected() {
+        assertRejected("<tv><channel id=\"a\"><display-name>A</display-name></channel>")
+        assertRejected("<tv><programme start=\"20261206000000\" stop=\"20261206010000\" channel=\"a\"><title>Cut")
+        // Even when the cut-off programme would have been filtered out.
+        try {
+            parse(
+                "<tv><programme start=\"20261206000000\" stop=\"20261206010000\" channel=\"x\"><title>Cut",
+                XmltvProgrammeFilter { _, _, _ -> false },
+            )
+            fail("truncated document accepted")
+        } catch (e: XmltvRejectedException) {
+            // expected
+        } catch (e: org.xmlpull.v1.XmlPullParserException) {
+            // expected
+        }
+    }
+
+    @Test
     fun wrongRootIsRejected() {
         assertRejected("<html><body/></html>")
     }

@@ -80,7 +80,10 @@ class ReminderNotifier(private val context: Context) {
     fun post(reminder: ReminderEntity): Boolean {
         if (!canPost()) return false
         ensureChannel()
-        val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return false
+        val pm = context.packageManager
+        val launch = pm.getLaunchIntentForPackage(context.packageName)
+            ?: pm.getLeanbackLaunchIntentForPackage(context.packageName)
+            ?: return false
         val intent = Intent(launch).apply {
             action = ACTION_PLAY_CHANNEL
             putExtra(EXTRA_CHANNEL_KEY, reminder.channelKey)

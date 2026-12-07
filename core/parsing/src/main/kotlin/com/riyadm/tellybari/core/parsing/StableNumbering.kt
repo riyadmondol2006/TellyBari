@@ -4,8 +4,8 @@ package com.riyadm.tellybari.core.parsing
  * Stable automatic channel numbers.
  *
  * A key keeps its number forever once assigned — also when the channel disappears from the playlist and comes
- * back later. New keys get numbers after the current maximum, in playlist order. User-chosen custom numbers live
- * separately ([effectiveNumber]) and are passed as [reserved] so automatic numbering never hands them out.
+ * back later. New keys get numbers after the current maximum automatic number, in playlist order. User-chosen custom
+ * numbers live separately ([effectiveNumber]) and are passed as [reserved] so automatic numbering skips them.
  */
 object StableNumbering {
     const val FIRST_NUMBER = 1
@@ -19,7 +19,9 @@ object StableNumbering {
         keysInPlaylistOrder: Iterable<String>,
         reserved: Set<Int> = emptySet(),
     ): Map<String, Int> {
-        var next = maxOf(existing.values.maxOrNull() ?: 0, reserved.maxOrNull() ?: 0, FIRST_NUMBER - 1) + 1
+        // Continue after the highest automatic number; custom numbers are skipped, not jumped past, so one custom
+        // number such as 900 does not push every new channel above 900.
+        var next = maxOf(existing.values.maxOrNull() ?: 0, FIRST_NUMBER - 1) + 1
         val assigned = LinkedHashMap<String, Int>()
         for (key in keysInPlaylistOrder) {
             if (key in existing || key in assigned) continue
