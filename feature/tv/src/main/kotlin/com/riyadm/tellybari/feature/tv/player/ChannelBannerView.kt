@@ -61,7 +61,7 @@ fun displayQuality(channel: Channel, playback: PlaybackState): String? {
 }
 
 /**
- * The channel banner shown after every channel change: number, logo, name, LIVE, quality, what is on now and next,
+ * The channel banner shown after every channel change: number, logo, name, LIVE (only while playing), quality, what is on now and next,
  * notes the playlist declares, and on first launch the remote hint ([remoteHints]). Bottom-aligned inside the TV safe
  * area over a video scrim; never takes focus. In Simple Mode the text sits on a solid strong scrim, so the larger
  * now / next lines stay readable over bright video.
@@ -123,8 +123,9 @@ fun ChannelBannerView(
                         verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs),
                         itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
-                        // The big number on the left already says which channel this is.
-                        LiveBadge()
+                        // The big number on the left already says which channel this is. LIVE only while it really
+                        // plays (as on the controls bar), never while it connects or after it failed.
+                        if (playback is PlaybackState.Playing && playback.channel.id == channel.id) LiveBadge()
                         displayQuality(channel, playback)?.let { QualityBadge(it) }
                         ChannelNotes(channel)
                         if (lineupLabel != null) TellyBadge(lineupLabel, icon = TellyIcons.ChannelList, tone = TellyBadgeTone.Accent)
