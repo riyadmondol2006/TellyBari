@@ -440,8 +440,9 @@ class ExoPlaybackController internal constructor(
         if (a.kind != StreamTypes.infer(a.stream.url)) learnedKinds[a.stream.url] = a.kind
         log("${s.elapsed()} started ($how) ${now - a.startedAt}ms after open")
         report { healthReporter.reportSuccess(a.stream.id) }
-        refreshPlayingState()
+        // Diagnostics first: anyone reacting to Playing must already see this start's latency.
         publishDiagnostics()
+        refreshPlayingState()
     }
 
     private fun onAttemptFailed(s: ChannelSession, a: Attempt, reported: Classification) {

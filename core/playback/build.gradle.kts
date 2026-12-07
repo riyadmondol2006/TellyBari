@@ -25,4 +25,10 @@ dependencies {
     testImplementation(libs.androidx.media3.test.utils)
     testImplementation(libs.androidx.media3.test.utils.robolectric)
     testImplementation(libs.okhttp.mockwebserver)
+
+    // On-device measurements against tools/test-streams (skipped when the fixture server is not reachable).
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.kotlinx.coroutines.android)
 }
