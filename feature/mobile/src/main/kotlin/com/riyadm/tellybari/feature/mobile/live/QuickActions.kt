@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,16 +22,20 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -100,13 +106,15 @@ fun QuickActionTile(
     stateText: String? = null,
     width: Dp = quickActionTileWidth().dp,
     compact: Boolean = false,
+    large: Boolean = false,
+    iconAbove: Boolean = false,
 ) {
     TellyMobileSurface(
         onClick = onClick,
         variant = TellyFocusVariant.Card,
         selected = selected,
         modifier = modifier
-            .then(if (compact) Modifier else Modifier.width(width))
+            .then(if (compact || large) Modifier else Modifier.width(width))
             .then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier),
     ) {
         val iconView = @Composable {
@@ -118,7 +126,7 @@ fun QuickActionTile(
                 } else {
                     LocalContentColor.current
                 },
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(if (large) LARGE_TILE_ICON else 26.dp),
             )
         }
         val stateView = @Composable {
@@ -132,7 +140,36 @@ fun QuickActionTile(
                 )
             }
         }
-        if (compact) {
+        if (large && iconAbove) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .heightIn(min = LARGE_TILE_MIN_HEIGHT)
+                    .padding(horizontal = Telly.spacing.sm, vertical = Telly.spacing.sm),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs, Alignment.CenterVertically),
+            ) {
+                iconView()
+                Text(text = label, style = Telly.type.bodyStrong, color = LocalContentColor.current, textAlign = TextAlign.Center)
+                if (stateText != null) Text(text = stateText, style = Telly.type.body, color = LocalContentColor.current, maxLines = 1)
+            }
+        } else if (large) {
+            // Simple Mode: icon beside a label in the bold body size, filling its half of the row.
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .heightIn(min = LARGE_TILE_MIN_HEIGHT)
+                    .padding(horizontal = Telly.spacing.md, vertical = Telly.spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+            ) {
+                iconView()
+                Column(Modifier.weight(1f)) {
+                    Text(text = label, style = Telly.type.bodyStrong, color = LocalContentColor.current)
+                    if (stateText != null) Text(text = stateText, style = Telly.type.body, color = LocalContentColor.current, maxLines = 1)
+                }
+            }
+        } else if (compact) {
             Row(
                 Modifier
                     .heightIn(min = COMPACT_TILE_MIN_HEIGHT)
@@ -170,9 +207,14 @@ fun QuickActionTile(
 /** A compact tile is never lower than this (above the 48 dp touch minimum). */
 private val COMPACT_TILE_MIN_HEIGHT = 56.dp
 
+/** Simple Mode's tiles are at least this tall; their icon. */
+private val LARGE_TILE_MIN_HEIGHT = 64.dp
+private val LARGE_TILE_ICON = 30.dp
+
 /**
  * Favorite, guide, audio, subtitles, picture size, sleep timer, channel info, last channel and the Simple Mode
- * switch (so it can be found without opening Settings). Fewer in Simple Mode. Compact from [COMPACT_TILES_SCALE].
+ * switch (so it can be found without opening Settings), in a row that scrolls sideways. Compact from
+ * [COMPACT_TILES_SCALE]. Simple Mode: [SimpleQuickActions].
  */
 @Composable
 fun QuickActionsRow(
@@ -187,11 +229,15 @@ fun QuickActionsRow(
 ) {
     val simple = Telly.simpleMode
     val sleepLeft = sleepMinutesLeft(sleepEndsAt)
+    if (simple) {
+        SimpleQuickActions(channel, sleepLeft, onToggleFavorite, onOpen, modifier, simpleMode, onToggleSimpleMode)
+        return
+    }
     val scroll = rememberScrollState()
     val pad = Telly.spacing.lg
     val gap = Telly.spacing.sm
-    // Favorite, guide, subtitles, sleep, info, last channel (+ audio and picture size outside Simple Mode, + the switch).
-    val count = 6 + (if (simple) 0 else 2) + (if (onToggleSimpleMode != null) 1 else 0)
+    // Favorite, guide, audio, subtitles, picture size, sleep, info, last channel (+ the switch).
+    val count = 8 + (if (onToggleSimpleMode != null) 1 else 0)
     val base = quickActionTileWidth()
     val compact = textScale() >= COMPACT_TILES_SCALE
     BoxWithConstraints(modifier.fillMaxWidth()) {
@@ -221,9 +267,9 @@ fun QuickActionsRow(
                 modifier = tile,
             )
             action(TellyIcons.Guide, stringResource(UiR.string.quick_guide)) { onOpen(QuickSheet.GUIDE) }
-            if (!simple) action(TellyIcons.AudioTrack, stringResource(UiR.string.quick_audio)) { onOpen(QuickSheet.AUDIO) }
+            action(TellyIcons.AudioTrack, stringResource(UiR.string.quick_audio)) { onOpen(QuickSheet.AUDIO) }
             action(TellyIcons.Subtitles, stringResource(UiR.string.quick_subtitles)) { onOpen(QuickSheet.SUBTITLES) }
-            if (!simple) action(TellyIcons.AspectRatio, stringResource(UiR.string.quick_aspect)) { onOpen(QuickSheet.PICTURE) }
+            action(TellyIcons.AspectRatio, stringResource(UiR.string.quick_aspect)) { onOpen(QuickSheet.PICTURE) }
             action(
                 TellyIcons.SleepTimer,
                 if (sleepLeft != null) latinStringResource(UiR.string.sleep_remaining, sleepLeft) else stringResource(UiR.string.quick_sleep),
@@ -247,6 +293,96 @@ fun QuickActionsRow(
             }
         }
     }
+}
+
+/**
+ * Simple Mode's quick actions (review 5: the sideways-scrolling row hid actions from older viewers): only the essential
+ * four, as large buttons in two rows of two that never scroll — Add to / Remove from Favorites, Program guide, Sleep
+ * timer (with the minutes left) and the Simple Mode switch (On/Off written out, so a helper can find it). Subtitles,
+ * Channel info and Last channel stay in the video's Options (⋮); Audio, Picture size and Playback details are not
+ * offered in Simple Mode.
+ */
+@Composable
+private fun SimpleQuickActions(
+    channel: Channel,
+    sleepLeft: Int?,
+    onToggleFavorite: () -> Unit,
+    onOpen: (QuickSheet) -> Unit,
+    modifier: Modifier,
+    simpleMode: Boolean,
+    onToggleSimpleMode: (() -> Unit)?,
+) {
+    val gap = Telly.spacing.sm
+    val favoriteLabel = stringResource(if (channel.isFavorite) UiR.string.action_remove_favorite else UiR.string.action_add_favorite)
+    val guideLabel = stringResource(UiR.string.quick_guide)
+    val sleepLabel = if (sleepLeft != null) {
+        latinStringResource(UiR.string.sleep_remaining, sleepLeft)
+    } else {
+        stringResource(UiR.string.quick_sleep)
+    }
+    val simpleLabel = stringResource(UiR.string.simple_mode_quick_toggle)
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // Icon beside the label while every word of the labels fits there; otherwise above it (very large text), so no word
+        // is broken ("Favorite-s").
+        val tileWidth = (maxWidth - Telly.spacing.lg * 2 - gap) / 2
+        val besideRoom = tileWidth - Telly.spacing.md * 3 - LARGE_TILE_ICON
+        val longestWord = rememberLongestWord(listOf(favoriteLabel, guideLabel, sleepLabel, simpleLabel), Telly.type.bodyStrong)
+        val iconAbove = longestWord > besideRoom
+        val tile = @Composable { m: Modifier, icon: ImageVector, label: String, selected: Boolean?, state: String?, onClick: () -> Unit ->
+            QuickActionTile(
+                icon = icon,
+                label = label,
+                onClick = onClick,
+                selected = selected,
+                state = state,
+                stateText = state,
+                large = true,
+                iconAbove = iconAbove,
+                modifier = m.fillMaxHeight(),
+            )
+        }
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(gap),
+        ) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                val favoriteIcon = if (channel.isFavorite) TellyIcons.Star else TellyIcons.StarOutline
+                tile(Modifier.weight(1f), favoriteIcon, favoriteLabel, channel.isFavorite, null, onToggleFavorite)
+                tile(Modifier.weight(1f), TellyIcons.Guide, guideLabel, null, null) { onOpen(QuickSheet.GUIDE) }
+            }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                tile(Modifier.weight(1f), TellyIcons.SleepTimer, sleepLabel, null, null) { onOpen(QuickSheet.SLEEP) }
+                if (onToggleSimpleMode != null) {
+                    val state = stringResource(if (simpleMode) UiR.string.settings_on else UiR.string.settings_off)
+                    tile(
+                        Modifier
+                            .weight(1f)
+                            .semantics { role = Role.Switch },
+                        TellyIcons.Accessibility,
+                        simpleLabel,
+                        simpleMode,
+                        state,
+                        onToggleSimpleMode,
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    }
+}
+
+/** Width of the widest single word of [labels] in [style]. */
+@Composable
+private fun rememberLongestWord(labels: List<String>, style: TextStyle): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val px = remember(labels, style, density) {
+        labels.flatMap { it.split(' ', '\u00A0') }.filter { it.isNotBlank() }.maxOfOrNull { measurer.measure(it, style).size.width } ?: 0
+    }
+    return with(density) { px.toDp() }
 }
 
 /** Shows the open quick-action sheet, if any. */

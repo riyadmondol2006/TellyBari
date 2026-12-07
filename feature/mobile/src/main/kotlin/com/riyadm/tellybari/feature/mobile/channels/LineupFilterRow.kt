@@ -8,6 +8,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
+import com.riyadm.tellybari.core.designsystem.component.TellyMobileSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -188,6 +207,125 @@ fun LineupFilterRow(
         )
     }
 }
+
+/**
+ * The lineup's list choice: in Simple Mode [SimpleLineupChoice], otherwise the scrolling chips of [LineupFilterRow]
+ * (Live TV, the fullscreen channel panel, the guide; the Channels tab always has every chip).
+ */
+@Composable
+fun LineupChoice(
+    filter: ChannelFilter,
+    facets: FilterFacets,
+    onFilter: (ChannelFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (Telly.simpleMode) {
+        SimpleLineupChoice(filter, facets, onFilter, modifier)
+    } else {
+        LineupFilterRow(filter, facets, onFilter, modifier)
+    }
+}
+
+/**
+ * Simple Mode's list choice (review 5: a sideways-scrolling chip row hides choices from older viewers): two large
+ * buttons side by side that never scroll — ★ Favorites (first: Simple Mode's own list) and All channels. A list chosen
+ * elsewhere (Recently watched, a country, a language or a category from the Channels tab) is shown as a third, selected
+ * button (it opens that list's picker), so the viewer sees which list Previous / Next go through; one tap on the others
+ * goes back. Favorites opens the group picker when there are several groups, as the chip does. Labels wrap with large
+ * text.
+ */
+@Composable
+fun SimpleLineupChoice(
+    filter: ChannelFilter,
+    facets: FilterFacets,
+    onFilter: (ChannelFilter) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var picker by rememberSaveable { mutableStateOf<FacetKind?>(null) }
+    val groupName = (filter as? ChannelFilter.Favorites)?.let { f -> facets.groups.firstOrNull { it.id == f.groupId }?.name }
+    // The list chosen elsewhere: its label, icon and the picker that changes it (Recently watched has none).
+    val other: Triple<String, ImageVector, FacetKind?>? = when (filter) {
+        ChannelFilter.Recent -> Triple(stringResource(UiR.string.filter_recent), TellyIcons.History, null)
+        is ChannelFilter.Category -> Triple(categoryLabel(filter.id), TellyIcons.Category, FacetKind.CATEGORY)
+        is ChannelFilter.Country -> Triple(countryLabel(filter.code), TellyIcons.Globe, FacetKind.COUNTRY)
+        is ChannelFilter.Language -> Triple(languageLabel(filter.code), TellyIcons.Language, FacetKind.LANGUAGE)
+        else -> null
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Max)
+            .padding(horizontal = Telly.spacing.lg)
+            .selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+    ) {
+        val button = Modifier
+            .weight(1f)
+            .fillMaxHeight()
+        SimpleChoiceButton(
+            label = if (filter is ChannelFilter.Favorites && groupName != null) groupName else stringResource(UiR.string.filter_favorites),
+            icon = TellyIcons.Star,
+            selected = filter is ChannelFilter.Favorites,
+            onClick = {
+                if (facets.groups.size > 1) picker = FacetKind.GROUP else onFilter(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID))
+            },
+            modifier = button,
+        )
+        SimpleChoiceButton(
+            label = stringResource(UiR.string.filter_all_channels),
+            icon = TellyIcons.ChannelList,
+            selected = filter == ChannelFilter.All,
+            onClick = { onFilter(ChannelFilter.All) },
+            modifier = button,
+        )
+        if (other != null) {
+            val (label, icon, kind) = other
+            SimpleChoiceButton(
+                label = label,
+                icon = icon,
+                selected = true,
+                onClick = { if (kind != null) picker = kind else onFilter(filter) },
+                modifier = button,
+            )
+        }
+    }
+    picker?.takeUnless { it == FacetKind.CATEGORY && !facets.showCategories }?.let { kind ->
+        FacetPickerSheet(kind = kind, facets = facets, current = filter, onSelect = { onFilter(it) }, onDismiss = { picker = null })
+    }
+}
+
+/** One of [SimpleLineupChoice]'s buttons: icon (a check mark when selected) and a label that wraps, at least 56 dp tall. */
+@Composable
+private fun SimpleChoiceButton(label: String, icon: ImageVector, selected: Boolean, onClick: () -> Unit, modifier: Modifier) {
+    TellyMobileSurface(
+        onClick = onClick,
+        selected = selected,
+        variant = TellyFocusVariant.Card,
+        role = Role.RadioButton,
+        modifier = modifier,
+    ) {
+        Row(
+            Modifier
+                .fillMaxSize()
+                .heightIn(min = SIMPLE_CHOICE_MIN_HEIGHT)
+                .padding(horizontal = Telly.spacing.md, vertical = Telly.spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm, Alignment.CenterHorizontally),
+        ) {
+            Icon(if (selected) TellyIcons.Check else icon, contentDescription = null, modifier = Modifier.size(24.dp))
+            Text(
+                text = label,
+                style = Telly.type.bodyStrong,
+                color = LocalContentColor.current,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+private val SIMPLE_CHOICE_MIN_HEIGHT = 56.dp
 
 /** Picker for one facet kind; returns the matching [ChannelFilter]. */
 @Composable

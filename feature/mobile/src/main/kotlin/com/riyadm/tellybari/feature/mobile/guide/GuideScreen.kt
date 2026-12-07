@@ -86,6 +86,7 @@ import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.channels.COMPACT_HEIGHT_DP
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
+import com.riyadm.tellybari.feature.mobile.channels.LineupChoice
 import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
 import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
@@ -94,6 +95,7 @@ import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.fadeHorizontalEdges
 import com.riyadm.tellybari.feature.mobile.common.TimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
+import com.riyadm.tellybari.feature.mobile.common.simpleModeLarger
 import com.riyadm.tellybari.feature.mobile.common.textScale
 import com.riyadm.tellybari.feature.mobile.common.windowHeightDp
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
@@ -238,7 +240,7 @@ fun GuideScreen(
                 }
             }
             val filters: @Composable (Modifier) -> Unit = { m ->
-                LineupFilterRow(
+                LineupChoice(
                     filter = g.filter,
                     facets = FilterFacets(categories, countries, languages, groups),
                     onFilter = guideVm::setFilter,
@@ -540,10 +542,12 @@ private class GridText(val title: TextStyle, val time: TextStyle, val name: Text
     }
 }
 
+/** Simple Mode ([simpleModeLarger]): titles one step larger still (the title size). */
 @Composable
 private fun gridText(scale: Float): GridText {
     val t = Telly.type
-    return GridText(title = t.rowTitle, time = t.body, name = t.bodyStrong, badge = t.label, showLogo = scale < GRID_LOGO_MAX_SCALE)
+    val title = if (simpleModeLarger()) t.title else t.rowTitle
+    return GridText(title = title, time = t.body, name = t.bodyStrong, badge = t.label, showLogo = scale < GRID_LOGO_MAX_SCALE)
 }
 
 /** From this text scale the guide grid's channel column shows the name without the logo. */

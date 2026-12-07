@@ -214,7 +214,8 @@ fun ChannelBannerOverlay(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (playing) LiveBadge()
-                            qualityOf(channel, playback)?.let { QualityBadge(it) }
+                            // No technical badges in Simple Mode ("1080p").
+                            if (!Telly.simpleMode) qualityOf(channel, playback)?.let { QualityBadge(it) }
                         }
                     }
                 }

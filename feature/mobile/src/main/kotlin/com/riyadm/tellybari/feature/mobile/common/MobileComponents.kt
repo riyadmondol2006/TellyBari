@@ -163,6 +163,7 @@ fun mobileButtonLabelFits(text: String, width: Dp, size: TellyButtonSize, withIc
  * Phone list row with the [com.riyadm.tellybari.core.designsystem.component.TellyListItem] look (selection bar +
  * check, now-playing bars), but its text wraps: headline up to [headlineMaxLines], supporting text up to
  * [supportingMaxLines] lines, so settings explanations and long channel names are never cut to one line.
+ * [headlineStyle], [supportingStyle] and [minHeight] are larger for channel rows in Simple Mode.
  *
  * @param dimmed shows the row content at reduced emphasis (a failed channel); the caller adds a text label too.
  */
@@ -185,6 +186,9 @@ fun MobileListItem(
     supportingIcon: ImageVector? = null,
     meta: String? = null,
     metaIcon: ImageVector? = null,
+    headlineStyle: TextStyle = Telly.type.rowTitle,
+    supportingStyle: TextStyle = Telly.type.caption,
+    minHeight: Dp = 56.dp,
 ) {
     val spacing = Telly.spacing
     TellyMobileSurface(
@@ -199,7 +203,7 @@ fun MobileListItem(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 56.dp)
+                    .heightIn(min = minHeight)
                     .padding(start = spacing.lg, end = spacing.lg, top = spacing.sm, bottom = spacing.sm),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(spacing.md),
@@ -215,7 +219,7 @@ fun MobileListItem(
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = headline,
-                        style = Telly.type.rowTitle,
+                        style = headlineStyle,
                         color = if (dimmed) secondaryContentColor() else LocalContentColor.current,
                         maxLines = headlineMaxLines,
                         overflow = TextOverflow.Ellipsis,
@@ -224,7 +228,7 @@ fun MobileListItem(
                         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                             if (supportingIcon != null) {
                                 // Next to the first line, also when the label wraps.
-                                val lineHeight = with(LocalDensity.current) { Telly.type.caption.lineHeight.toDp() }
+                                val lineHeight = with(LocalDensity.current) { supportingStyle.lineHeight.toDp() }
                                 Icon(
                                     supportingIcon,
                                     contentDescription = null,
@@ -236,7 +240,7 @@ fun MobileListItem(
                             }
                             Text(
                                 text = supporting,
-                                style = Telly.type.caption,
+                                style = supportingStyle,
                                 color = secondaryContentColor(),
                                 maxLines = supportingMaxLines,
                                 overflow = TextOverflow.Ellipsis,

@@ -59,7 +59,7 @@ import com.riyadm.tellybari.feature.mobile.channels.ChannelRow
 import com.riyadm.tellybari.feature.mobile.channels.ChannelRowsFitting
 import com.riyadm.tellybari.feature.mobile.channels.FavoriteToggleWidth
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
-import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
+import com.riyadm.tellybari.feature.mobile.channels.LineupChoice
 import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
 import com.riyadm.tellybari.feature.mobile.common.KeepItemVisible
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
@@ -122,10 +122,10 @@ fun LiveTvScreen(
                     .fillMaxHeight()
                     .padding(top = player.bottom.dp, start = player.x.dp),
             ) {
-                val stacked = CardFit.stacked(rememberCardFitMetrics(maxWidth, settings), maxHeight.value, CardFit.SIDE_MAX_FRACTION)
+                val (text, stacked) = cardTextFor(maxWidth, settings, maxHeight.value, CardFit.SIDE_MAX_FRACTION)
                 val cardMax = maxHeight * CardFit.SIDE_MAX_FRACTION
                 Column(Modifier.fillMaxSize()) {
-                    if (!stacked) Card(vm, channel, nav, Modifier.heightIn(max = cardMax))
+                    if (!stacked) Card(vm, channel, nav, text, Modifier.heightIn(max = cardMax))
                     val actionsScroll = rememberScrollState()
                     var infoHeight by remember { mutableIntStateOf(Int.MAX_VALUE) }
                     val infoHidden by remember(stacked) { derivedStateOf { stacked && actionsScroll.value >= infoHeight } }
@@ -167,7 +167,7 @@ fun LiveTvScreen(
                 .fillMaxSize()
                 .padding(top = player.bottom.dp),
         ) {
-            val stacked = CardFit.stacked(rememberCardFitMetrics(maxWidth - (pad.left + pad.right).dp, settings), maxHeight.value)
+            val (text, stacked) = cardTextFor(maxWidth - (pad.left + pad.right).dp, settings, maxHeight.value)
             val cardMax = maxHeight * CardFit.MAX_FRACTION
             Column(Modifier.fillMaxSize()) {
                 if (!stacked) {
@@ -175,6 +175,7 @@ fun LiveTvScreen(
                         vm,
                         channel,
                         nav,
+                        text,
                         Modifier
                             .heightIn(max = cardMax)
                             .padding(start = pad.left.dp, end = pad.right.dp),
@@ -221,7 +222,7 @@ private fun lineupFilterLabel(vm: WatchViewModel): String? {
 
 /** The pinned card (information + buttons), used when it fits. */
 @Composable
-private fun Card(vm: WatchViewModel, channel: Channel, nav: MobileNav, modifier: Modifier) {
+private fun Card(vm: WatchViewModel, channel: Channel, nav: MobileNav, text: CardText, modifier: Modifier) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
     val nowNext by vm.nowNext.collectAsStateWithLifecycle()
@@ -236,6 +237,7 @@ private fun Card(vm: WatchViewModel, channel: Channel, nav: MobileNav, modifier:
         onRetry = vm::retry,
         onChannelList = { nav.selectTab(MobileTab.CHANNELS) },
         filterLabel = lineupFilterLabel(vm),
+        text = text,
         modifier = modifier,
     )
 }
@@ -331,7 +333,7 @@ private fun LineupList(
     LaunchedEffect(infoHidden) { currentOnInfoHidden(infoHidden) }
     val peekPx = with(LocalDensity.current) { MIN_PEEK.roundToPx() }
     // At the top of the list, no channel row is in view (less than [MIN_PEEK] of one, under the faded edge): the
-    // information alone, or with the quick actions and the list choice, fills it.
+    // information alone, or with the quick actions and the list choice (Simple Mode's larger buttons at 1.5), fills it.
     val infoFillsList by remember(holdAtTop, peekPx, headerCount) {
         derivedStateOf {
             val layout = listState.layoutInfo
@@ -356,7 +358,7 @@ private fun LineupList(
                 if (info != null) item(key = "info", contentType = "info") { info() }
                 if (actions != null) item(key = "actions", contentType = "actions") { actions() }
                 item(key = "filters", contentType = "filters") {
-                    LineupFilterRow(
+                    LineupChoice(
                         filter = filter,
                         facets = FilterFacets(categories, countries, languages, groups),
                         onFilter = vm::setLineupFilter,
