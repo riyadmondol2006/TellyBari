@@ -146,8 +146,16 @@ class DataContainer(context: Context, private val appScope: CoroutineScope) {
                 playlistImpl.schedulePeriodicRefresh()
                 epgImpl.schedulePeriodicRefresh()
             }.onFailure { DataLog.w("Data", "could not schedule background work", it) }
-            if (playlistImpl.isStale()) playlistImpl.refresh()
-            if (epgImpl.isStale()) epgImpl.refresh()
+            // Background refreshes must never compete with the first channel starting: with a cache, wait a little;
+            // on first launch the UI drives the playlist download itself and this call joins/skips it.
+            if (playlistImpl.isStale()) {
+                if (channelRepository.count() > 0) delay(STARTUP_REFRESH_DELAY_MILLIS)
+                playlistImpl.refresh()
+            }
+            if (epgImpl.isStale()) {
+                delay(EPG_AFTER_PLAYLIST_DELAY_MILLIS)
+                epgImpl.refresh()
+            }
         }
         appScope.launch(dispatchers.io) {
             settingsImpl.settings
@@ -165,5 +173,6 @@ class DataContainer(context: Context, private val appScope: CoroutineScope) {
 
     private companion object {
         const val EPG_AFTER_PLAYLIST_DELAY_MILLIS = 20_000L
+        const val STARTUP_REFRESH_DELAY_MILLIS = 10_000L
     }
 }

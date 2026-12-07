@@ -1,6 +1,8 @@
 package com.riyadm.tellybari.core.data.playlist
 
 import androidx.room.withTransaction
+import com.riyadm.tellybari.core.data.chunkedUpdate
+import com.riyadm.tellybari.core.data.db.ChannelEntity
 import com.riyadm.tellybari.core.data.Clock
 import com.riyadm.tellybari.core.data.DataLog
 import com.riyadm.tellybari.core.data.buildSearchText
@@ -73,18 +75,21 @@ class LanguageEnricher(
 
     /** Applies key -> ISO 639-3 languages in one transaction. Channels not listed keep what they have. */
     suspend fun apply(languagesByKey: Map<String, Set<String>>): Int = db.withTransaction {
-        var changed = 0
+        // Collected and written in bulk: one DAO call per channel is far too slow on phones/TV boxes.
+        val updates = ArrayList<ChannelEntity>()
+        val rows = ArrayList<ChannelLanguageEntity>()
         for (c in db.channelDao().allEntities()) {
             val langs = languagesByKey[c.key]?.toList()?.take(Languages.MAX_LANGUAGES) ?: continue
             val joined = langs.joinList()
             if (joined == c.languages) continue
-            db.languageDao().deleteFor(c.id)
-            db.languageDao().insertAll(langs.map { ChannelLanguageEntity(c.id, it) })
             val search = buildSearchText(c.name, c.tvgId, c.countryCode, c.categories.splitList(), langs)
-            db.channelDao().updateLanguages(c.id, joined, search)
-            changed++
+            updates += c.copy(languages = joined, searchText = search)
+            langs.mapTo(rows) { ChannelLanguageEntity(c.id, it) }
         }
-        changed
+        updates.map { it.id }.chunkedUpdate { db.languageDao().deleteForIds(it) }
+        rows.chunkedUpdate { db.languageDao().insertAll(it) }
+        updates.chunkedUpdate { db.channelDao().updateAll(it) }
+        updates.size
     }
 
     companion object {

@@ -13,6 +13,7 @@ import com.riyadm.tellybari.core.data.db.TellyBariDatabase
 import com.riyadm.tellybari.core.data.joinList
 import com.riyadm.tellybari.core.data.splitList
 import com.riyadm.tellybari.core.parsing.ParsedChannel
+import com.riyadm.tellybari.core.parsing.ParsedStream
 import com.riyadm.tellybari.core.parsing.SearchText
 import com.riyadm.tellybari.core.parsing.StableNumbering
 
@@ -70,10 +71,10 @@ class PlaylistMerger(
         }
 
         val activeElsewhere = streamDao.channelsActiveInOtherSources(sourceId).toHashSet()
-        val streamIndex = HashMap<Long, HashMap<String, Long>>()
+        val streamIndex = HashMap<Long, HashMap<String, StreamEntity>>()
         val sourceStreams = ArrayList<Pair<Long, Long>>() // (streamId, channelId) of this source
-        for (s in streamDao.allSlim()) {
-            streamIndex.getOrPut(s.channelId) { HashMap(2) }[s.url] = s.id
+        for (s in streamDao.allEntities()) {
+            streamIndex.getOrPut(s.channelId) { HashMap(2) }[s.url] = s
             if (s.sourceId == sourceId) sourceStreams += s.id to s.channelId
         }
 
@@ -83,94 +84,97 @@ class PlaylistMerger(
         val seenChannelIds = HashSet<Long>(channels.size * 2)
         val seenStreamIds = HashSet<Long>(channels.size * 2)
 
+        // Everything is collected first and written with a handful of bulk statements: per-row DAO calls cost
+        // ~5 ms each on a phone, which turned an 11k-channel first import into a minute (measured on a Pixel 6).
+        val newChannels = ArrayList<ChannelEntity>()
+        val newParsed = ArrayList<ParsedChannel>()
+        val channelUpdates = ArrayList<ChannelEntity>()
+        val categoryRewriteIds = ArrayList<Long>()
+        val languageRewriteIds = ArrayList<Long>()
+        val categoryRows = ArrayList<ChannelCategoryEntity>()
+        val languageRows = ArrayList<ChannelLanguageEntity>()
+        val streamInserts = ArrayList<StreamEntity>()
+        val streamUpdates = ArrayList<StreamEntity>()
+        val clearUnavailableIds = ArrayList<Long>()
+
         for (parsed in channels) {
             val order = (sourceId shl 32) + parsed.order
             val categories = parsed.categories.joinList()
             val old = existing[parsed.key]
-            val channelId: Long
             if (old == null) {
                 val languages = parsed.languages
                 val auto = numberMap.getValue(parsed.key)
-                channelId = channelDao.insert(
-                    ChannelEntity(
-                        key = parsed.key,
+                newChannels += ChannelEntity(
+                    key = parsed.key,
+                    name = parsed.name,
+                    nameSort = SearchText.fold(parsed.name),
+                    searchText = buildSearchText(parsed.name, parsed.tvgId, parsed.countryCode, parsed.categories, languages),
+                    tvgId = parsed.tvgId,
+                    logoUrl = parsed.logoUrl,
+                    countryCode = parsed.countryCode,
+                    categories = categories,
+                    languages = languages.joinList(),
+                    qualityLabel = parsed.qualityLabel,
+                    geoBlocked = parsed.isGeoBlocked,
+                    not24x7 = parsed.isNot24x7,
+                    sourceId = sourceId,
+                    playlistOrder = order,
+                    autoNumber = auto,
+                    customNumber = null,
+                    number = auto,
+                    hidden = false,
+                    blocked = false,
+                    inPlaylist = true,
+                    missingSince = null,
+                    streamCount = parsed.streams.size,
+                    unavailableUntil = null,
+                    firstSeenAt = now,
+                    updatedAt = now,
+                )
+                newParsed += parsed
+                inserted++
+                continue
+            }
+
+            val channelId = old.id
+            // Lowest source id provides metadata; take over when we are that source or the owner dropped it.
+            val takeOver = old.sourceId == sourceId || old.sourceId > sourceId || old.id !in activeElsewhere
+            if (takeOver) {
+                // Languages come from enrichment unless the playlist itself declares them.
+                val languages = if (parsed.languages.isNotEmpty()) parsed.languages else old.languages.splitList()
+                val languagesJoined = languages.joinList()
+                val searchText = buildSearchText(parsed.name, parsed.tvgId, parsed.countryCode, parsed.categories, languages)
+                val changed = old.name != parsed.name || old.tvgId != parsed.tvgId || old.logoUrl != parsed.logoUrl ||
+                    old.countryCode != parsed.countryCode || old.categories != categories ||
+                    old.languages != languagesJoined || old.qualityLabel != parsed.qualityLabel ||
+                    old.geoBlocked != parsed.isGeoBlocked || old.not24x7 != parsed.isNot24x7 ||
+                    old.sourceId != sourceId || old.playlistOrder != order || old.searchText != searchText
+                if (changed) {
+                    channelUpdates += old.copy(
                         name = parsed.name,
                         nameSort = SearchText.fold(parsed.name),
-                        searchText = buildSearchText(parsed.name, parsed.tvgId, parsed.countryCode, parsed.categories, languages),
+                        searchText = searchText,
                         tvgId = parsed.tvgId,
                         logoUrl = parsed.logoUrl,
                         countryCode = parsed.countryCode,
                         categories = categories,
-                        languages = languages.joinList(),
+                        languages = languagesJoined,
                         qualityLabel = parsed.qualityLabel,
                         geoBlocked = parsed.isGeoBlocked,
                         not24x7 = parsed.isNot24x7,
                         sourceId = sourceId,
                         playlistOrder = order,
-                        autoNumber = auto,
-                        customNumber = null,
-                        number = auto,
-                        hidden = false,
-                        blocked = false,
-                        inPlaylist = true,
-                        missingSince = null,
-                        streamCount = parsed.streams.size,
-                        unavailableUntil = null,
-                        firstSeenAt = now,
                         updatedAt = now,
-                    ),
-                )
-                if (parsed.categories.isNotEmpty()) {
-                    categoryDao.insertAll(parsed.categories.map { ChannelCategoryEntity(channelId, it) })
+                    )
+                    updated++
                 }
-                if (languages.isNotEmpty()) {
-                    languageDao.insertAll(languages.map { ChannelLanguageEntity(channelId, it) })
+                if (old.categories != categories) {
+                    categoryRewriteIds += old.id
+                    parsed.categories.mapTo(categoryRows) { ChannelCategoryEntity(old.id, it) }
                 }
-                inserted++
-            } else {
-                channelId = old.id
-                // Lowest source id provides metadata; take over when we are that source or the owner dropped it.
-                val takeOver = old.sourceId == sourceId || old.sourceId > sourceId || old.id !in activeElsewhere
-                if (takeOver) {
-                    // Languages come from enrichment unless the playlist itself declares them.
-                    val languages = if (parsed.languages.isNotEmpty()) parsed.languages else old.languages.splitList()
-                    val languagesJoined = languages.joinList()
-                    val searchText = buildSearchText(parsed.name, parsed.tvgId, parsed.countryCode, parsed.categories, languages)
-                    val changed = old.name != parsed.name || old.tvgId != parsed.tvgId || old.logoUrl != parsed.logoUrl ||
-                        old.countryCode != parsed.countryCode || old.categories != categories ||
-                        old.languages != languagesJoined || old.qualityLabel != parsed.qualityLabel ||
-                        old.geoBlocked != parsed.isGeoBlocked || old.not24x7 != parsed.isNot24x7 ||
-                        old.sourceId != sourceId || old.playlistOrder != order || old.searchText != searchText
-                    if (changed) {
-                        channelDao.updateMetadata(
-                            id = old.id,
-                            name = parsed.name,
-                            nameSort = SearchText.fold(parsed.name),
-                            searchText = searchText,
-                            tvgId = parsed.tvgId,
-                            logoUrl = parsed.logoUrl,
-                            countryCode = parsed.countryCode,
-                            categories = categories,
-                            languages = languagesJoined,
-                            qualityLabel = parsed.qualityLabel,
-                            geoBlocked = parsed.isGeoBlocked,
-                            not24x7 = parsed.isNot24x7,
-                            sourceId = sourceId,
-                            playlistOrder = order,
-                            now = now,
-                        )
-                        updated++
-                    }
-                    if (old.categories != categories) {
-                        categoryDao.deleteFor(old.id)
-                        if (parsed.categories.isNotEmpty()) {
-                            categoryDao.insertAll(parsed.categories.map { ChannelCategoryEntity(old.id, it) })
-                        }
-                    }
-                    if (parsed.languages.isNotEmpty() && old.languages != languagesJoined) {
-                        languageDao.deleteFor(old.id)
-                        languageDao.insertAll(parsed.languages.map { ChannelLanguageEntity(old.id, it) })
-                    }
+                if (parsed.languages.isNotEmpty() && old.languages != languagesJoined) {
+                    languageRewriteIds += old.id
+                    parsed.languages.mapTo(languageRows) { ChannelLanguageEntity(old.id, it) }
                 }
             }
             seenChannelIds += channelId
@@ -178,41 +182,50 @@ class PlaylistMerger(
             val known = streamIndex[channelId]
             var gotNewStream = false
             for (s in parsed.streams) {
-                val existingStreamId = known?.get(s.url)
-                if (existingStreamId != null) {
-                    streamDao.updateFromImport(
-                        id = existingStreamId,
+                val existingStream = known?.get(s.url)
+                if (existingStream != null) {
+                    val refreshed = existingStream.copy(
                         userAgent = s.userAgent,
                         referrer = s.referrer,
                         qualityLabel = s.qualityLabel,
                         geoBlocked = s.isGeoBlocked,
                         not24x7 = s.isNot24x7,
                         sourceId = sourceId,
-                        order = s.order,
+                        playlistOrder = s.order,
+                        inPlaylist = true,
                     )
-                    seenStreamIds += existingStreamId
+                    if (refreshed != existingStream) streamUpdates += refreshed
+                    seenStreamIds += existingStream.id
                 } else {
-                    val id = streamDao.insert(
-                        StreamEntity(
-                            channelId = channelId,
-                            url = s.url,
-                            userAgent = s.userAgent,
-                            referrer = s.referrer,
-                            qualityLabel = s.qualityLabel,
-                            geoBlocked = s.isGeoBlocked,
-                            not24x7 = s.isNot24x7,
-                            sourceId = sourceId,
-                            playlistOrder = s.order,
-                        ),
-                    )
-                    seenStreamIds += id
-                    streamsInserted++
+                    streamInserts += newStream(channelId, s, sourceId)
                     gotNewStream = true
                 }
             }
             // New URLs deserve a fresh chance even if every old stream failed recently.
-            if (gotNewStream && old?.unavailableUntil != null) channelDao.setUnavailableUntil(channelId, null)
+            if (gotNewStream && old.unavailableUntil != null) clearUnavailableIds += channelId
         }
+
+        // New channels: one bulk insert, then their categories, languages and streams.
+        if (newChannels.isNotEmpty()) {
+            val ids = ArrayList<Long>(newChannels.size)
+            newChannels.chunkedUpdate { ids += channelDao.insertAll(it) }
+            for ((i, parsed) in newParsed.withIndex()) {
+                val id = ids[i]
+                seenChannelIds += id
+                parsed.categories.mapTo(categoryRows) { ChannelCategoryEntity(id, it) }
+                parsed.languages.mapTo(languageRows) { ChannelLanguageEntity(id, it) }
+                for (s in parsed.streams) streamInserts += newStream(id, s, sourceId)
+            }
+        }
+        categoryRewriteIds.chunkedUpdate { categoryDao.deleteForIds(it) }
+        languageRewriteIds.chunkedUpdate { languageDao.deleteForIds(it) }
+        channelUpdates.chunkedUpdate { channelDao.updateAll(it) }
+        categoryRows.chunkedUpdate { categoryDao.insertAll(it) }
+        languageRows.chunkedUpdate { languageDao.insertAll(it) }
+        streamUpdates.chunkedUpdate { streamDao.updateAll(it) }
+        streamInserts.chunkedUpdate { chunk -> seenStreamIds += streamDao.insertAll(chunk) }
+        streamsInserted = streamInserts.size
+        clearUnavailableIds.chunkedUpdate { channelDao.clearUnavailable(it) }
 
         // Streams of this source that were not seen: drop them when their channel is still listed (the URL
         // changed), keep them as "not in playlist" when the whole channel left (it may be a favorite).
@@ -245,6 +258,18 @@ class PlaylistMerger(
             purged = purged,
         )
     }
+
+    private fun newStream(channelId: Long, s: ParsedStream, sourceId: Long) = StreamEntity(
+        channelId = channelId,
+        url = s.url,
+        userAgent = s.userAgent,
+        referrer = s.referrer,
+        qualityLabel = s.qualityLabel,
+        geoBlocked = s.isGeoBlocked,
+        not24x7 = s.isNot24x7,
+        sourceId = sourceId,
+        playlistOrder = s.order,
+    )
 
     /** Guide URLs declared by the playlist header become EPG sources (fromPlaylist = true). */
     private suspend fun syncPlaylistEpgSources(sourceId: Long, epgUrls: List<String>) {

@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Update
 import androidx.room.RawQuery
 import androidx.room.Upsert
 import androidx.sqlite.db.SupportSQLiteQuery
@@ -87,6 +88,17 @@ interface ChannelDao {
 
     @Insert
     suspend fun insert(channel: ChannelEntity): Long
+
+    /** Bulk insert in one prepared statement; ids are returned in input order. */
+    @Insert
+    suspend fun insertAll(channels: List<ChannelEntity>): List<Long>
+
+    /** Bulk update by primary key in one prepared statement. */
+    @Update
+    suspend fun updateAll(channels: List<ChannelEntity>)
+
+    @Query("UPDATE channels SET unavailable_until = NULL WHERE id IN (:ids)")
+    suspend fun clearUnavailable(ids: List<Long>)
 
     @Query(
         """UPDATE channels SET name = :name, name_sort = :nameSort, search_text = :searchText, tvg_id = :tvgId,
@@ -215,6 +227,9 @@ interface CategoryDao {
     @Query("DELETE FROM channel_categories WHERE channel_id = :channelId")
     suspend fun deleteFor(channelId: Long)
 
+    @Query("DELETE FROM channel_categories WHERE channel_id IN (:channelIds)")
+    suspend fun deleteForIds(channelIds: List<Long>)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(rows: List<ChannelCategoryEntity>)
 }
@@ -223,6 +238,9 @@ interface CategoryDao {
 interface LanguageDao {
     @Query("DELETE FROM channel_languages WHERE channel_id = :channelId")
     suspend fun deleteFor(channelId: Long)
+
+    @Query("DELETE FROM channel_languages WHERE channel_id IN (:channelIds)")
+    suspend fun deleteForIds(channelIds: List<Long>)
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAll(rows: List<ChannelLanguageEntity>)
@@ -235,6 +253,15 @@ interface StreamDao {
 
     @Insert
     suspend fun insert(stream: StreamEntity): Long
+
+    @Insert
+    suspend fun insertAll(streams: List<StreamEntity>): List<Long>
+
+    @Query("SELECT * FROM streams")
+    suspend fun allEntities(): List<StreamEntity>
+
+    @Update
+    suspend fun updateAll(streams: List<StreamEntity>)
 
     @Query(
         """UPDATE streams SET user_agent = :userAgent, referrer = :referrer, quality_label = :qualityLabel,
