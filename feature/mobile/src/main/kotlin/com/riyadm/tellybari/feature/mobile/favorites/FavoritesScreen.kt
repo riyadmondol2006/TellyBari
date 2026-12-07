@@ -103,16 +103,17 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
         val id = draggingId ?: return
         val index = currentOrder.indexOfFirst { it.id == id }
         if (index < 0) return
-        val visible = listState.layoutInfo.visibleItemsInfo.filter { it.key is Long }
-        val byKeyIndex = visible.associateBy { info -> currentOrder.indexOfFirst { it.id == info.key } }
-        val tops = byKeyIndex.mapValues { it.value.offset }
-        val sizes = byKeyIndex.mapValues { it.value.size }
+        val visible = listState.layoutInfo.visibleItemsInfo
+        // Right after a swap the layout still shows the old order: wait for it, or the item would swap back.
+        val self = visible.firstOrNull { it.key == id } ?: return
+        if (self.index != index) return
+        val tops = visible.associate { it.index to it.offset }
+        val sizes = visible.associate { it.index to it.size }
         val target = Reorder.dragTarget(index, dragOffset, tops, sizes)
         if (target != index) {
-            val moved = target - index
             val neighbourSize = sizes[target] ?: 0
             order = Reorder.move(currentOrder, index, target)
-            dragOffset -= moved * neighbourSize
+            dragOffset -= (target - index) * neighbourSize
         }
     }
 

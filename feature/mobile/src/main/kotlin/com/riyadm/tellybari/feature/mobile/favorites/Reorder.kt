@@ -26,22 +26,22 @@ object Reorder {
 
     /**
      * During a drag: the index the dragged item should move to, given its current [index], how far it has been
-     * dragged ([offset], px, positive = down) and the heights/positions of the visible items.
-     * [itemTops]/[itemSizes] are indexed by list index; missing entries mean "not visible" (no swap).
+     * dragged ([offset], px, positive = down) and the positions/heights of the visible items (by list index;
+     * missing entries mean "not visible", no swap). The item moves one place once its leading edge passes the
+     * centre of the neighbour it is dragged over.
      */
     fun dragTarget(index: Int, offset: Float, itemTops: Map<Int, Int>, itemSizes: Map<Int, Int>): Int {
         val top = itemTops[index] ?: return index
         val size = itemSizes[index] ?: return index
-        val center = top + offset + size / 2f
         if (offset > 0) {
             val nextTop = itemTops[index + 1] ?: return index
             val nextSize = itemSizes[index + 1] ?: return index
-            return if (center > nextTop + nextSize / 2f) index + 1 else index
+            return if (top + offset + size > nextTop + nextSize / 2f) index + 1 else index
         }
         if (offset < 0) {
             val prevTop = itemTops[index - 1] ?: return index
             val prevSize = itemSizes[index - 1] ?: return index
-            return if (center < prevTop + prevSize / 2f) index - 1 else index
+            return if (top + offset < prevTop + prevSize / 2f) index - 1 else index
         }
         return index
     }
