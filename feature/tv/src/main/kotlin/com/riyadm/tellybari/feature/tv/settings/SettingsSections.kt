@@ -3,8 +3,12 @@ package com.riyadm.tellybari.feature.tv.settings
 import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -29,17 +33,20 @@ import com.riyadm.tellybari.core.model.StartupBehavior
 import com.riyadm.tellybari.core.model.TextSize
 import com.riyadm.tellybari.core.model.ThemeMode
 import com.riyadm.tellybari.core.model.UiDensity
+import com.riyadm.tellybari.core.model.UpdateState
 import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.appGraph
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.categoryLabel
 import com.riyadm.tellybari.core.ui.text.countryLabel
 import com.riyadm.tellybari.core.ui.text.languageLabel
+import com.riyadm.tellybari.feature.tv.R as TvR
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
-import com.riyadm.tellybari.feature.tv.components.remoteActionLabel
 import com.riyadm.tellybari.feature.tv.components.TvToastState
-import com.riyadm.tellybari.feature.tv.R as TvR
+import com.riyadm.tellybari.feature.tv.components.remoteActionLabel
+import kotlinx.coroutines.launch
 
 /** Everything a section needs to build its rows. */
 class SettingsEnv(
@@ -102,7 +109,7 @@ fun sectionItems(section: SettingsSection, env: SettingsEnv): List<SettingItem> 
     SettingsSection.GUIDE -> guideItems(env)
     SettingsSection.PARENTAL -> parentalItems(env)
     SettingsSection.ADVANCED -> advancedItems(env)
-    SettingsSection.ABOUT -> aboutItems()
+    SettingsSection.ABOUT -> aboutItems(env)
 }
 
 /** A choice row whose options are an enum. */
@@ -649,16 +656,58 @@ private fun advancedItems(env: SettingsEnv): List<SettingItem> {
 }
 
 @Composable
-private fun aboutItems(): List<SettingItem> {
+private fun aboutItems(env: SettingsEnv): List<SettingItem> {
     val context = LocalContext.current
     val version = remember { appVersion(context) }
     return listOf(
         SettingItem.Info("version", stringResource(R.string.app_name), stringResource(R.string.about_version, version) + "\n" + stringResource(R.string.app_tagline)),
+    ) + updateItems(env) + listOf(
         SettingItem.Info("developer", stringResource(R.string.about_developer)),
         SettingItem.Info("license", stringResource(TvR.string.tv_about_license_title), stringResource(R.string.about_license)),
         SettingItem.Info("iptvorg", stringResource(TvR.string.tv_about_channels_title), stringResource(R.string.about_iptv_org)),
         SettingItem.Info("privacy", stringResource(R.string.about_privacy_title), stringResource(R.string.about_privacy)),
         SettingItem.Link("libraries", stringResource(R.string.about_third_party), SettingsPage.Libraries, icon = TellyIcons.Info),
+    )
+}
+
+/** "Check for updates" + the daily automatic check (only for builds that can update themselves). */
+@Composable
+private fun updateItems(env: SettingsEnv): List<SettingItem> {
+    val updates = LocalContext.current.appGraph.updates
+    if (!updates.isSupported) return emptyList()
+    val state by updates.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var manual by remember { mutableStateOf(false) }
+    val upToDate = stringResource(R.string.update_up_to_date)
+    val failed = stringResource(R.string.update_failed_network)
+    LaunchedEffect(state, manual) {
+        if (!manual) return@LaunchedEffect
+        when (val st = state) {
+            UpdateState.UpToDate -> { env.toast.show(upToDate); manual = false }
+            is UpdateState.Failed -> if (st.update == null) { env.toast.show(failed); manual = false }
+            is UpdateState.Available -> manual = false // the update popup takes over
+            else -> Unit
+        }
+    }
+    val busy = state is UpdateState.Checking || state is UpdateState.Downloading || state is UpdateState.Installing
+    return listOf(
+        SettingItem.Action(
+            key = "checkUpdates",
+            title = stringResource(R.string.settings_check_updates),
+            summary = if (state is UpdateState.Checking) stringResource(R.string.update_checking) else null,
+            icon = TellyIcons.Download,
+            enabled = !busy,
+        ) {
+            manual = true
+            scope.launch { updates.check(manual = true) }
+        },
+        SettingItem.Toggle(
+            key = "autoUpdate",
+            title = stringResource(R.string.settings_auto_update),
+            checked = env.settings.autoUpdateCheck,
+            summary = stringResource(R.string.settings_auto_update_summary),
+            onToggle = { on -> env.vm.update { it.copy(autoUpdateCheck = on) } },
+        ),
     )
 }
 
