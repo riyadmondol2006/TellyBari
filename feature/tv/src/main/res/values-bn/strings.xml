@@ -41,4 +41,6 @@
     <!-- Remote help (elderly-friendliness review) -->
     <string name="tv_key_hint_hold_ok">OK চেপে ধরুন  %1$s</string>
     <string name="tv_legend_while_watching">দেখার সময়</string>
+
+    <string name="tv_guide_choose_list">গাইডে কোন চ্যানেল দেখাবে</string>
 </resources>

@@ -178,6 +178,7 @@ fun TvApp() {
                     TvRoute.Guide -> TvGuide(
                         guideVm = guideVm,
                         watchVm = vm,
+                        browseVm = browseVm,
                         onTune = { ch, filter -> tuneAndWatch(ch, filter) },
                         onBack = { nav.pop() },
                     )

@@ -51,4 +51,7 @@
     <string name="tv_key_hint_hold_ok">Hold OK  %1$s</string>
     <!-- Heading of the key legend in the playback controls: what the keys do once the controls are closed. -->
     <string name="tv_legend_while_watching">While watching</string>
+
+    <!-- Guide: title of the choice of channels the guide lists (Favorites, Recently watched, All channels…). -->
+    <string name="tv_guide_choose_list">Channels in the guide</string>
 </resources>
