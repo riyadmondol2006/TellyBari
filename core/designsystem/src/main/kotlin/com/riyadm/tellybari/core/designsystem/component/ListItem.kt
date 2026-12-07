@@ -61,6 +61,8 @@ fun TellyListItem(
     interactionSource: MutableInteractionSource? = null,
     /** Lines the supporting text may use before it is cut (settings summaries wrap instead of being truncated). */
     supportingMaxLines: Int = 1,
+    /** Lines the headline may use; above 1 a long headline wraps instead of scrolling when focused. */
+    headlineMaxLines: Int = 1,
 ) {
     val tv = Telly.isTv
     val spacing = Telly.spacing
@@ -69,6 +71,7 @@ fun TellyListItem(
     // A long name on the focused TV row must still be readable: scroll it (or wrap it under reduced motion).
     val revealHeadline = tv && focused
     val reduced = Telly.motion.reduced
+    val scrollHeadline = revealHeadline && !reduced && headlineMaxLines == 1
     TellySurface(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -93,9 +96,9 @@ fun TellyListItem(
                         text = headline,
                         style = Telly.type.rowTitle,
                         color = LocalContentColor.current,
-                        maxLines = if (revealHeadline && reduced) 3 else 1,
-                        overflow = if (revealHeadline && !reduced) TextOverflow.Clip else TextOverflow.Ellipsis,
-                        modifier = if (revealHeadline && !reduced) {
+                        maxLines = maxOf(headlineMaxLines, if (revealHeadline && reduced) 3 else 1),
+                        overflow = if (scrollHeadline) TextOverflow.Clip else TextOverflow.Ellipsis,
+                        modifier = if (scrollHeadline) {
                             Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 900)
                         } else {
                             Modifier

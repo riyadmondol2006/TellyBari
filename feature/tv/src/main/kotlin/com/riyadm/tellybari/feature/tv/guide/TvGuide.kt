@@ -107,6 +107,7 @@ import com.riyadm.tellybari.feature.tv.R as TvR
 
 private val ChannelColumnWidth = 260.dp
 private val COMPACT_GUIDE_HEIGHT = 300.dp
+private val CLOCK_MIN_WIDTH = 800.dp
 private val RowHeight = 72.dp
 private val MinSlotWidth = 170.dp
 
@@ -164,7 +165,10 @@ fun TvGuide(
     val filterButton = remember { FocusRequester() }
     // The header clock ticks on its own: the guide's state may still be loading when the screen opens.
     val clock by rememberNowMillis()
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // On a 640 dp canvas the title, the list button and a clock do not fit in one header row: the clock goes (the
+    // time row and the "now" line still say what time it is) so the title is never cut short.
+    val showClock = maxWidth >= CLOCK_MIN_WIDTH
     TvScreen(
         title = stringResource(R.string.guide_title),
         subtitle = filterLabel(state.filter) + " · " + dayLabel,
@@ -185,7 +189,7 @@ fun TvGuide(
                 icon = if (state.filter is ChannelFilter.Favorites) TellyIcons.Star else TellyIcons.ChannelList,
                 modifier = Modifier.focusRequester(filterButton),
             )
-            Text(text = times.time(clock), style = Telly.type.headline, color = Telly.colors.textPrimary)
+            if (showClock) Text(text = times.time(clock), style = Telly.type.headline, color = Telly.colors.textPrimary)
         },
     ) {
         GuideBody(

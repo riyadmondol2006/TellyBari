@@ -184,7 +184,12 @@ fun ChannelSidebar(
 
     // The configured share of the screen (30-40 %), but never so narrow that names cannot be read on small canvases.
     val listWidth = (screenWidth * widthFraction).coerceAtLeast(minOf(MIN_LIST_WIDTH, screenWidth * 0.6f))
-    val filterWidth = (screenWidth * FILTER_FRACTION).coerceIn(260.dp, 340.dp)
+    // Simple Mode's larger type needs a wider column so "Recently watched" and country names are not cut short.
+    val filterWidth = if (Telly.simpleMode) {
+        (screenWidth * FILTER_FRACTION_SIMPLE).coerceIn(280.dp, 400.dp)
+    } else {
+        (screenWidth * FILTER_FRACTION).coerceIn(260.dp, 340.dp)
+    }
 
     Row(
         modifier
@@ -305,7 +310,8 @@ fun ChannelSidebar(
 internal enum class FacetPage { ROOT, CATEGORIES, COUNTRIES, LANGUAGES }
 
 private const val FILTER_FRACTION = 0.3f
-private val MIN_LIST_WIDTH = 320.dp
+private const val FILTER_FRACTION_SIMPLE = 0.38f
+private val MIN_LIST_WIDTH = 380.dp
 private const val LINEUP_SETTLE_MS = 120L
 private const val LINEUP_WAIT_MAX_MS = 3_000L
 private const val VISIBLE_DEBOUNCE_MS = 150L
@@ -363,7 +369,7 @@ private fun ChannelList(
         }
         val visible = listState.layoutInfo.visibleItemsInfo
         val fullyVisible = visible.any { it.index == index } && visible.firstOrNull()?.index != index && visible.lastOrNull()?.index != index
-        if (!fullyVisible) listState.scrollToItem((index - 3).coerceAtLeast(0))
+        if (!fullyVisible) listState.scrollToItem((index - rowsAbove(listState)).coerceAtLeast(0))
     }
     LazyColumn(
         state = listState,
@@ -451,11 +457,14 @@ private fun SidebarRow(
     }
 }
 
+/** Rows to keep above a row brought into view: up to three, fewer when only a few rows fit (640 x 360 dp). */
+private fun rowsAbove(state: LazyListState): Int = ((state.layoutInfo.visibleItemsInfo.size - 1) / 2).coerceIn(0, 3)
+
 /** CH+/CH- (and Page Up/Down) in the list move focus a whole page from [from]. */
 private suspend fun pageList(state: LazyListState, lineup: List<Channel>, from: Int, direction: Int, focus: (Long) -> Unit) {
     if (lineup.isEmpty()) return
     val page = (state.layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(1)
     val target = (from + direction * page).coerceIn(0, lineup.lastIndex)
-    state.scrollToItem((target - 3).coerceAtLeast(0))
+    state.scrollToItem((target - rowsAbove(state)).coerceAtLeast(0))
     focus(lineup[target].id)
 }

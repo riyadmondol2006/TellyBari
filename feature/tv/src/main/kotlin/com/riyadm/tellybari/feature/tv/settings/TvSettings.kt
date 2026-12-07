@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -185,6 +186,10 @@ fun TvSettings(
     )
 
     TvScreen(title = stringResource(R.string.settings_title), onBack = ::handleBack) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        // 1280 x 720 at xhdpi leaves 544 dp: a slimmer, text-only section list so the setting rows keep room to read.
+        val narrow = maxWidth < NARROW_SETTINGS_WIDTH
+        CompositionLocalProvider(LocalSummaryLines provides if (narrow) SUMMARY_LINES_NARROW else SUMMARY_LINES) {
         Row(
             Modifier
                 .fillMaxSize()
@@ -196,7 +201,7 @@ fun TvSettings(
                     if (e.type == KeyEventType.KeyDown && e.key.nativeKeyCode in DpadDirectionCodes) lastDirectionKeyAt = SystemClock.uptimeMillis()
                     false
                 },
-            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl),
+            horizontalArrangement = Arrangement.spacedBy(if (narrow) Telly.spacing.sm else Telly.spacing.xl),
         ) {
             // Left: sections. The list scrolls to follow focus only while the viewer moves with Up/Down: when a sub-page
             // or dialog replaces the focused row, Compose briefly parks focus on a section, and following that made the
@@ -217,7 +222,7 @@ fun TvSettings(
                 state = sectionsState,
                 contentPadding = PaddingValues(Telly.spacing.listFocusPadding),
                 modifier = Modifier
-                    .width(320.dp)
+                    .width(if (narrow) 240.dp else 320.dp)
                     .fillMaxHeight()
                     .onPreviewKeyEvent { e ->
                         val code = e.key.nativeKeyCode
@@ -232,7 +237,8 @@ fun TvSettings(
                         headline = sectionTitle(s),
                         selected = s == section,
                         onClick = { rightEntry.tryRequestFocus() },
-                        leading = { Icon(sectionIcon(s), contentDescription = null, modifier = Modifier.size(26.dp)) },
+                        headlineMaxLines = 2,
+                        leading = if (narrow) null else { { Icon(sectionIcon(s), contentDescription = null, modifier = Modifier.size(26.dp)) } },
                         modifier = Modifier
                             .focusRequester(sectionFocus.getValue(s))
                             .onFocusChanged {
@@ -460,6 +466,8 @@ fun TvSettings(
                 }
             }
         }
+        }
+        }
     }
 
     // Start with the selected section focused (brought into view first: the list only follows focus for Up/Down).
@@ -582,24 +590,27 @@ private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsP
     when (item) {
         is SettingItem.Toggle -> TellyListItem(
             headline = item.title,
+            headlineMaxLines = 2,
             supporting = listOfNotNull(item.includedBy, item.summary).joinToString(" · ").ifEmpty { null },
-            supportingMaxLines = SUMMARY_LINES,
+            supportingMaxLines = LocalSummaryLines.current,
             onClick = { if (item.includedBy == null) item.onToggle(!item.checked) },
             trailing = { OnOffPill(item.checked) },
             modifier = modifier,
         )
         is SettingItem.Choice -> TellyListItem(
             headline = item.title,
+            headlineMaxLines = 2,
             supporting = listOfNotNull(item.value, item.summary).joinToString(" · "),
-            supportingMaxLines = SUMMARY_LINES,
+            supportingMaxLines = LocalSummaryLines.current,
             onClick = onOpenChoice,
             trailing = { Icon(TellyIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(22.dp)) },
             modifier = modifier,
         )
         is SettingItem.Action -> TellyListItem(
             headline = item.title,
+            headlineMaxLines = 2,
             supporting = item.summary,
-            supportingMaxLines = SUMMARY_LINES,
+            supportingMaxLines = LocalSummaryLines.current,
             onClick = item.onClick,
             enabled = item.enabled,
             leading = item.icon?.let { icon -> { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) } },
@@ -607,8 +618,9 @@ private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsP
         )
         is SettingItem.Link -> TellyListItem(
             headline = item.title,
+            headlineMaxLines = 2,
             supporting = item.summary,
-            supportingMaxLines = SUMMARY_LINES,
+            supportingMaxLines = LocalSummaryLines.current,
             onClick = { onOpen(item.page) },
             leading = item.icon?.let { icon -> { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) } },
             trailing = { Icon(TellyIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(22.dp)) },
@@ -754,11 +766,14 @@ private fun ReorderPage(groupId: Long, browseVm: TvBrowseViewModel, entry: Focus
 }
 
 private const val SECTION_FOLLOW_WINDOW_MS = 700L
+private val NARROW_SETTINGS_WIDTH = 700.dp
 private const val SECTIONS_INTENT_MS = 1_500L
 private val DpadDirectionCodes = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
 
-/** Setting summaries wrap rather than being cut short at the larger TV caption size. */
+/** Setting summaries wrap rather than being cut short at the larger TV caption size (one more line on 640 dp). */
 private const val SUMMARY_LINES = 3
+private const val SUMMARY_LINES_NARROW = 4
+private val LocalSummaryLines = androidx.compose.runtime.staticCompositionLocalOf { SUMMARY_LINES }
 
 /** "Loading…", "1,234 channels" or "Could not be loaded", from what the source itself records. */
 @Composable
