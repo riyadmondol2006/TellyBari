@@ -101,6 +101,12 @@ class DefaultSettingsRepository internal constructor(
     /** Reads the persisted value (waits for the first read, unlike [settings]). */
     suspend fun current(): AppSettings = SettingsSanitizer.sanitize(store.data.first())
 
+    override suspend fun awaitLoaded(): AppSettings =
+        runCatching { current() }.getOrElse { e ->
+            DataLog.w("Settings", "settings unreadable at start-up, using defaults", e)
+            AppSettings()
+        }
+
     private companion object {
         fun create(file: File, scope: CoroutineScope): DataStore<AppSettings> = DataStoreFactory.create(
             serializer = AppSettingsSerializer,
