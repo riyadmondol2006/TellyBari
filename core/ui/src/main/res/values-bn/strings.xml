@@ -248,7 +248,7 @@
     <string name="update_failed_network">ইন্টারনেট সংযোগ নেই। পরে আবার চেষ্টা করুন।</string>
     <string name="update_failed_verify">ডাউনলোড করা ফাইলটি যাচাই করা যায়নি, তাই ইনস্টল করা হয়নি।</string>
     <string name="update_failed_permission">হালনাগাদ ইনস্টল করতে TellyBari-এর আপনার অনুমতি দরকার। আবার চেষ্টা করুন চাপুন এবং Android জিজ্ঞেস করলে অনুমতি দিন। তারপর হালনাগাদ নিজে থেকেই চলবে।</string>
-    <string name="update_up_to_date">TellyBari হালনাগাদ আছে</string>
+    <string name="update_up_to_date">আপনার TellyBari সর্বশেষ সংস্করণ</string>
     <string name="update_checking">হালনাগাদ খোঁজা হচ্ছে…</string>
     <string name="settings_check_updates">হালনাগাদ খুঁজুন</string>
     <string name="settings_auto_update">নিজে থেকে হালনাগাদ খুঁজুন</string>
@@ -261,7 +261,7 @@
     <string name="zap_all_too_few_in_list">এই তালিকায় যথেষ্ট চ্যানেল নেই — সব চ্যানেলের মধ্যে বদলানো হচ্ছে</string>
 
     <!-- টিভি রিভিউ ৩: হালনাগাদ খোঁজার ফল সারির নিচে থাকে -->
-    <string name="update_result_up_to_date">হালনাগাদ আছে</string>
-    <string name="update_result_up_to_date_at">হালনাগাদ আছে · %1$s-এ দেখা হয়েছে</string>
-    <string name="update_result_failed">দেখা যায়নি: ইন্টারনেট সংযোগ নেই</string>
+    <string name="update_result_up_to_date">নতুন কোনো হালনাগাদ নেই</string>
+    <string name="update_result_up_to_date_at">নতুন কোনো হালনাগাদ নেই · %1$s-এ দেখা হয়েছে</string>
+    <string name="update_result_failed">হালনাগাদ খোঁজা যায়নি: ইন্টারনেট সংযোগ নেই</string>
 </resources>
