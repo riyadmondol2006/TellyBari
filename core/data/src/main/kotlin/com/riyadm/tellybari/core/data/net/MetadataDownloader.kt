@@ -1,6 +1,7 @@
 package com.riyadm.tellybari.core.data.net
 
 import com.riyadm.tellybari.core.data.DataLog
+import com.riyadm.tellybari.core.data.withBackgroundPriority
 import com.riyadm.tellybari.core.model.RefreshFailure
 import com.riyadm.tellybari.core.parsing.UrlRules
 import kotlinx.coroutines.CoroutineDispatcher
@@ -143,10 +144,14 @@ class MetadataDownloader(
                         } else {
                             null
                         }
-                        val value = consume(decoded ?: buffered)
-                        // Drain so the hash covers the whole body even if the consumer stopped early.
-                        val sink = ByteArray(8 * 1024)
-                        while (buffered.read(sink) >= 0) { /* drain */ }
+                        // Parsing is CPU-heavy (a 40 MB guide takes seconds on a TV stick): background priority.
+                        val value = withBackgroundPriority {
+                            consume(decoded ?: buffered).also {
+                                // Drain so the hash covers the whole body even if the consumer stopped early.
+                                val sink = ByteArray(8 * 1024)
+                                while (buffered.read(sink) >= 0) { /* drain */ }
+                            }
+                        }
                         return@withContext DownloadOutcome.Success(
                             value = value,
                             etag = response.header("ETag"),
