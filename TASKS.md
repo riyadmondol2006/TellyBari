@@ -13,12 +13,12 @@ Status: ✅ done · 🔄 in progress · ⏳ pending · ⚠️ needs attention
 
 ## Interfaces
 - 🔄 Android TV interface (`feature/tv-ui`)
-- 🔄 Phone/tablet interface (`feature/mobile-ui`)
+- ✅ Phone/tablet interface (`feature/mobile-ui`) — docs/mobile-ui.md, screenshots in docs/screenshots/mobile/
 
 ## Integration & quality
 - ⏳ Merge UI branches, full build, lint review
 - ⏳ Google TV emulator test pass (remote keys only), screenshots
-- ⏳ Pixel 6 test pass, screenshots
+- 🔄 Pixel 6 test pass, screenshots (mobile UI pass done on `feature/mobile-ui`; full pass after the UI merge)
 - ⏳ Extended stability / rapid zapping sessions, memory/CPU measurements
 - ⏳ Release-candidate build (R8), startup measurements on the RC
 - ⏳ Independent review (code, security, privacy, licences)

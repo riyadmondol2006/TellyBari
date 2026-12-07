@@ -14,6 +14,8 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.riyadm.tellybari.core.ui.AppGraph
 import com.riyadm.tellybari.core.ui.AppGraphOwner
+import okhttp3.Dispatcher
+import java.util.concurrent.TimeUnit
 
 class TellyBariApplication : Application(), AppGraphOwner, WorkConfiguration.Provider, SingletonImageLoader.Factory {
 
@@ -33,11 +35,24 @@ class TellyBariApplication : Application(), AppGraphOwner, WorkConfiguration.Pro
         container.data.onAppStart()
     }
 
-    /** Channel logos: shared OkHttp client, bounded caches, no crossfade on TV (cheap boxes, instant focus). */
+    /**
+     * Logos get short timeouts (the shared client's are sized for multi-megabyte playlists): a slow logo host must
+     * fall back to the monogram within seconds, not hold a connection slot for 30 s.
+     */
+    private val logoClient by lazy {
+        container.data.okHttpClient.newBuilder()
+            .connectTimeout(6, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(15, TimeUnit.SECONDS)
+            .dispatcher(Dispatcher().apply { maxRequestsPerHost = 8 })
+            .build()
+    }
+
+    /** Channel logos: shared OkHttp connection pool, bounded caches, no crossfade on TV (cheap boxes, instant focus). */
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         val isTv = (getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION)
         return ImageLoader.Builder(context)
-            .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.data.okHttpClient })) }
+            .components { add(OkHttpNetworkFetcherFactory(callFactory = { logoClient })) }
             .memoryCache { MemoryCache.Builder().maxSizePercent(context, if (isTv) 0.12 else 0.18).build() }
             .diskCache { DiskCache.Builder().directory(cacheDir.resolve("logos")).maxSizeBytes(64L * 1024 * 1024).build() }
             .crossfade(!isTv)

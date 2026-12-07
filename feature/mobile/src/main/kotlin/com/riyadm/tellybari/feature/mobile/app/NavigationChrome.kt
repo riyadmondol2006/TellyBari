@@ -1,0 +1,215 @@
+package com.riyadm.tellybari.feature.mobile.app
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
+import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
+import com.riyadm.tellybari.core.designsystem.theme.Telly
+import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.playback.PlaybackState
+import com.riyadm.tellybari.core.ui.R as UiR
+import com.riyadm.tellybari.feature.mobile.R
+import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
+import com.riyadm.tellybari.feature.mobile.layout.MobileTab
+
+val MobileTab.icon: ImageVector
+    get() = when (this) {
+        MobileTab.LIVE -> TellyIcons.LiveTv
+        MobileTab.CHANNELS -> TellyIcons.ChannelList
+        MobileTab.FAVORITES -> TellyIcons.Star
+        MobileTab.GUIDE -> TellyIcons.Guide
+        MobileTab.MORE -> TellyIcons.More
+    }
+
+@Composable
+fun MobileTab.label(): String = stringResource(
+    when (this) {
+        MobileTab.LIVE -> UiR.string.nav_live_tv
+        MobileTab.CHANNELS -> UiR.string.nav_channels
+        MobileTab.FAVORITES -> UiR.string.nav_favorites
+        MobileTab.GUIDE -> UiR.string.nav_guide
+        MobileTab.MORE -> UiR.string.nav_more
+    },
+)
+
+/**
+ * One navigation destination: icon in a pill (filled with the selected colour when selected), label underneath
+ * (bold when selected). Selection = pill shape + weight + colour + selected/tab semantics, never colour alone.
+ */
+@Composable
+private fun NavItem(tab: MobileTab, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Telly.colors
+    val motion = Telly.motion
+    val pill by animateColorAsState(
+        targetValue = if (selected) c.selected else Color.Transparent,
+        animationSpec = tween(motion.duration(motion.fast)),
+        label = "navPill",
+    )
+    val content = if (selected) c.onSelected else c.textSecondary
+    Column(
+        modifier = modifier
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(vertical = Telly.spacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs, Alignment.CenterVertically),
+    ) {
+        Box(
+            Modifier
+                .size(width = 64.dp, height = 32.dp)
+                .background(pill, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(tab.icon, contentDescription = null, tint = content, modifier = Modifier.size(24.dp))
+        }
+        Text(
+            tab.label(),
+            style = if (selected) Telly.type.label else Telly.type.label.copy(fontWeight = FontWeight.Medium),
+            color = if (selected) c.textPrimary else c.textSecondary,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** Phone portrait navigation. */
+@Composable
+fun MobileBottomBar(selected: MobileTab, onSelect: (MobileTab) -> Unit, padding: EdgesDp, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier
+            .background(Telly.colors.surface)
+            .padding(start = padding.left.dp, end = padding.right.dp, bottom = padding.bottom.dp)
+            .selectableGroup(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        for (tab in MobileTab.entries) {
+            NavItem(tab, tab == selected, { onSelect(tab) }, Modifier.weight(1f).fillMaxHeight())
+        }
+    }
+}
+
+/** Tablet / landscape navigation. */
+@Composable
+fun MobileRail(selected: MobileTab, onSelect: (MobileTab) -> Unit, padding: EdgesDp, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .background(Telly.colors.surface)
+            .padding(start = padding.left.dp, top = padding.top.dp, bottom = padding.bottom.dp)
+            .verticalScroll(rememberScrollState())
+            .selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs, Alignment.CenterVertically),
+    ) {
+        for (tab in MobileTab.entries) {
+            NavItem(tab, tab == selected, { onSelect(tab) }, Modifier.fillMaxWidth().heightIn(min = 64.dp))
+        }
+    }
+}
+
+/**
+ * Mini player above the navigation on every tab except Live TV. The video thumbnail is the real player surface,
+ * placed by MobileApp over the first [thumbEnd] of this bar. Tap = back to Live TV.
+ */
+@Composable
+fun MiniPlayerBar(
+    channel: Channel?,
+    nowTitle: String?,
+    playback: PlaybackState,
+    thumbEnd: Dp,
+    bottomInset: Dp,
+    onOpen: () -> Unit,
+    onTogglePause: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val c = Telly.colors
+    val openLabel = stringResource(R.string.mobile_open_live_tv)
+    val paused = (playback as? PlaybackState.Playing)?.isPaused == true
+    val status = when (playback) {
+        is PlaybackState.Connecting -> stringResource(UiR.string.playback_connecting)
+        is PlaybackState.Buffering -> stringResource(UiR.string.playback_buffering)
+        is PlaybackState.Failed -> stringResource(UiR.string.playback_error_generic)
+        is PlaybackState.Playing -> if (paused) stringResource(UiR.string.playback_paused) else nowTitle
+        PlaybackState.Idle -> nowTitle
+    }
+    Column(modifier.background(c.surfaceRaised)) {
+        Spacer(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(c.outline),
+        )
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clickable(onClickLabel = openLabel, role = Role.Button, onClick = onOpen)
+                .padding(bottom = bottomInset),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.width(thumbEnd + Telly.spacing.md))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = channel?.let { "${it.number}  ${it.name}" }.orEmpty(),
+                    style = Telly.type.rowTitle,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (status != null) {
+                    Text(
+                        text = status,
+                        style = Telly.type.caption,
+                        color = secondaryContentColor(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (playback is PlaybackState.Playing) {
+                IconButton(onClick = onTogglePause) {
+                    Icon(
+                        imageVector = if (paused) TellyIcons.Play else TellyIcons.Pause,
+                        contentDescription = stringResource(if (paused) UiR.string.action_play else UiR.string.action_pause),
+                    )
+                }
+            }
+            IconButton(onClick = onOpen, modifier = Modifier.padding(end = Telly.spacing.xs)) {
+                Icon(TellyIcons.ChevronUp, contentDescription = openLabel)
+            }
+        }
+    }
+}
