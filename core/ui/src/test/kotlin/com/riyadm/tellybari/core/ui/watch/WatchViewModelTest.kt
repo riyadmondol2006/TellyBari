@@ -400,4 +400,51 @@ class WatchViewModelTest {
         runCurrent()
         assertEquals(2L, vm.state.value.channel?.id)
     }
+
+    @Test
+    fun noInternetWhileStillConnected_retriesOnBoundedBackoff() = runTest(dispatcher) {
+        // DNS outage / captive portal: the download fails as NO_NETWORK but Android keeps reporting "online".
+        val e = Env(online = true)
+        e.playlists.nextResult = RefreshResult.Failed(RefreshFailure.NO_NETWORK)
+        val vm = e.vm(this)
+        runCurrent()
+        assertEquals(StartupState.NoInternet, vm.state.value.startup)
+        assertEquals(1, e.playlists.refreshCalls)
+
+        advanceTimeBy(WatchViewModel.OFFLINE_RETRY_BASE_MS + 10)
+        runCurrent()
+        assertEquals(2, e.playlists.refreshCalls)
+
+        // Network is back: next scheduled retry succeeds.
+        e.playlists.nextResult = RefreshResult.Updated(2)
+        e.playlists.onRefresh = { e.seed(2) }
+        e.channels.candidates = listOf(channel(1))
+        advanceTimeBy(2 * WatchViewModel.OFFLINE_RETRY_BASE_MS + 10)
+        runCurrent()
+        assertEquals(StartupState.Ready, vm.state.value.startup)
+    }
+
+    @Test
+    fun noInternetRetries_stopAfterTheBudget() = runTest(dispatcher) {
+        val e = Env(online = true)
+        e.playlists.nextResult = RefreshResult.Failed(RefreshFailure.NO_NETWORK)
+        val vm = e.vm(this)
+        advanceUntilIdle()
+        assertEquals(StartupState.NoInternet, vm.state.value.startup)
+        assertEquals("initial attempt + bounded retries", 1 + WatchViewModel.MAX_OFFLINE_RETRIES, e.playlists.refreshCalls)
+    }
+
+    @Test
+    fun playbackNetworkFailureWhileConnected_isRetriedAutomatically() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(2)
+        e.store.history.value = listOf(1L)
+        e.playback.outcomes[1] = FailureKind.NO_NETWORK
+        e.vm(this)
+        runCurrent()
+        advanceTimeBy(WatchViewModel.PLAYBACK_RECOVERY_DELAYS_MS[0] + 10)
+        runCurrent()
+        assertEquals(1, e.playback.retries)
+        assertTrue(e.playback.state.value is PlaybackState.Playing)
+    }
 }

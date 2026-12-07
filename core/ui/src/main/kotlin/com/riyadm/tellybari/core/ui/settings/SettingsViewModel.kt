@@ -48,6 +48,7 @@ class SettingsViewModel(
     private val epg: EpgRepository,
     private val favorites: FavoritesRepository,
     private val backup: BackupRepository,
+    private val clearImages: suspend () -> Unit = {},
 ) : ViewModel() {
 
     val settings: StateFlow<AppSettings> = settingsRepo.settings
@@ -181,6 +182,13 @@ class SettingsViewModel(
         }
     }
 
+    fun clearImageCache() {
+        viewModelScope.launch {
+            clearImages()
+            _events.send(SettingsEvent.Message(R.string.settings_cache_cleared))
+        }
+    }
+
     /** Sets a new PIN (4 digits). */
     fun setParentalPin(pin: String): Boolean {
         if (!ParentalPin.isValidPin(pin)) return false
@@ -207,7 +215,10 @@ class SettingsViewModel(
 
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
             initializer {
-                SettingsViewModel(graph.settings, graph.channels, graph.playlists, graph.epg, graph.favorites, graph.backup)
+                SettingsViewModel(
+                    graph.settings, graph.channels, graph.playlists, graph.epg, graph.favorites, graph.backup,
+                    clearImages = { graph.clearImageCache() },
+                )
             }
         }
     }
