@@ -99,4 +99,7 @@
     <string name="mobile_turn_off">Turn off</string>
     <string name="mobile_delete_source_detail">Its channels or guide information disappear after the next update.</string>
     <string name="mobile_skip_failed_summary">When you swipe or tap Previous / Next, a channel that does not play moves on after a few seconds. A channel you pick yourself stays.</string>
+    <!-- Live TV with large text on a small phone: the channel information fills the space above Previous / Next; this
+         button under it scrolls the list down to the channels. Shown as "Channel list" with a downward arrow. -->
+    <string name="mobile_show_lineup_description">Scroll down to the channel list</string>
 </resources>

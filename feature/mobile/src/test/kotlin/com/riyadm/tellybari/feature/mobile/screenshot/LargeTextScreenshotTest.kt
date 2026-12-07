@@ -366,6 +366,25 @@ class LargeTextScreenshotTest : ScreenshotHarness() {
         capture("live_tv_small_phone_font20")
     }
 
+    /** The information fills the list: "Channel list ⌄" under it scrolls down to the playing channel. */
+    @Config(qualifiers = SMALL_PHONE)
+    @Test
+    fun liveTv_smallPhone_font20_channelList() {
+        launch(graph(), fontScale = 2.0f)
+        clickDescribed("Scroll down to the channel list")
+        capture("live_tv_small_phone_font20_channel_list")
+    }
+
+    /** The information is scrolled away: after Next the banner on the video names the channel (up to two lines). */
+    @Config(qualifiers = SMALL_PHONE)
+    @Test
+    fun liveTv_smallPhone_font20_nextWithBanner() {
+        launch(graph(), fontScale = 2.0f)
+        clickDescribed("Scroll down to the channel list")
+        clickDescribed("Next channel")
+        capture("live_tv_small_phone_font20_next_banner")
+    }
+
     @Config(qualifiers = SMALL_PHONE)
     @Test
     fun liveTv_simpleMode_smallPhone_font20() {
