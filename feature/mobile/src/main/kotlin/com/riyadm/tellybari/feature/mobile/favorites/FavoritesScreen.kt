@@ -10,6 +10,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -65,6 +66,9 @@ import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.channels.ChannelRow
+import com.riyadm.tellybari.feature.mobile.channels.ChannelRowsFitting
+import com.riyadm.tellybari.feature.mobile.channels.FavoriteToggleWidth
+import com.riyadm.tellybari.feature.mobile.channels.LocalChannelRowLogo
 import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
@@ -171,11 +175,13 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
             .fillMaxSize()
             .padding(start = padding.left.dp, top = padding.top.dp, end = padding.right.dp),
     ) {
-        Row(
+        // Title and actions on one line when they fit; with large text on a narrow phone the actions move to a
+        // second line instead of squeezing the title ("Favorit-es").
+        FlowRow(
             Modifier
                 .fillMaxWidth()
                 .padding(start = Telly.spacing.lg, end = Telly.spacing.sm, top = Telly.spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = stringResource(UiR.string.nav_favorites),
@@ -183,18 +189,21 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
                 color = c.textPrimary,
                 modifier = Modifier
                     .weight(1f)
+                    .padding(end = Telly.spacing.sm)
                     .semantics { heading() },
             )
-            if (channels.size > 1) {
-                MobileButton(
-                    text = stringResource(if (editMode) R.string.mobile_done else R.string.mobile_edit_order),
-                    onClick = { editMode = !editMode },
-                    style = TellyButtonStyle.Quiet,
-                    icon = if (editMode) TellyIcons.Check else TellyIcons.Sort,
-                )
-            }
-            IconButton(onClick = { manageGroups = true }) {
-                Icon(TellyIcons.Edit, contentDescription = stringResource(R.string.mobile_manage_groups))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (channels.size > 1) {
+                    MobileButton(
+                        text = stringResource(if (editMode) R.string.mobile_done else R.string.mobile_edit_order),
+                        onClick = { editMode = !editMode },
+                        style = TellyButtonStyle.Quiet,
+                        icon = if (editMode) TellyIcons.Check else TellyIcons.Sort,
+                    )
+                }
+                IconButton(onClick = { manageGroups = true }) {
+                    Icon(TellyIcons.Edit, contentDescription = stringResource(R.string.mobile_manage_groups))
+                }
             }
         }
         Row(
@@ -243,96 +252,102 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
             if (selectedId == FavoriteGroup.DEFAULT_ID) UiR.string.action_remove_favorite else R.string.mobile_remove_from_group,
         )
         val dragLabel = stringResource(R.string.mobile_drag_handle)
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.xs, bottom = padding.bottom.dp + Telly.spacing.lg),
-        ) {
-            itemsIndexed(order, key = { _, ch -> ch.id }, contentType = { _, _ -> "favorite" }) { index, ch ->
-                val dragging = draggingId == ch.id
-                val actions = buildList {
-                    if (index > 0) add(CustomAccessibilityAction(moveUp) { moveTo(index, index - 1); true })
-                    if (index < order.lastIndex) add(CustomAccessibilityAction(moveDown) { moveTo(index, index + 1); true })
-                    add(CustomAccessibilityAction(removeLabel) { remove(ch); true })
-                }
-                Box(
-                    Modifier
-                        .then(
-                            if (dragging) {
-                                Modifier
-                            } else {
-                                Modifier.animateItem(
-                                    fadeInSpec = null,
-                                    fadeOutSpec = null,
-                                    placementSpec = if (motion.reduced) null else tween(motion.duration(motion.medium)),
-                                )
+        ChannelRowsFitting(trailing = FavoriteToggleWidth * 2 + Telly.spacing.md, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = Telly.spacing.xs,
+                    end = Telly.spacing.xs,
+                    bottom = padding.bottom.dp + Telly.spacing.lg,
+                ),
+            ) {
+                itemsIndexed(order, key = { _, ch -> ch.id }, contentType = { _, _ -> "favorite" }) { index, ch ->
+                    val dragging = draggingId == ch.id
+                    val actions = buildList {
+                        if (index > 0) add(CustomAccessibilityAction(moveUp) { moveTo(index, index - 1); true })
+                        if (index < order.lastIndex) add(CustomAccessibilityAction(moveDown) { moveTo(index, index + 1); true })
+                        add(CustomAccessibilityAction(removeLabel) { remove(ch); true })
+                    }
+                    Box(
+                        Modifier
+                            .then(
+                                if (dragging) {
+                                    Modifier
+                                } else {
+                                    Modifier.animateItem(
+                                        fadeInSpec = null,
+                                        fadeOutSpec = null,
+                                        placementSpec = if (motion.reduced) null else tween(motion.duration(motion.medium)),
+                                    )
+                                },
+                            )
+                            .zIndex(if (dragging) 1f else 0f)
+                            .graphicsLayer { translationY = if (dragging) dragOffset else 0f }
+                            .then(if (dragging) Modifier.background(c.surfaceFocused, RoundedCornerShape(Telly.radius.md)) else Modifier)
+                            .semantics { customActions = actions },
+                    ) {
+                        ChannelRow(
+                            channel = ch,
+                            nowProgram = nowPlaying[ch.id],
+                            playing = ch.id == state.channel?.id,
+                            onClick = { nav.watch(ch, filter) },
+                            onLongClick = { nav.openChannelActions(ch) },
+                            // Edit order: room for the name next to the Move up / Move down / Remove buttons.
+                            showLogo = !editMode && LocalChannelRowLogo.current,
+                            trailingExtra = {
+                                if (editMode) {
+                                    IconButton(onClick = { moveTo(index, index - 1) }, enabled = index > 0) {
+                                        Icon(TellyIcons.ChevronUp, contentDescription = moveUp)
+                                    }
+                                    IconButton(onClick = { moveTo(index, index + 1) }, enabled = index < order.lastIndex) {
+                                        Icon(TellyIcons.ChevronDown, contentDescription = moveDown)
+                                    }
+                                    IconButton(onClick = { remove(ch) }) {
+                                        Icon(TellyIcons.Delete, contentDescription = removeLabel)
+                                    }
+                                } else {
+                                    IconButton(onClick = { remove(ch) }) {
+                                        Icon(
+                                            TellyIcons.Star,
+                                            contentDescription = removeLabel,
+                                            tint = c.favorite,
+                                        )
+                                    }
+                                }
+                                if (order.size > 1 && !editMode) {
+                                    Box(
+                                        Modifier
+                                            .size(48.dp)
+                                            .semantics { contentDescription = dragLabel }
+                                            .pointerInput(ch.id) {
+                                                detectDragGesturesAfterLongPress(
+                                                    onDragStart = {
+                                                        draggingId = ch.id
+                                                        dragOffset = 0f
+                                                    },
+                                                    onDrag = { change, amount ->
+                                                        change.consume()
+                                                        dragOffset += amount.y
+                                                        stepDrag()
+                                                    },
+                                                    onDragEnd = { endDrag() },
+                                                    onDragCancel = { endDrag() },
+                                                )
+                                            }
+                                            // Inner modifier: sees the down first and consumes it, so the row's own
+                                            // tap / long-press (channel actions) never fires for a press on the handle.
+                                            .pointerInput(Unit) {
+                                                awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() }
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(TellyIcons.DragHandle, contentDescription = null, tint = secondaryContentColor())
+                                    }
+                                }
                             },
                         )
-                        .zIndex(if (dragging) 1f else 0f)
-                        .graphicsLayer { translationY = if (dragging) dragOffset else 0f }
-                        .then(if (dragging) Modifier.background(c.surfaceFocused, RoundedCornerShape(Telly.radius.md)) else Modifier)
-                        .semantics { customActions = actions },
-                ) {
-                    ChannelRow(
-                        channel = ch,
-                        nowProgram = nowPlaying[ch.id],
-                        playing = ch.id == state.channel?.id,
-                        onClick = { nav.watch(ch, filter) },
-                        onLongClick = { nav.openChannelActions(ch) },
-                        // Edit order: room for the name next to the Move up / Move down / Remove buttons.
-                        showLogo = !editMode,
-                        trailingExtra = {
-                            if (editMode) {
-                                IconButton(onClick = { moveTo(index, index - 1) }, enabled = index > 0) {
-                                    Icon(TellyIcons.ChevronUp, contentDescription = moveUp)
-                                }
-                                IconButton(onClick = { moveTo(index, index + 1) }, enabled = index < order.lastIndex) {
-                                    Icon(TellyIcons.ChevronDown, contentDescription = moveDown)
-                                }
-                                IconButton(onClick = { remove(ch) }) {
-                                    Icon(TellyIcons.Delete, contentDescription = removeLabel)
-                                }
-                            } else {
-                                IconButton(onClick = { remove(ch) }) {
-                                    Icon(
-                                        TellyIcons.Star,
-                                        contentDescription = removeLabel,
-                                        tint = c.favorite,
-                                    )
-                                }
-                            }
-                            if (order.size > 1 && !editMode) {
-                                Box(
-                                    Modifier
-                                        .size(48.dp)
-                                        .semantics { contentDescription = dragLabel }
-                                        .pointerInput(ch.id) {
-                                            detectDragGesturesAfterLongPress(
-                                                onDragStart = {
-                                                    draggingId = ch.id
-                                                    dragOffset = 0f
-                                                },
-                                                onDrag = { change, amount ->
-                                                    change.consume()
-                                                    dragOffset += amount.y
-                                                    stepDrag()
-                                                },
-                                                onDragEnd = { endDrag() },
-                                                onDragCancel = { endDrag() },
-                                            )
-                                        }
-                                        // Inner modifier: sees the down first and consumes it, so the row's own
-                                        // tap / long-press (channel actions) never fires for a press on the handle.
-                                        .pointerInput(Unit) {
-                                            awaitEachGesture { awaitFirstDown(requireUnconsumed = false).consume() }
-                                        },
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(TellyIcons.DragHandle, contentDescription = null, tint = secondaryContentColor())
-                                }
-                            }
-                        },
-                    )
+                    }
                 }
             }
         }

@@ -1,6 +1,5 @@
 package com.riyadm.tellybari.feature.mobile.live
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,10 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -59,6 +54,7 @@ import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.channels.FavoriteToggle
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.fadeScrollEnd
 import com.riyadm.tellybari.feature.mobile.common.guideZone
 import com.riyadm.tellybari.feature.mobile.common.isLargeText
 import com.riyadm.tellybari.feature.mobile.common.minutesLeft
@@ -116,7 +112,7 @@ fun CurrentChannelCard(
             onToggleFavorite = onToggleFavorite,
             modifier = Modifier
                 .weight(1f, fill = false)
-                .fadeWhenMoreBelow(scroll)
+                .fadeScrollEnd(scroll, vertical = true)
                 .verticalScroll(scroll),
         )
         ChannelCardButtons(
@@ -435,27 +431,6 @@ private const val SAMPLE_MINUTES_LEFT = 60
 
 /** [MobileButton] in the large size is at least this tall (dp). */
 private const val LARGE_BUTTON_MIN_HEIGHT = 56f
-
-/**
- * Fades the bottom of a scrolling area into the background while there is more below, so a line cut by the edge
- * reads as "scroll for more" rather than as text running into what follows.
- */
-@Composable
-private fun Modifier.fadeWhenMoreBelow(scroll: ScrollState): Modifier {
-    val background = Telly.colors.background
-    val fade = Telly.spacing.xl
-    return drawWithContent {
-        drawContent()
-        if (scroll.canScrollForward) {
-            val h = fade.toPx().coerceAtMost(size.height)
-            drawRect(
-                brush = Brush.verticalGradient(listOf(background.copy(alpha = 0f), background), startY = size.height - h, endY = size.height),
-                topLeft = Offset(0f, size.height - h),
-                size = Size(size.width, h),
-            )
-        }
-    }
-}
 
 /** Informational playlist notes as badges with text (never colour alone). */
 @Composable

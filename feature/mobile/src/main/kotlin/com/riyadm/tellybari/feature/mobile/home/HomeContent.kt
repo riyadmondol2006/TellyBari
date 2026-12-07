@@ -50,6 +50,8 @@ import com.riyadm.tellybari.feature.mobile.channels.FacetKind
 import com.riyadm.tellybari.feature.mobile.channels.FacetPickerSheet
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.isLargeText
+import com.riyadm.tellybari.feature.mobile.common.textScale
 import com.riyadm.tellybari.feature.mobile.layout.MobileTab
 
 private const val CHIP_PREVIEW = 12
@@ -189,17 +191,33 @@ private fun ContinueCard(channel: Channel, onWatch: () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = Telly.spacing.lg),
     ) {
-        Row(
-            Modifier.padding(Telly.spacing.lg),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
-        ) {
-            ChannelLogo(url = channel.logoUrl, name = channel.name, size = 64.dp, plate = ChannelLogoPlate.Light)
-            Column(Modifier.weight(1f)) {
-                ChannelNumberBadge(channel.number, emphasized = true)
-                Text(channel.name, style = Telly.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        val identity = @Composable { m: Modifier ->
+            Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg)) {
+                ChannelLogo(url = channel.logoUrl, name = channel.name, size = 64.dp, plate = ChannelLogoPlate.Light)
+                Column(Modifier.weight(1f)) {
+                    ChannelNumberBadge(channel.number, emphasized = true)
+                    Text(channel.name, style = Telly.type.title, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
             }
-            MobileButton(text = stringResource(UiR.string.action_watch), onClick = onWatch, icon = TellyIcons.Play)
+        }
+        val watch = @Composable { m: Modifier ->
+            MobileButton(text = stringResource(UiR.string.action_watch), onClick = onWatch, icon = TellyIcons.Play, modifier = m)
+        }
+        if (isLargeText()) {
+            // Large text: the button goes under the name, so the name is not squeezed into a narrow column.
+            Column(Modifier.padding(Telly.spacing.lg), verticalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
+                identity(Modifier.fillMaxWidth())
+                watch(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(
+                Modifier.padding(Telly.spacing.lg),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
+            ) {
+                identity(Modifier.weight(1f))
+                watch(Modifier)
+            }
         }
     }
 }
@@ -211,7 +229,8 @@ private fun ChannelRail(channels: List<Channel>, onWatch: (Channel) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
     ) {
         items(channels, key = { it.id }) { ch ->
-            TellyCard(onClick = { onWatch(ch) }, modifier = Modifier.width(120.dp)) {
+            // Wider with the text size, so names wrap between words instead of being cut.
+            TellyCard(onClick = { onWatch(ch) }, modifier = Modifier.width(120.dp * textScale().coerceIn(1f, 2f))) {
                 Column(
                     Modifier.padding(Telly.spacing.md),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -222,7 +241,7 @@ private fun ChannelRail(channels: List<Channel>, onWatch: (Channel) -> Unit) {
                     Text(
                         ch.name,
                         style = Telly.type.caption,
-                        maxLines = 2,
+                        maxLines = 3,
                         textAlign = TextAlign.Center,
                         overflow = TextOverflow.Ellipsis,
                     )

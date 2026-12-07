@@ -179,7 +179,8 @@ fun MobileListItem(
     enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     headlineMaxLines: Int = 2,
-    supportingMaxLines: Int = 3,
+    // Large text wraps explanations onto more lines ("Needs the PIN…" must not be cut).
+    supportingMaxLines: Int = if (textScale() >= 1.3f) 6 else 3,
     dimmed: Boolean = false,
     supportingIcon: ImageVector? = null,
     meta: String? = null,

@@ -123,85 +123,91 @@ fun ChannelsScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, belowCo
             )
             if (!searching) filters(Modifier.padding(vertical = Telly.spacing.sm))
         }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.xs, bottom = padding.bottom.dp + Telly.spacing.lg),
-        ) {
-            if (searching) {
-                when {
-                    results.searching -> item(key = "searching") {
-                        TellyLoadingIndicator(modifier = Modifier.padding(Telly.spacing.xl))
+        ChannelRowsFitting(trailing = FavoriteToggleWidth, modifier = Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = Telly.spacing.xs,
+                    end = Telly.spacing.xs,
+                    bottom = padding.bottom.dp + Telly.spacing.lg,
+                ),
+            ) {
+                if (searching) {
+                    when {
+                        results.searching -> item(key = "searching") {
+                            TellyLoadingIndicator(modifier = Modifier.padding(Telly.spacing.xl))
+                        }
+                        results.results.isEmpty() -> item(key = "none") {
+                            Text(
+                                text = stringResource(UiR.string.search_no_results, query.trim()),
+                                style = Telly.type.body,
+                                color = Telly.colors.textSecondary,
+                                modifier = Modifier
+                                    .padding(Telly.spacing.xl)
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
+                        else -> item(key = "count") {
+                            Text(
+                                text = resources.getQuantityString(UiR.plurals.channel_count, results.results.size, results.results.size),
+                                style = Telly.type.caption,
+                                color = Telly.colors.textSecondary,
+                                modifier = Modifier
+                                    .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.sm)
+                                    .semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                        }
                     }
-                    results.results.isEmpty() -> item(key = "none") {
-                        Text(
-                            text = stringResource(UiR.string.search_no_results, query.trim()),
-                            style = Telly.type.body,
-                            color = Telly.colors.textSecondary,
-                            modifier = Modifier
-                                .padding(Telly.spacing.xl)
-                                .semantics { liveRegion = LiveRegionMode.Polite },
+                    items(results.results, key = { it.id }, contentType = { "channel" }) { channel ->
+                        ChannelRow(
+                            channel = channel,
+                            nowProgram = nowPlaying[channel.id],
+                            playing = channel.id == currentId,
+                            onClick = {
+                                focus.clearFocus()
+                                nav.watch(channel, null)
+                            },
+                            onLongClick = { nav.openChannelActions(channel) },
+                            onToggleFavorite = { vm.toggleFavorite(channel) },
                         )
                     }
-                    else -> item(key = "count") {
-                        Text(
-                            text = resources.getQuantityString(UiR.plurals.channel_count, results.results.size, results.results.size),
-                            style = Telly.type.caption,
-                            color = Telly.colors.textSecondary,
-                            modifier = Modifier
-                                .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.sm)
-                                .semantics { liveRegion = LiveRegionMode.Polite },
+                } else {
+                    item(key = "header", contentType = "header") {
+                        SectionHeader(
+                            title = filterLabel(filter, groupName),
+                            supporting = lineup.size.takeIf { it > 0 }?.let { n ->
+                                resources.getQuantityString(UiR.plurals.channel_count, n, n)
+                            },
+                            modifier = Modifier.padding(horizontal = Telly.spacing.md),
                         )
                     }
-                }
-                items(results.results, key = { it.id }, contentType = { "channel" }) { channel ->
-                    ChannelRow(
-                        channel = channel,
-                        nowProgram = nowPlaying[channel.id],
-                        playing = channel.id == currentId,
-                        onClick = {
-                            focus.clearFocus()
-                            nav.watch(channel, null)
-                        },
-                        onLongClick = { nav.openChannelActions(channel) },
-                        onToggleFavorite = { vm.toggleFavorite(channel) },
-                    )
-                }
-            } else {
-                item(key = "header", contentType = "header") {
-                    SectionHeader(
-                        title = filterLabel(filter, groupName),
-                        supporting = lineup.size.takeIf { it > 0 }?.let { n ->
-                            resources.getQuantityString(UiR.plurals.channel_count, n, n)
-                        },
-                        modifier = Modifier.padding(horizontal = Telly.spacing.md),
-                    )
-                }
-                if (lineup.isEmpty()) {
-                    item(key = "empty") {
-                        Text(
-                            text = stringResource(
-                                when (filter) {
-                                    is ChannelFilter.Favorites -> UiR.string.favorites_empty
-                                    ChannelFilter.Recent -> UiR.string.recent_empty
-                                    else -> UiR.string.list_empty
-                                },
-                            ),
-                            style = Telly.type.body,
-                            color = Telly.colors.textSecondary,
-                            modifier = Modifier.padding(Telly.spacing.xl),
+                    if (lineup.isEmpty()) {
+                        item(key = "empty") {
+                            Text(
+                                text = stringResource(
+                                    when (filter) {
+                                        is ChannelFilter.Favorites -> UiR.string.favorites_empty
+                                        ChannelFilter.Recent -> UiR.string.recent_empty
+                                        else -> UiR.string.list_empty
+                                    },
+                                ),
+                                style = Telly.type.body,
+                                color = Telly.colors.textSecondary,
+                                modifier = Modifier.padding(Telly.spacing.xl),
+                            )
+                        }
+                    }
+                    items(lineup, key = { it.id }, contentType = { "channel" }) { channel ->
+                        ChannelRow(
+                            channel = channel,
+                            nowProgram = nowPlaying[channel.id],
+                            playing = channel.id == currentId,
+                            onClick = { nav.watch(channel, filter) },
+                            onLongClick = { nav.openChannelActions(channel) },
+                            onToggleFavorite = { vm.toggleFavorite(channel) },
                         )
                     }
-                }
-                items(lineup, key = { it.id }, contentType = { "channel" }) { channel ->
-                    ChannelRow(
-                        channel = channel,
-                        nowProgram = nowPlaying[channel.id],
-                        playing = channel.id == currentId,
-                        onClick = { nav.watch(channel, filter) },
-                        onLongClick = { nav.openChannelActions(channel) },
-                        onToggleFavorite = { vm.toggleFavorite(channel) },
-                    )
                 }
             }
         }

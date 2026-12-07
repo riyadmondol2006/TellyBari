@@ -35,10 +35,13 @@ import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.channels.ChannelRow
+import com.riyadm.tellybari.feature.mobile.channels.ChannelRowsFitting
+import com.riyadm.tellybari.feature.mobile.channels.FavoriteToggleWidth
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
 import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
 import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
 import com.riyadm.tellybari.feature.mobile.common.KeepItemVisible
+import com.riyadm.tellybari.feature.mobile.common.fadeScrollEnd
 import com.riyadm.tellybari.feature.mobile.home.HomeContent
 import com.riyadm.tellybari.feature.mobile.layout.MobileGeometry
 import com.riyadm.tellybari.feature.mobile.layout.MobileTab
@@ -88,11 +91,13 @@ fun LiveTvScreen(vm: WatchViewModel, settingsVm: SettingsViewModel, geometry: Mo
                 val cardMax = maxHeight * CardFit.SIDE_MAX_FRACTION
                 Column(Modifier.fillMaxSize()) {
                     if (!stacked) Card(vm, channel, nav, Modifier.heightIn(max = cardMax))
+                    val actionsScroll = rememberScrollState()
                     Column(
                         Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .verticalScroll(rememberScrollState())
+                            .then(if (stacked) Modifier.fadeScrollEnd(actionsScroll, vertical = true) else Modifier)
+                            .verticalScroll(actionsScroll)
                             .padding(bottom = if (stacked) 0.dp else pad.bottom.dp),
                     ) {
                         if (stacked) CardInfo(vm, channel)
@@ -275,42 +280,51 @@ private fun LineupList(
     KeepItemVisible(listState, trigger = currentId to filter, hold = { holdAtTop && listState.firstVisibleItemIndex == 0 }) {
         lineup.indexOfFirst { it.id == currentId }.takeIf { it >= 0 }?.plus(headerCount)
     }
-    LazyColumn(state = listState, contentPadding = contentPadding, modifier = modifier.fillMaxSize()) {
-        if (info != null) item(key = "info", contentType = "info") { info() }
-        if (actions != null) item(key = "actions", contentType = "actions") { actions() }
-        item(key = "filters", contentType = "filters") {
-            LineupFilterRow(
-                filter = filter,
-                facets = FilterFacets(categories, countries, languages, groups),
-                onFilter = vm::setLineupFilter,
-                modifier = Modifier.padding(vertical = Telly.spacing.sm),
-            )
-        }
-        items(lineup, key = { it.id }, contentType = { "channel" }) { channel ->
-            ChannelRow(
-                channel = channel,
-                nowProgram = nowPlaying[channel.id],
-                playing = channel.id == currentId,
-                onClick = { vm.tune(channel, filter) },
-                onLongClick = { nav.openChannelActions(channel) },
-                onToggleFavorite = { vm.toggleFavorite(channel) },
-                modifier = Modifier.padding(horizontal = Telly.spacing.xs),
-            )
-        }
-        if (lineup.isEmpty()) {
-            item(key = "empty", contentType = "empty") {
-                Text(
-                    text = stringResource(
-                        when (filter) {
-                            is ChannelFilter.Favorites -> UiR.string.favorites_empty
-                            ChannelFilter.Recent -> UiR.string.recent_empty
-                            else -> UiR.string.list_empty
-                        },
-                    ),
-                    style = Telly.type.body,
-                    color = Telly.colors.textSecondary,
-                    modifier = Modifier.padding(Telly.spacing.xl),
+    ChannelRowsFitting(trailing = FavoriteToggleWidth, modifier = modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            contentPadding = contentPadding,
+            // Stacked card: the list ends at the pinned Previous / Next; fade a row cut by that edge.
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (info != null) Modifier.fadeScrollEnd(listState, vertical = true) else Modifier),
+        ) {
+            if (info != null) item(key = "info", contentType = "info") { info() }
+            if (actions != null) item(key = "actions", contentType = "actions") { actions() }
+            item(key = "filters", contentType = "filters") {
+                LineupFilterRow(
+                    filter = filter,
+                    facets = FilterFacets(categories, countries, languages, groups),
+                    onFilter = vm::setLineupFilter,
+                    modifier = Modifier.padding(vertical = Telly.spacing.sm),
                 )
+            }
+            items(lineup, key = { it.id }, contentType = { "channel" }) { channel ->
+                ChannelRow(
+                    channel = channel,
+                    nowProgram = nowPlaying[channel.id],
+                    playing = channel.id == currentId,
+                    onClick = { vm.tune(channel, filter) },
+                    onLongClick = { nav.openChannelActions(channel) },
+                    onToggleFavorite = { vm.toggleFavorite(channel) },
+                    modifier = Modifier.padding(horizontal = Telly.spacing.xs),
+                )
+            }
+            if (lineup.isEmpty()) {
+                item(key = "empty", contentType = "empty") {
+                    Text(
+                        text = stringResource(
+                            when (filter) {
+                                is ChannelFilter.Favorites -> UiR.string.favorites_empty
+                                ChannelFilter.Recent -> UiR.string.recent_empty
+                                else -> UiR.string.list_empty
+                            },
+                        ),
+                        style = Telly.type.body,
+                        color = Telly.colors.textSecondary,
+                        modifier = Modifier.padding(Telly.spacing.xl),
+                    )
+                }
             }
         }
     }
