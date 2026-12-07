@@ -130,7 +130,8 @@ fun TvTextField(
         }
     }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
+    // Room between the label and the field for the focused field's ring, so the ring never runs over the label.
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Telly.focus.outset + Telly.spacing.xxs)) {
         Text(text = label, style = labelStyle, color = c.textSecondary)
         if (!editing) {
             TellyTvSurface(
@@ -221,8 +222,12 @@ fun TvTextField(
         } else if (wasEditing) {
             wasEditing = false
             keyboard?.hide()
-            awaitFrame()
-            outer.tryRequestFocus()
+            // The field row comes back in place of the text field (and the screen may relayout around it): retry for a few
+            // frames, so focus is visibly on the field again — never nowhere (TV review 5, L1).
+            for (attempt in 0 until FOCUS_ATTEMPTS) {
+                awaitFrame()
+                if (outer.tryRequestFocus()) break
+            }
             if (pendingSubmit) {
                 pendingSubmit = false
                 awaitFrame()
@@ -231,3 +236,5 @@ fun TvTextField(
         }
     }
 }
+
+private const val FOCUS_ATTEMPTS = 8
