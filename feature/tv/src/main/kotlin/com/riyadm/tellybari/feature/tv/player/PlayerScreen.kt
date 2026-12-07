@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +42,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -118,6 +122,7 @@ fun PlayerScreen(
     onExit: () -> Unit,
 ) {
     val resources = LocalResources.current
+    val density = LocalDensity.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
@@ -447,8 +452,12 @@ fun PlayerScreen(
             visible = active && !startupVisible && player.overlay == PlayerOverlay.SIDEBAR,
             enter = slideInHorizontally(tween(motion.duration(motion.slow), easing = motion.enter)) { -it },
             exit = slideOutHorizontally(tween(motion.duration(motion.medium), easing = motion.exit)) { -it },
-            modifier = Modifier.align(Alignment.CenterStart),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                // Toasts ("Removed from Favorites") go beside the list, never over its rows or footer.
+                .onGloballyPositioned { toast.reservedStart = with(density) { it.boundsInRoot().right.toDp() } },
         ) {
+            DisposableEffect(Unit) { onDispose { toast.reservedStart = 0.dp } }
             SidebarHost(
                 vm = vm,
                 player = player,
@@ -467,8 +476,11 @@ fun PlayerScreen(
             visible = active && !startupVisible && player.overlay == PlayerOverlay.QUICK_ACTIONS,
             enter = slideInHorizontally(tween(motion.duration(motion.slow), easing = motion.enter)) { it },
             exit = slideOutHorizontally(tween(motion.duration(motion.medium), easing = motion.exit)) { it },
-            modifier = Modifier.align(Alignment.CenterEnd),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .onGloballyPositioned { toast.reservedEnd = with(density) { (screenWidth.toPx() - it.boundsInRoot().left).toDp() } },
         ) {
+            DisposableEffect(Unit) { onDispose { toast.reservedEnd = 0.dp } }
             QuickActionsHost(
                 vm = vm,
                 settingsVm = settingsVm,

@@ -41,6 +41,14 @@ class TvToastState {
     internal val token: Long get() = serial
     internal var durationMs = DEFAULT_DURATION_MS
 
+    /**
+     * Width taken by a panel along the start edge (the channel list) or the end edge (Options), measured from that
+     * screen edge. While one is open toasts are placed in the rest of the screen, so they never cover its rows or
+     * footer. Panels set it while shown and reset it to 0 when they close.
+     */
+    var reservedStart by mutableStateOf(0.dp)
+    var reservedEnd by mutableStateOf(0.dp)
+
     fun show(message: String, durationMs: Long = DEFAULT_DURATION_MS) {
         text = message
         this.durationMs = durationMs
@@ -61,7 +69,9 @@ fun rememberTvToastState(): TvToastState = remember { TvToastState() }
 
 /**
  * Bottom-centre toast inside the TV safe area, in large type on a solid outlined panel: never over a screen's title,
- * readable over any video. Never takes focus. Announced politely to screen readers.
+ * readable over any video. Never takes focus. Announced politely to screen readers. While a side panel is open
+ * ([TvToastState.reservedStart] / [TvToastState.reservedEnd]) it is centred in the space beside the panel instead, so
+ * the panel's rows and footer stay readable.
  */
 @Composable
 fun TvToastHost(state: TvToastState, modifier: Modifier = Modifier) {
@@ -75,10 +85,14 @@ fun TvToastHost(state: TvToastState, modifier: Modifier = Modifier) {
         delay(state.durationMs)
         state.dismiss()
     }
+    val safe = Telly.spacing.tvSafeHorizontal
+    val gap = Telly.spacing.lg
+    val start = if (state.reservedStart > 0.dp) maxOf(safe, state.reservedStart + gap) else safe
+    val end = if (state.reservedEnd > 0.dp) maxOf(safe, state.reservedEnd + gap) else safe
     Box(
         modifier
             .fillMaxWidth()
-            .padding(bottom = Telly.spacing.tvSafeVertical, start = Telly.spacing.tvSafeHorizontal, end = Telly.spacing.tvSafeHorizontal),
+            .padding(bottom = Telly.spacing.tvSafeVertical, start = start, end = end),
         contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
