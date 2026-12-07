@@ -1,33 +1,12 @@
 package com.riyadm.tellybari.feature.mobile.screenshot
 
 import android.Manifest
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onFirst
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
-import com.github.takahirom.roborazzi.RoborazziOptions
-import com.github.takahirom.roborazzi.captureRoboImage
-import com.github.takahirom.roborazzi.captureScreenRoboImage
-import com.riyadm.tellybari.core.designsystem.theme.TellyBariTheme
-import com.riyadm.tellybari.core.model.AppSettings
-import com.riyadm.tellybari.core.model.MotionPreference
 import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.StartupBehavior
 import com.riyadm.tellybari.feature.mobile.MobileApp
-import com.riyadm.tellybari.feature.mobile.player.LocalVideoEnabled
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,9 +14,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowLooper
-import java.util.TimeZone
-import java.util.concurrent.TimeUnit
 
 /**
  * Renders the real [MobileApp] (all ViewModels, real layout) against [FakeGraph] with synthetic data, at Pixel-6
@@ -54,69 +30,8 @@ import java.util.concurrent.TimeUnit
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], application = TestApp::class, qualifiers = MobileScreenshotTest.PHONE)
-class MobileScreenshotTest {
-    @get:Rule
-    val compose = createComposeRule()
-
-    @Before
-    fun fixTimeZone() {
-        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
-    }
-
-    private fun launch(graph: FakeGraph, fontScale: Float = 1f) {
-        RuntimeEnvironment.setFontScale(fontScale)
-        TestApp.current = graph
-        compose.setContent {
-            val settings by graph.settings.settings.collectAsState()
-            CompositionLocalProvider(LocalVideoEnabled provides false) {
-                TellyBariTheme(settings = settings, isTv = false) { MobileApp() }
-            }
-        }
-        settle()
-    }
-
-    private fun settle() {
-        repeat(6) {
-            ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(300)
-        }
-        compose.waitForIdle()
-    }
-
-    private fun openTab(label: String) {
-        compose.onNode(hasText(label) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
-        settle()
-    }
-
-    private fun capture(name: String) =
-        compose.onRoot().captureRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
-
-    /** Whole screen, including sheet/dialog windows. */
-    @OptIn(ExperimentalRoborazziApi::class)
-    private fun captureScreen(name: String) = captureScreenRoboImage("src/test/screenshots/$name.png", roborazziOptions = Options)
-
-    private fun click(text: String) {
-        compose.onAllNodes(hasText(text)).onFirst().performClick()
-        settle()
-    }
-
-    /** A row of a settings page (a scrolling column): scroll it into view first. */
-    private fun clickRow(text: String) {
-        compose.onAllNodes(hasText(text)).onFirst().performScrollTo().performClick()
-        settle()
-    }
-
-    /** A channel in the Live TV lineup (a lazy list): bring it on screen, then tap it. */
-    private fun tapLineupChannel(name: String) {
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(name))
-        settle()
-        click(name)
-    }
-
-    private fun graph(settings: AppSettings = Deterministic, history: List<Long> = listOf(1, 2), failing: Set<Long> = emptySet()) =
-        FakeGraph(settings = settings, historyIds = history, failingChannelIds = failing)
-
+@Config(sdk = [36], application = TestApp::class, qualifiers = ScreenshotHarness.PHONE)
+class MobileScreenshotTest : ScreenshotHarness() {
     @Test
     fun liveTv_phone() {
         launch(graph())
@@ -409,15 +324,5 @@ class MobileScreenshotTest {
         settle()
         click("Remind me")
         captureScreen("reminder_set_phone")
-    }
-
-    companion object {
-        const val PHONE = "w411dp-h914dp-xxhdpi"
-        const val PHONE_LANDSCAPE = "w914dp-h411dp-land-xxhdpi"
-        const val TABLET_LANDSCAPE = "w1280dp-h800dp-land-xhdpi"
-        private val Deterministic = AppSettings(motion = MotionPreference.REDUCED)
-
-        /** Up to 2 % of pixels may differ (clock labels in the guide, banner and cards). */
-        private val Options = RoborazziOptions(compareOptions = RoborazziOptions.CompareOptions(changeThreshold = 0.02f))
     }
 }
