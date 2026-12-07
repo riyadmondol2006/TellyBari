@@ -228,7 +228,7 @@ class LargeTextScreenshotTest : ScreenshotHarness() {
     fun settingsAppearance_phone_font20() = settingsPage("Appearance", "settings_appearance_phone_font20")
 
     @Test
-    fun settingsAccessibility_phone_font20() = settingsPage("Accessibility", "settings_accessibility_phone_font20")
+    fun settingsAccessibility_phone_font20() = settingsPage("Easier to see and use", "settings_accessibility_phone_font20")
 
     @Test
     fun settingsGestures_phone_font20() = settingsPage("Touch gestures", "settings_gestures_phone_font20")

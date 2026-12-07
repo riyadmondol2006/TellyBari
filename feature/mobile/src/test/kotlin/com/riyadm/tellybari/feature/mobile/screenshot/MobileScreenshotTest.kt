@@ -315,7 +315,7 @@ class MobileScreenshotTest : ScreenshotHarness() {
         assertNoBengaliDigits()
         Espresso.pressBack()
         settle()
-        clickRow("প্লেব্যাক")
+        clickRow("ভিডিও চালানো")
         assertNoBengaliDigits()
     }
 
@@ -323,7 +323,7 @@ class MobileScreenshotTest : ScreenshotHarness() {
     fun accessibility_simpleMode_phone() {
         launch(graph(settings = Deterministic.copy(simpleMode = true)))
         openTab("More")
-        clickRow("Accessibility")
+        clickRow("Easier to see and use")
         capture("accessibility_simple_mode_phone")
     }
 

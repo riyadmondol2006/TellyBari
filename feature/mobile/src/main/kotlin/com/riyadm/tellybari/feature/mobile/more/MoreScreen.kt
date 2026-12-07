@@ -122,7 +122,13 @@ private fun MoreRoot(s: SettingsContext) {
         if (!hideTechnical) section(UiR.string.settings_section_playback, TellyIcons.Play, MoreRoute.PLAYBACK)
         section(UiR.string.settings_section_channels, TellyIcons.ChannelList, MoreRoute.CHANNELS)
         section(UiR.string.settings_section_appearance, TellyIcons.Tv, MoreRoute.APPEARANCE)
-        section(UiR.string.settings_section_accessibility, TellyIcons.Accessibility, MoreRoute.ACCESSIBILITY)
+        // Plain name for viewers ("Easier to see and use"), the technical word underneath for those who look for it.
+        ActionRow(
+            stringResource(UiR.string.settings_section_easier),
+            summary = stringResource(UiR.string.settings_section_easier_summary),
+            icon = TellyIcons.Accessibility,
+            onClick = { s.nav.push(MoreRoute.ACCESSIBILITY) },
+        )
         section(UiR.string.settings_section_gestures, TellyIcons.Tune, MoreRoute.GESTURES)
         section(UiR.string.settings_section_guide, TellyIcons.Guide, MoreRoute.GUIDE)
         section(UiR.string.settings_section_parental, TellyIcons.Lock, MoreRoute.PARENTAL)

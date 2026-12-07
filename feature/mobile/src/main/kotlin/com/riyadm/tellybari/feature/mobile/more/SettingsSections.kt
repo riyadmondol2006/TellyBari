@@ -464,10 +464,10 @@ fun AppearanceSettings(s: SettingsContext) {
 @Composable
 fun AccessibilitySettings(s: SettingsContext) {
     val st = s.settings
-    SettingsPage(stringResource(UiR.string.settings_section_accessibility), s.padding, onBack = { s.nav.pop() }) {
+    SettingsPage(stringResource(UiR.string.settings_section_easier), s.padding, onBack = { s.nav.pop() }) {
         SwitchRow(
             title = stringResource(UiR.string.settings_simple_mode),
-            summary = stringResource(UiR.string.settings_simple_mode_summary),
+            summary = stringResource(UiR.string.settings_simple_mode_summary_zapping),
             checked = st.simpleMode,
             onChange = { v -> s.update { it.copy(simpleMode = v) } },
         )
