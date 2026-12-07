@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.view.KeyEvent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -56,14 +58,17 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -78,7 +83,6 @@ import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
 import com.riyadm.tellybari.core.designsystem.component.rememberTellyFocusIndication
-import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.component.tellyFocusIndicator
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
@@ -92,7 +96,10 @@ import com.riyadm.tellybari.core.ui.guide.GuideViewModel
 import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
+import com.riyadm.tellybari.feature.tv.components.KeyHint
+import com.riyadm.tellybari.feature.tv.components.KeyHintItem
 import com.riyadm.tellybari.feature.tv.components.TvDialog
+import com.riyadm.tellybari.feature.tv.components.backCloseHint
 import com.riyadm.tellybari.feature.tv.components.TvScreen
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
 import com.riyadm.tellybari.feature.tv.components.rememberNowMillis
@@ -108,7 +115,10 @@ import com.riyadm.tellybari.feature.tv.R as TvR
 private val ChannelColumnWidth = 260.dp
 private val COMPACT_GUIDE_HEIGHT = 300.dp
 private val CLOCK_MIN_WIDTH = 800.dp
-private val RowHeight = 72.dp
+/** Rows never get lower than this, whatever the type. */
+private val MinRowHeight = 56.dp
+/** Above and below a programme's two lines inside its cell. */
+private val CellPaddingV = 2.dp
 private val MinSlotWidth = 170.dp
 
 /**
@@ -158,7 +168,6 @@ fun TvGuide(
         add(state.filter)
     }.distinct()
     var choosingFilter by remember { mutableStateOf(false) }
-    val dayLabel = dayLabel(state, times)
     val context = LocalContext.current
     var details by remember { mutableStateOf<Pair<Channel, Program>?>(null) }
     val gridFocus = remember { FocusRequester() }
@@ -169,12 +178,10 @@ fun TvGuide(
     // On a 640 dp canvas the title, the list button and a clock do not fit in one header row: the clock goes (the
     // time row and the "now" line still say what time it is) so the title is never cut short.
     val showClock = maxWidth >= CLOCK_MIN_WIDTH
-    // Simple Mode and Extra large text: no subtitle (the list button names the list, the summary line names the day),
-    // so at least four channel rows fit under the larger type (TV review 4, M3).
-    val compactGuide = compactGuide()
+    // No subtitle: the list button names the list and the summary names the day when it is not today, so four whole
+    // channel rows fit (TV review 4 M3 for Simple Mode, TV review 5 H at Normal text).
     TvScreen(
         title = stringResource(R.string.guide_title),
-        subtitle = if (compactGuide) null else filterLabel(state.filter) + " · " + dayLabel,
         onBack = onBack,
         actions = {
             if (state.refreshing) {
@@ -183,14 +190,17 @@ fun TvGuide(
                     Text(text = stringResource(R.string.guide_loading), style = Telly.type.caption, color = Telly.colors.textSecondary)
                 }
             }
-            // Which channels the guide lists; OK opens the choice. Up from the day buttons reaches it.
+            // Which channels the guide lists; OK opens the choice. Up from the day buttons reaches it; Down returns to the
+            // programme that was focused in the grid.
             TellyButton(
                 filterLabel(state.filter),
                 onClick = { choosingFilter = true },
                 style = TellyButtonStyle.Secondary,
                 size = TellyButtonSize.Regular,
                 icon = if (state.filter is ChannelFilter.Favorites) TellyIcons.Star else TellyIcons.ChannelList,
-                modifier = Modifier.focusRequester(filterButton),
+                modifier = Modifier
+                    .focusRequester(filterButton)
+                    .focusProperties { down = gridFocus },
             )
             // Room between the list button's focus ring (scaled) and the clock.
             if (showClock) {
@@ -264,16 +274,6 @@ private fun programDay(startMillis: Long, nowMillis: Long, times: TvTimeFormat):
 }
 
 @Composable
-private fun dayLabel(state: GuideUiState, times: TvTimeFormat): String {
-    val delta = times.dayDelta(state.nowMillis, state.windowStart)
-    return when (delta) {
-        0L -> stringResource(R.string.guide_today)
-        1L -> stringResource(R.string.guide_tomorrow)
-        else -> times.weekday(state.windowStart) + ", " + times.date(state.windowStart)
-    }
-}
-
-@Composable
 private fun GuideBody(
     state: GuideUiState,
     times: TvTimeFormat,
@@ -293,21 +293,15 @@ private fun GuideBody(
     var anchor by rememberSaveable { mutableLongStateOf(state.nowMillis) }
     var positionedFor by rememberSaveable { mutableStateOf<String?>(null) }
     var okDown by remember { mutableStateOf(false) }
+    // How many whole rows fit (measured below); the grid shows exactly that many, never a sliced one (TV review 5 H).
+    var visibleRows by remember { mutableIntStateOf(4) }
     val listState = rememberLazyListState()
     val current by rememberUpdatedState(state)
 
-    // Start on the playing channel at the current time, once per list: when the guide opens and whenever the viewer
-    // picks another list. A list without the playing channel (a channel hidden while it does not work) starts at the
-    // nearest number, never simply at the top. Waits for the rows that belong to the chosen list.
-    LaunchedEffect(ready, state.filter, state.channelsFilter, state.channels) {
-        if (!ready || state.channels.isEmpty() || state.channelsFilter != state.filter) return@LaunchedEffect
-        val key = state.filter.toString()
-        if (positionedFor == key) return@LaunchedEffect
-        positionedFor = key
-        cursorRow = GuideLayout.startRow(state.channels, playingChannelId, playingChannelNumber)
-        anchor = state.nowMillis
-        listState.scrollToItem((cursorRow - 2).coerceAtLeast(0))
-    }
+    // Back in the grid goes to the day and list buttons, keeping the grid's position (Down comes back to the same
+    // programme); Back there closes the guide (TvScreen). The same model as the channel list's search bar (D30, D43).
+    BackHandler(enabled = gridFocused) { nowButton.tryRequestFocus() }
+
     LaunchedEffect(Unit) {
         repeat(8) {
             awaitFrame()
@@ -327,13 +321,11 @@ private fun GuideBody(
     val cursorAnchor = GuideLayout.clampAnchor(anchor, state.windowStart, span)
     val cursorCell = cursorChannel?.let { GuideLayout.cellAt(GuideLayout.cells(state.programs[it.id], state.windowStart, state.windowStart + span), cursorAnchor) }
 
+    /** Scrolls by whole rows so [target] is in view with a row to spare below it (and above it when moving up). */
     fun ensureVisible(target: Int) {
-        val info = listState.layoutInfo.visibleItemsInfo
-        val first = info.firstOrNull()?.index ?: 0
-        val last = info.lastOrNull()?.index ?: 0
-        if (target <= first || target >= last) {
-            scope.launch { listState.scrollToItem((if (target <= first) target - 1 else target - (info.size - 3)).coerceAtLeast(0)) }
-        }
+        val first = listState.firstVisibleItemIndex
+        val wanted = GuideLayout.firstVisibleRow(target, first, visibleRows, current.channels.size)
+        if (wanted != first || listState.firstVisibleItemScrollOffset != 0) scope.launch { listState.scrollToItem(wanted) }
     }
 
     fun activate() {
@@ -379,9 +371,9 @@ private fun GuideBody(
             }
             in TvKeys.CHANNEL_UP, in TvKeys.CHANNEL_DOWN -> {
                 if (down) {
-                    val page = (listState.layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(1)
+                    val page = (visibleRows - 1).coerceAtLeast(1)
                     cursorRow = (row + if (code in TvKeys.CHANNEL_UP) -page else page).coerceIn(0, s.channels.lastIndex)
-                    scope.launch { listState.scrollToItem((cursorRow - 2).coerceAtLeast(0)) }
+                    ensureVisible(cursorRow)
                 }
             }
             in TvKeys.OK -> {
@@ -397,19 +389,29 @@ private fun GuideBody(
         return true
     }
 
+    // What OK does on the focused programme, also offered to accessibility services as the grid's click action (D).
+    val p = cursorCell?.program
+    val activateLabel = stringResource(if (p == null || p.isLiveAt(state.nowMillis)) R.string.action_watch else TvR.string.tv_guide_program_details)
+    val gridDescription = cursorChannel?.let { ch ->
+        guideCursorDescription(ch, p, loaded = ch.id in state.loadedChannelIds, times = times, nowMillis = state.nowMillis)
+    }.orEmpty()
+
     val simple = compactGuide()
     BoxWithConstraints(Modifier.fillMaxSize()) {
     // On a 640 x 360 dp canvas (1280 x 720 at xhdpi), and always in Simple Mode or with Extra large text (larger type),
-    // the summary keeps to one line and the day buttons to one row, so more channel rows stay visible.
+    // the summary is the compact form and the day buttons keep to one row, so more channel rows stay visible.
     val compactSummary = maxHeight < COMPACT_GUIDE_HEIGHT || simple
+    // Descriptions take a line only when the guide has any (TV review 5 H: an empty line cost a channel row).
+    val hasDescriptions = remember(state.programs) { state.programs.values.any { list -> list.any { !it.description.isNullOrBlank() } } }
     Column(Modifier.fillMaxSize()) {
-        DayButtons(guideVm, state, times, nowButton, fewer = simple)
+        DayButtons(guideVm, state, times, nowButton, gridFocus, fewer = simple)
         FocusedProgramSummary(
             channel = cursorChannel,
-            program = cursorCell?.program,
+            program = p,
             loaded = cursorChannel?.id?.let { it in state.loadedChannelIds } == true,
             times = times,
             compact = compactSummary,
+            descriptionLine = hasDescriptions,
             nowMillis = state.nowMillis,
         )
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -418,47 +420,67 @@ private fun GuideBody(
                 val slots = GuideLayout.slotsThatFit(areaWidth.value, MinSlotWidth.value)
                 guideVm.setWindowSpan(slots * SLOT_MS)
             }
+            val geometry = guideRowGeometry()
             Column(Modifier.fillMaxSize()) {
-                TimeHeader(state, times, areaWidth)
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .semantics {
-                            liveRegion = LiveRegionMode.Polite
-                            contentDescription = cursorChannel?.let { ch ->
-                                val p = cursorCell?.program
-                                ch.number.toString() + " " + ch.name + ": " +
-                                    (p?.let { it.title + ", " + times.time(it.startMillis) + " – " + times.time(it.endMillis) } ?: "")
-                            }.orEmpty()
+                TimeHeader(state, times, areaWidth, backHint = if (gridFocused) GuideBackHint.DAYS_AND_LISTS else GuideBackHint.CLOSE)
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    // Whole rows only, ending above the screen's safe area: the last row is never in the overscan band.
+                    val rowsFit = ((maxHeight - Telly.spacing.tvSafeVertical - geometry.topInset) / geometry.rowHeight).toInt().coerceAtLeast(1)
+                    LaunchedEffect(rowsFit) { visibleRows = rowsFit }
+                    // Start on the playing channel at the current time, once per list: when the guide opens and whenever the
+                    // viewer picks another list. A list without the playing channel (a channel hidden while it does not
+                    // work) starts at the nearest number, never simply at the top. Waits for the rows of the chosen list.
+                    LaunchedEffect(ready, state.filter, state.channelsFilter, state.channels) {
+                        if (!ready || state.channels.isEmpty() || state.channelsFilter != state.filter) return@LaunchedEffect
+                        val key = state.filter.toString()
+                        if (positionedFor == key) return@LaunchedEffect
+                        positionedFor = key
+                        cursorRow = GuideLayout.startRow(state.channels, playingChannelId, playingChannelNumber)
+                        anchor = state.nowMillis
+                        listState.scrollToItem(GuideLayout.openingFirstRow(cursorRow, rowsFit, state.channels.size))
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(geometry.topInset + geometry.rowHeight * rowsFit)
+                            .semantics {
+                                liveRegion = LiveRegionMode.Polite
+                                contentDescription = gridDescription
+                                onClick(label = activateLabel) {
+                                    activate()
+                                    true
+                                }
+                            }
+                            .onKeyEvent(::onKey)
+                            // Up from the first row goes to "Now", the most useful of the day buttons.
+                            .focusProperties { up = nowButton }
+                            .focusRequester(gridFocus)
+                            .onFocusChanged { gridFocused = it.isFocused }
+                            .focusable(),
+                    ) {
+                        if (state.channels.isEmpty()) {
+                            // Until the chosen list has arrived, say so: "No channels here yet" would be untrue.
+                            val loading = !ready || state.channelsFilter != state.filter
+                            Text(
+                                text = stringResource(if (loading) R.string.guide_loading else R.string.list_empty),
+                                style = Telly.type.body,
+                                color = Telly.colors.textSecondary,
+                                modifier = Modifier.padding(Telly.spacing.lg),
+                            )
+                        } else {
+                            GuideRows(
+                                state = state,
+                                listState = listState,
+                                areaWidth = areaWidth,
+                                geometry = geometry,
+                                cursorRow = row,
+                                cursorCell = cursorCell,
+                                gridFocused = gridFocused,
+                                playingChannelId = playingChannelId,
+                                times = times,
+                            )
+                            NowLine(state, areaWidth)
                         }
-                        .onKeyEvent(::onKey)
-                        // Up from the first row goes to "Now", the most useful of the day buttons.
-                        .focusProperties { up = nowButton }
-                        .focusRequester(gridFocus)
-                        .onFocusChanged { gridFocused = it.isFocused }
-                        .focusable(),
-                ) {
-                    if (state.channels.isEmpty()) {
-                        // Until the chosen list has arrived, say so: "No channels here yet" would be untrue.
-                        val loading = !ready || state.channelsFilter != state.filter
-                        Text(
-                            text = stringResource(if (loading) R.string.guide_loading else R.string.list_empty),
-                            style = Telly.type.body,
-                            color = Telly.colors.textSecondary,
-                            modifier = Modifier.padding(Telly.spacing.lg),
-                        )
-                    } else {
-                        GuideRows(
-                            state = state,
-                            listState = listState,
-                            areaWidth = areaWidth,
-                            cursorRow = row,
-                            cursorCell = cursorCell,
-                            gridFocused = gridFocused,
-                            playingChannelId = playingChannelId,
-                            times = times,
-                        )
-                        NowLine(state, areaWidth)
                     }
                 }
             }
@@ -483,16 +505,43 @@ private fun GuideBody(
 }
 
 /**
- * [◀ Earlier] [Now] [Tomorrow] [weekday] [weekday] [Later ▶] — [fewer] (Simple Mode) leaves out the two weekdays. A flow
- * row: when the buttons do not fit (640 dp canvases) they wrap onto a second line instead of being cut short ("Th…") or
- * pushing Earlier / Later off the screen.
+ * What a screen reader says for the focused place in the grid: channel, programme and time, or why there is nothing to
+ * say ("Program information unavailable", "Loading…"), and when the channel is not working right now (TV review 5 D).
  */
 @Composable
-private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTimeFormat, nowButton: FocusRequester, fewer: Boolean) {
+private fun guideCursorDescription(channel: Channel, program: Program?, loaded: Boolean, times: TvTimeFormat, nowMillis: Long): String {
+    val programPart = when {
+        program != null -> listOfNotNull(
+            program.title,
+            programDay(program.startMillis, nowMillis, times),
+            times.time(program.startMillis) + " – " + times.time(program.endMillis),
+        ).joinToString(", ")
+        loaded -> stringResource(R.string.program_unavailable)
+        else -> stringResource(R.string.guide_loading)
+    }
+    val notWorking = if (channel.isTemporarilyUnavailable) ", " + stringResource(R.string.channel_not_working_now) else ""
+    return channel.number.toString() + " " + channel.name + ": " + programPart + notWorking
+}
+
+/**
+ * [◀ Earlier] [Now] [Tomorrow] [weekday] [weekday] [Later ▶] — [fewer] (Simple Mode) leaves out the two weekdays. A flow
+ * row: when the buttons do not fit (640 dp canvases) they wrap onto a second line instead of being cut short ("Th…") or
+ * pushing Earlier / Later off the screen. Down from any of them returns to the programme focused in the grid.
+ */
+@Composable
+private fun DayButtons(
+    guideVm: GuideViewModel,
+    state: GuideUiState,
+    times: TvTimeFormat,
+    nowButton: FocusRequester,
+    gridFocus: FocusRequester,
+    fewer: Boolean,
+) {
     val day = 24 * 60 * 60_000L
     val size = TellyButtonSize.Regular
+    val toGrid = Modifier.focusProperties { down = gridFocus }
     FlowRow(
-        Modifier.fillMaxWidth().padding(bottom = Telly.spacing.sm),
+        Modifier.fillMaxWidth().padding(bottom = Telly.spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
         verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
         itemVerticalAlignment = Alignment.CenterVertically,
@@ -503,6 +552,7 @@ private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTi
             style = TellyButtonStyle.Quiet,
             size = size,
             icon = TellyIcons.ChevronLeft,
+            modifier = toGrid,
         )
         TellyButton(
             stringResource(R.string.guide_now),
@@ -510,13 +560,19 @@ private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTi
             style = TellyButtonStyle.Secondary,
             size = size,
             icon = TellyIcons.Clock,
-            modifier = Modifier.focusRequester(nowButton),
+            modifier = Modifier.focusRequester(nowButton).then(toGrid),
         )
-        TellyButton(stringResource(R.string.guide_tomorrow), onClick = { guideVm.jumpToDay(1) }, style = TellyButtonStyle.Secondary, size = size)
+        TellyButton(stringResource(R.string.guide_tomorrow), onClick = { guideVm.jumpToDay(1) }, style = TellyButtonStyle.Secondary, size = size, modifier = toGrid)
         // Simple Mode: Earlier / Now / Tomorrow / Later only, so the row never wraps and leaves "Later" alone on a line.
         if (!fewer) {
             for (offset in 2..3) {
-                TellyButton(times.weekday(state.nowMillis + offset * day), onClick = { guideVm.jumpToDay(offset) }, style = TellyButtonStyle.Secondary, size = size)
+                TellyButton(
+                    times.weekday(state.nowMillis + offset * day),
+                    onClick = { guideVm.jumpToDay(offset) },
+                    style = TellyButtonStyle.Secondary,
+                    size = size,
+                    modifier = toGrid,
+                )
             }
         }
         TellyButton(
@@ -525,11 +581,20 @@ private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTi
             style = TellyButtonStyle.Quiet,
             size = size,
             icon = TellyIcons.ChevronRight,
+            modifier = toGrid,
         )
     }
 }
 
-/** The focused programme written out in full: title, time and channel, description. Fixed height, so the grid never jumps. */
+/**
+ * The focused programme written out in full, so a cut-off cell can always be read (TV review 5 I). Fixed height for a
+ * given screen, so the grid never jumps.
+ * - Full form: the title (scrolling when it is longer than the line; under reduced motion it may take a second line),
+ *   "day time – time · channel", and one line of description when the guide has descriptions ([descriptionLine]).
+ * - Compact form (Simple Mode, Extra large text, 640 x 360 dp): "time · title · channel" — the time first, so it is
+ *   never cut — on one scrolling line, or on up to two lines under reduced motion (Simple Mode), naming the day when it
+ *   is not today ("Tomorrow 6:00 AM – 6:24 AM").
+ */
 @Composable
 private fun FocusedProgramSummary(
     channel: Channel?,
@@ -537,49 +602,63 @@ private fun FocusedProgramSummary(
     loaded: Boolean,
     times: TvTimeFormat,
     compact: Boolean,
+    descriptionLine: Boolean,
     nowMillis: Long,
 ) {
     val c = Telly.colors
     val reduced = Telly.motion.reduced
-    val titleStyle = if (compact) Telly.type.bodyStrong else Telly.type.title
     val density = LocalDensity.current
-    val lines = if (compact) 1 else 4
+    val titleStyle = if (compact) Telly.type.bodyStrong else Telly.type.title
+    val extraLine = descriptionLine || reduced
     val height = with(density) {
-        if (compact) titleStyle.lineHeight.toDp() else titleStyle.lineHeight.toDp() + Telly.type.caption.lineHeight.toDp() + Telly.type.body.lineHeight.toDp() * 2
-    } + Telly.spacing.sm * 2
+        when {
+            compact -> titleStyle.lineHeight.toDp() * (if (reduced) 2 else 1)
+            else -> titleStyle.lineHeight.toDp() + Telly.type.caption.lineHeight.toDp() + (if (extraLine) Telly.type.body.lineHeight.toDp() else 0.dp)
+        }
+    } + Telly.spacing.xs
     Column(
         Modifier
             .fillMaxWidth()
             .height(height)
-            .padding(horizontal = Telly.spacing.sm, vertical = Telly.spacing.sm)
+            .clipToBounds()
+            .padding(start = Telly.spacing.sm, end = Telly.spacing.sm, bottom = Telly.spacing.xs)
             .semantics(mergeDescendants = true) {},
     ) {
         if (channel == null) return@Column
         val title = program?.title ?: if (loaded) stringResource(R.string.program_unavailable) else ""
-        // The one-line form has no subtitle above it to say the day: name it when it is not today ("Tomorrow 9:00 PM").
-        val day = program?.takeIf { compact }?.let { programDay(it.startMillis, nowMillis, times) }
+        // Name the day when it is not today ("Tomorrow 9:00 PM"): the screen has no other place that says it.
+        val day = program?.let { programDay(it.startMillis, nowMillis, times) }
         val time = program?.let { listOfNotNull(day, times.time(it.startMillis) + " – " + times.time(it.endMillis)).joinToString(" ") }
         val where = channel.number.toString() + "  " + channel.name
-        val line = time?.let { stringResource(R.string.guide_focused_time, it, where) } ?: where
         if (compact) {
-            // One line: title · time · channel, scrolling when it is longer than the screen.
             Text(
-                text = listOf(title, line).filter { it.isNotEmpty() }.joinToString("  ·  "),
+                text = listOfNotNull(time, title.takeIf { it.isNotEmpty() }, where).joinToString("  ·  "),
                 style = titleStyle,
                 color = c.textPrimary,
-                maxLines = 1,
-                softWrap = false,
+                maxLines = if (reduced) 2 else 1,
+                softWrap = reduced,
                 overflow = if (reduced) TextOverflow.Ellipsis else TextOverflow.Clip,
                 modifier = if (reduced) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1_200),
             )
             return@Column
         }
-        Text(text = title, style = titleStyle, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        var titleLines by remember(title) { mutableIntStateOf(1) }
+        Text(
+            text = title,
+            style = titleStyle,
+            color = c.textPrimary,
+            maxLines = if (reduced) 2 else 1,
+            overflow = TextOverflow.Ellipsis,
             softWrap = reduced,
-            modifier = if (reduced) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1_200))
+            onTextLayout = { titleLines = it.lineCount },
+            modifier = if (reduced) Modifier else Modifier.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = 1_200),
+        )
+        val line = time?.let { stringResource(R.string.guide_focused_time, it, where) } ?: where
         Text(text = line, style = Telly.type.caption, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        program?.description?.takeIf { it.isNotBlank() }?.let {
-            Text(text = it, style = Telly.type.body, color = c.textSecondary, maxLines = lines - 2, overflow = TextOverflow.Ellipsis)
+        if (descriptionLine && titleLines < 2) {
+            program?.description?.takeIf { it.isNotBlank() }?.let {
+                Text(text = it, style = Telly.type.body, color = c.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
     }
 }
@@ -615,18 +694,36 @@ private fun FilterChoiceDialog(choices: List<ChannelFilter>, current: ChannelFil
     }
 }
 
+/** Which key hint the time header's corner shows: what Back does where focus is (D43). */
+private enum class GuideBackHint { DAYS_AND_LISTS, CLOSE }
+
+/**
+ * The 30-minute times above the grid. The corner above the channel column says what Back does: "[Back] Days and lists"
+ * while the grid has focus, "[Back] Close" on the day and list buttons (D43).
+ */
 @Composable
-private fun TimeHeader(state: GuideUiState, times: TvTimeFormat, areaWidth: Dp) {
+private fun TimeHeader(state: GuideUiState, times: TvTimeFormat, areaWidth: Dp, backHint: GuideBackHint) {
     val c = Telly.colors
     val slots = (state.windowSpanMillis / SLOT_MS).toInt()
-    Box(Modifier.fillMaxWidth().height(36.dp)) {
+    val hint = when (backHint) {
+        GuideBackHint.DAYS_AND_LISTS -> KeyHint(listOf(stringResource(TvR.string.tv_key_back)), stringResource(TvR.string.tv_guide_hint_days_and_lists))
+        GuideBackHint.CLOSE -> backCloseHint()
+    }
+    Box(Modifier.fillMaxWidth().heightIn(min = with(LocalDensity.current) { Telly.type.caption.lineHeight.toDp() } + Telly.spacing.xs)) {
+        KeyHintItem(
+            hint,
+            style = Telly.type.label,
+            modifier = Modifier.width(ChannelColumnWidth - Telly.spacing.sm).align(Alignment.CenterStart),
+        )
         for (i in 0 until slots) {
             val t = state.windowStart + i * SLOT_MS
             Text(
                 text = times.time(t),
                 style = Telly.type.caption,
                 color = c.textSecondary,
-                modifier = Modifier.offset(x = ChannelColumnWidth + areaWidth * (i.toFloat() / slots) + Telly.spacing.sm),
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(x = ChannelColumnWidth + areaWidth * (i.toFloat() / slots) + Telly.spacing.sm),
             )
         }
     }
@@ -641,25 +738,40 @@ private fun NowLine(state: GuideUiState, areaWidth: Dp) {
     Box(Modifier.offset(x = x - 1.dp).width(2.dp).fillMaxHeight().background(Telly.colors.live.copy(alpha = 0.7f)))
 }
 
+/**
+ * Row geometry: tall enough for a programme title and its time in the current type, with room inside the row for the
+ * focused cell's ring, so a ring on the top row is never clipped and nothing of the row above shows under the time
+ * header (TV review 5 H). [topInset] is the part of the ring that reaches above a row.
+ */
+private class GuideRowGeometry(val rowHeight: Dp, val rowPadding: Dp, val topInset: Dp)
+
+@Composable
+private fun guideRowGeometry(): GuideRowGeometry {
+    val density = LocalDensity.current
+    val outset = Telly.focus.outset
+    val rowPadding = outset / 2
+    val content = with(density) { Telly.type.bodyStrong.lineHeight.toDp() + Telly.type.caption.lineHeight.toDp() }
+    val height = (content + CellPaddingV * 2 + rowPadding * 2).coerceAtLeast(MinRowHeight)
+    return GuideRowGeometry(rowHeight = height, rowPadding = rowPadding, topInset = outset - rowPadding)
+}
+
 @Composable
 private fun GuideRows(
     state: GuideUiState,
     listState: LazyListState,
     areaWidth: Dp,
+    geometry: GuideRowGeometry,
     cursorRow: Int,
     cursorCell: GuideCell?,
     gridFocused: Boolean,
     playingChannelId: Long?,
     times: TvTimeFormat,
 ) {
-    // TvScreen has no bottom inset: the last row stays clear of overscan, and rows that run off fade instead of being cut.
-    // Room above the first row for the focused cell's ring (it is drawn outside the cell), so it is never clipped.
+    // Exactly the rows that fit (the box around it is that tall); scrolling is by whole rows (GuideLayout.firstVisibleRow).
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(top = Telly.focus.outset, bottom = Telly.spacing.tvSafeVertical),
-        modifier = Modifier
-            .fillMaxSize()
-            .scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade, top = false),
+        contentPadding = PaddingValues(top = geometry.topInset),
+        modifier = Modifier.fillMaxSize(),
         userScrollEnabled = false,
     ) {
         itemsIndexed(state.channels, key = { _, ch -> ch.id }, contentType = { _, _ -> 0 }) { index, ch ->
@@ -669,6 +781,7 @@ private fun GuideRows(
                 loaded = ch.id in state.loadedChannelIds,
                 state = state,
                 areaWidth = areaWidth,
+                geometry = geometry,
                 cursorCell = if (index == cursorRow) cursorCell else null,
                 gridFocused = gridFocused,
                 isPlaying = ch.id == playingChannelId,
@@ -685,6 +798,7 @@ private fun GuideRow(
     loaded: Boolean,
     state: GuideUiState,
     areaWidth: Dp,
+    geometry: GuideRowGeometry,
     cursorCell: GuideCell?,
     gridFocused: Boolean,
     isPlaying: Boolean,
@@ -693,7 +807,10 @@ private fun GuideRow(
     val c = Telly.colors
     val span = state.windowSpanMillis
     val cells = remember(programs, state.windowStart, span) { GuideLayout.cells(programs, state.windowStart, state.windowStart + span) }
-    Row(Modifier.fillMaxWidth().height(RowHeight).padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().height(geometry.rowHeight).padding(vertical = geometry.rowPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Row(
             Modifier.width(ChannelColumnWidth).fillMaxHeight().padding(end = Telly.spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
@@ -767,7 +884,7 @@ private fun GuideCellView(
             .background(container, shape)
             // Focus on an empty row is drawn as a ring inside the cell (never only by the fill, never clipped).
             .then(if (empty && focused) Modifier.border(Telly.focus.ringWidth, c.focus, shape) else Modifier)
-            .padding(horizontal = Telly.spacing.sm, vertical = Telly.spacing.xs),
+            .padding(horizontal = Telly.spacing.sm, vertical = CellPaddingV),
         contentAlignment = Alignment.CenterStart,
     ) {
         val p = cell.program
@@ -785,13 +902,31 @@ private fun GuideCellView(
                     if (reminder) Icon(TellyIcons.Bell, contentDescription = stringResource(R.string.reminder_set), tint = content, modifier = Modifier.size(16.dp))
                     Text(text = p.title, style = Telly.type.bodyStrong, color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text(
-                    text = times.time(p.startMillis) + " – " + times.time(p.endMillis),
-                    style = Telly.type.caption,
-                    color = content.copy(alpha = 0.74f),
-                    maxLines = 1,
-                )
+                // A cell too narrow for its whole time range leaves it out instead of showing "2:07 AM –" or "1:"; the
+                // summary above the grid always gives the full time (TV review 5 I).
+                WholeOrNothing {
+                    Text(
+                        text = times.time(p.startMillis) + " – " + times.time(p.endMillis),
+                        style = Telly.type.caption,
+                        color = content.copy(alpha = 0.74f),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
+        }
+    }
+}
+
+/** Shows its single child only when it fits the available width in full; otherwise nothing (no half text). */
+@Composable
+private fun WholeOrNothing(content: @Composable () -> Unit) {
+    Layout(content) { measurables, constraints ->
+        val placeable = measurables.firstOrNull()?.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+        if (placeable == null || placeable.width > constraints.maxWidth) {
+            layout(0, 0) {}
+        } else {
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
         }
     }
 }

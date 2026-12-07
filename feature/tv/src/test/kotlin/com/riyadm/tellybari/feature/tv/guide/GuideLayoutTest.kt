@@ -119,4 +119,26 @@ class GuideLayoutTest {
         assertEquals("nothing playing", 0, GuideLayout.startRow(list, playingId = null, playingNumber = null))
         assertEquals(0, GuideLayout.startRow(emptyList(), playingId = 3, playingNumber = 1180))
     }
+
+    // --- TV review 5, H: whole rows, the cursor never on the last row on screen while more follow ------------------------
+
+    @Test
+    fun firstVisibleRow_keepsARowBelowTheCursor_andOneAboveWhenMovingUp() {
+        // Four rows fit, 20 in all, rows 0..3 on screen.
+        assertEquals("rows 0..2 need no scrolling", 0, GuideLayout.firstVisibleRow(cursor = 2, first = 0, visibleRows = 4, total = 20))
+        assertEquals("row 3 would be the last on screen: scroll one", 1, GuideLayout.firstVisibleRow(cursor = 3, first = 0, visibleRows = 4, total = 20))
+        assertEquals("moving up to the top row on screen: keep one above", 4, GuideLayout.firstVisibleRow(cursor = 5, first = 5, visibleRows = 4, total = 20))
+        assertEquals("at the top of the list", 0, GuideLayout.firstVisibleRow(cursor = 0, first = 1, visibleRows = 4, total = 20))
+        assertEquals("at the end the last row may be focused", 16, GuideLayout.firstVisibleRow(cursor = 19, first = 15, visibleRows = 4, total = 20))
+        assertEquals("never past the end", 16, GuideLayout.firstVisibleRow(cursor = 19, first = 30, visibleRows = 4, total = 20))
+        assertEquals("fewer rows than fit", 0, GuideLayout.firstVisibleRow(cursor = 2, first = 0, visibleRows = 4, total = 3))
+        assertEquals("two rows on screen: no margin", 1, GuideLayout.firstVisibleRow(cursor = 2, first = 0, visibleRows = 2, total = 9))
+    }
+
+    @Test
+    fun openingFirstRow_putsTheCursorOneRowBelowTheTop() {
+        assertEquals(9, GuideLayout.openingFirstRow(cursor = 10, visibleRows = 4, total = 50))
+        assertEquals(0, GuideLayout.openingFirstRow(cursor = 0, visibleRows = 4, total = 50))
+        assertEquals(46, GuideLayout.openingFirstRow(cursor = 49, visibleRows = 4, total = 50))
+    }
 }

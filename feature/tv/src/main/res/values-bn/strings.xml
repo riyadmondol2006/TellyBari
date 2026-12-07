@@ -76,6 +76,8 @@
     <!-- টিভি রিভিউ ৪ -->
     <string name="tv_updown_list_now">এখন থেকে উপর/নিচ বোতামে চ্যানেল বদলাবে: %1$s</string>
     <string name="tv_updown_favorites_now">এখন থেকে উপর/নিচ বোতামে আপনার প্রিয় চ্যানেলগুলো বদলাবে</string>
+    <string name="tv_guide_hint_days_and_lists">দিন ও তালিকা</string>
+    <string name="tv_guide_program_details">অনুষ্ঠানের বিস্তারিত</string>
     <string name="tv_lineup_at_start">TellyBari চালু হলে: %1$s</string>
     <string name="tv_text_size_simple_minimum">সহজ মোডে লেখা অন্তত বড় থাকে</string>
     <string name="tv_hint_search">খোঁজ</string>

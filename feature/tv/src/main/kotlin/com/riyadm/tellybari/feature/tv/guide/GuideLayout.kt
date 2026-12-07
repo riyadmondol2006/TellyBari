@@ -107,6 +107,25 @@ object GuideLayout {
     fun slotsThatFit(availableDp: Float, minSlotDp: Float): Int = (availableDp / minSlotDp).toInt().coerceIn(2, 6)
 
     /**
+     * The first row to show so the cursor row [cursor] stays in view among [visibleRows] whole rows, with a row to spare
+     * below it (it is never the last row on screen while more rows follow, which kept it near the screen's edge) and, when
+     * moving up, one above it (TV review 5 H). Scrolls as little as possible from [first]; [total] rows in all.
+     */
+    fun firstVisibleRow(cursor: Int, first: Int, visibleRows: Int, total: Int): Int {
+        if (total <= 0) return 0
+        val rows = visibleRows.coerceAtLeast(1)
+        val margin = if (rows >= 3) 1 else 0
+        var f = first
+        if (cursor > f + rows - 1 - margin) f = cursor - (rows - 1 - margin)
+        if (cursor < f + margin) f = cursor - margin
+        return f.coerceIn(0, (total - rows).coerceAtLeast(0))
+    }
+
+    /** The first row to show when the guide opens on [cursor]: the cursor a row below the top, where there is room. */
+    fun openingFirstRow(cursor: Int, visibleRows: Int, total: Int): Int =
+        firstVisibleRow(cursor, cursor - (visibleRows - 1) / 2, visibleRows, total)
+
+    /**
      * The row the guide starts on: the playing channel; when [channels] does not contain it, the first channel numbered
      * at or above it (else the last row); the first row when nothing is playing.
      */

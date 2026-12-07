@@ -96,6 +96,10 @@
     <string name="tv_updown_list_now">Up/Down now goes through: %1$s</string>
     <!-- TV review 5 (B): Simple Mode made the favourites the Up/Down list once two of them work. -->
     <string name="tv_updown_favorites_now">Up/Down now goes through your favorites</string>
+    <!-- TV review 5 (C): what Back does in the guide's grid (moves to the day and list buttons). Shown after a [Back] key. -->
+    <string name="tv_guide_hint_days_and_lists">Days and lists</string>
+    <!-- TV review 5 (D): spoken name of OK on a programme that is not on now (it opens the programme's details). -->
+    <string name="tv_guide_program_details">Program details</string>
     <!-- Settings › General, under "Up/Down changes channels in" (which shows the list in use now). -->
     <string name="tv_lineup_at_start">When TellyBari starts: %1$s</string>
     <!-- Settings › Text size, in Simple Mode (which never uses Normal). -->
