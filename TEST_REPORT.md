@@ -11,7 +11,7 @@ Devices used:
 
 ## 1. Automated tests
 
-Command: `./gradlew testDebugUnitTest :core:parsing:test` on `develop`. All pass.
+Command: `./gradlew clean testDebugUnitTest :core:parsing:test lintDebug assembleDebug assembleRelease` on `develop` (final run). All pass.
 
 | Module | Tests | Result | Notes |
 |---|---:|---|---|
@@ -20,9 +20,9 @@ Command: `./gradlew testDebugUnitTest :core:parsing:test` on `develop`. All pass
 | `:core:playback` | 64 | pass | Failure classification, retry/recovery policy, MIME inference, URL redaction, buffer profiles, latest-request-wins, health reporting; 19 tests drive a real ExoPlayer against MockWebServer + committed HLS/TS fixtures; redirect regression. |
 | `:core:designsystem` | 29 | pass | 7 logic tests + 22 Roborazzi screenshot tests (TV + phone) verified against baselines. |
 | `:core:ui` | 36 | pass | WatchViewModel: first launch, fallback, offline/online, resume, start-up modes, zapping (wrap, rapid, filters), numeric entry, background/foreground, history, sleep timer, favorites, parental PIN, media-session skip, recovery retries, background-playback regressions. |
-| `:feature:tv` | 49 | pass | TvKeyMapper (25: click vs long-press, repeats, overlays never zap, Back), guide layout (12), 12 Roborazzi screenshots. |
+| `:feature:tv` | 50 | pass | TvKeyMapper (26: click vs long-press, repeats, overlays never zap, Up/Down zap on the error panel, Back), guide layout (12), 12 Roborazzi screenshots. |
 | `:feature:mobile` | 48 | pass | Layout geometry, gesture classification, guide timeline, reorder logic, formatting (37) + 11 Roborazzi screenshots. |
-| **Total** | **332** | **all pass** | |
+| **Total** | **333** | **all pass** (2 skipped: need real-data env vars) | |
 
 Instrumented: `:core:playback:connectedDebugAndroidTest` — 4 tests, all pass, on the **Pixel 6** (local fixture
 streams over USB-forwarded HTTP).
