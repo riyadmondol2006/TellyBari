@@ -292,8 +292,9 @@ private fun Actions(vm: WatchViewModel, settingsVm: SettingsViewModel, channel: 
  * Opens scrolled to the playing channel and keeps it visible after every channel change or filter change.
  *
  * With [info] (stacked card) the channel information is the first item; [onInfoHidden] is told when it has scrolled
- * out of view. While it fills the whole list (large text on a small phone: nothing else would be visible, and the
- * list would not look like it scrolls), a "Channel list ⌄" button under the list scrolls down to the playing channel.
+ * out of view. While no channel row is in view at the top of the list (large text: the information, the quick actions
+ * and the list choice fill it, and the list would not look like it has channels), a "Channel list ⌄" button under the
+ * list scrolls down to the playing channel.
  */
 @Composable
 private fun LineupList(
@@ -329,12 +330,15 @@ private fun LineupList(
     val currentOnInfoHidden by rememberUpdatedState(onInfoHidden)
     LaunchedEffect(infoHidden) { currentOnInfoHidden(infoHidden) }
     val peekPx = with(LocalDensity.current) { MIN_PEEK.roundToPx() }
-    // Nothing after the information is visible (less than [MIN_PEEK] of it, under the faded edge).
-    val infoFillsList by remember(holdAtTop, peekPx) {
+    // At the top of the list, no channel row is in view (less than [MIN_PEEK] of one, under the faded edge): the
+    // information alone, or with the quick actions and the list choice, fills it.
+    val infoFillsList by remember(holdAtTop, peekPx, headerCount) {
         derivedStateOf {
             val layout = listState.layoutInfo
-            val first = layout.visibleItemsInfo.firstOrNull()
-            holdAtTop && first != null && first.index == 0 && first.offset + first.size >= layout.viewportEndOffset - peekPx
+            val visible = layout.visibleItemsInfo
+            val firstRow = visible.firstOrNull { it.index >= headerCount }
+            holdAtTop && visible.firstOrNull()?.index == 0 &&
+                (firstRow == null || firstRow.offset >= layout.viewportEndOffset - peekPx)
         }
     }
     val scope = rememberCoroutineScope()
