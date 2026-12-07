@@ -49,7 +49,7 @@ import java.util.concurrent.TimeUnit
  * Reduced motion keeps renders deterministic. Guide data is generated around the real current time (the ViewModels
  * use the wall clock), so clock labels differ between runs: comparisons allow a small changed-pixel share for them.
  *
- * Large text: the main screens are also rendered at system font scale 1.3 and 2.0 (`*_font13`, `*_font20`), where
+ * Large text: the main screens are also rendered at system font scale 1.3, 1.5 and 2.0 (`*_font13/15/20`), where
  * nothing essential may clip, overlap or disappear. Sheets are separate windows, so those tests capture the screen.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -201,6 +201,26 @@ class MobileScreenshotTest {
     fun liveTv_phone_font20() {
         launch(graph(), fontScale = 2.0f)
         capture("live_tv_phone_font20")
+    }
+
+    @Test
+    fun liveTv_phone_font15() {
+        launch(graph(), fontScale = 1.5f)
+        capture("live_tv_phone_font15")
+    }
+
+    @Test
+    fun channels_phone_font15() {
+        launch(graph(), fontScale = 1.5f)
+        openTab("Channels")
+        capture("channels_phone_font15")
+    }
+
+    @Test
+    fun guide_phone_font15() {
+        launch(graph(), fontScale = 1.5f)
+        openTab("Guide")
+        capture("guide_phone_font15")
     }
 
     @Test
