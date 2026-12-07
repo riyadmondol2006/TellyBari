@@ -88,4 +88,5 @@
 
     <!-- TV review 3: where the focused row is in a long channel list -->
     <string name="tv_list_position">%1$d of %2$d</string>
+    <string name="tv_search_instruction">Type a channel name, then press the search key</string>
 </resources>

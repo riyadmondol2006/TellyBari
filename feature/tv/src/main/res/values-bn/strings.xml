@@ -71,4 +71,5 @@
 
     <!-- টিভি রিভিউ ৩: লম্বা তালিকায় কোন সারিতে আছেন -->
     <string name="tv_list_position">%1$d / %2$d</string>
+    <string name="tv_search_instruction">চ্যানেলের নাম লিখুন, তারপর কিবোর্ডের খোঁজার বোতাম চাপুন</string>
 </resources>

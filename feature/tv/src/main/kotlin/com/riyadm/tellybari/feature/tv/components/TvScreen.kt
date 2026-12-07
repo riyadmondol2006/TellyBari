@@ -33,6 +33,8 @@ fun TvScreen(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     actions: (@Composable RowScope.() -> Unit)? = null,
+    /** False hides the logo / title row (e.g. while the system keyboard needs the room); the pane title stays. */
+    showHeader: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = Telly.colors
@@ -49,7 +51,7 @@ fun TvScreen(
             )
             .containFocus(),
     ) {
-        Row(
+        if (showHeader) Row(
             Modifier.fillMaxWidth().padding(bottom = Telly.spacing.md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg),

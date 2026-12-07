@@ -77,6 +77,8 @@ fun TvTextField(
      */
     prefix: String? = null,
     showPrefix: (String) -> Boolean = { true },
+    /** The system keyboard opened (true) or closed (false), e.g. to make room for results above it. */
+    onEditingChanged: (Boolean) -> Unit = {},
 ) {
     val c = Telly.colors
     val outer = focusRequester ?: remember { FocusRequester() }
@@ -184,7 +186,9 @@ fun TvTextField(
         }
     }
 
+    val currentOnEditingChanged by rememberUpdatedState(onEditingChanged)
     LaunchedEffect(editing) {
+        currentOnEditingChanged(editing)
         if (editing) {
             awaitFrame()
             inner.tryRequestFocus()
