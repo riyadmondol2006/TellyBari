@@ -174,7 +174,7 @@ class TvKeyMapperTest {
 
     @Test
     fun dpadNeverZapsWhileAnOverlayIsOpen() {
-        val overlays = listOf(PlayerLayer.CONTROLS, PlayerLayer.SIDEBAR, PlayerLayer.QUICK_ACTIONS, PlayerLayer.ERROR)
+        val overlays = listOf(PlayerLayer.CONTROLS, PlayerLayer.SIDEBAR, PlayerLayer.QUICK_ACTIONS)
         for (layer in overlays) {
             for (code in TvKeys.DPAD + TvKeys.OK) {
                 // Left to Compose focus navigation inside the overlay (consuming them would block it); never a zap.
@@ -186,6 +186,20 @@ class TvKeyMapperTest {
         }
         for (layer in listOf(PlayerLayer.DIALOG, PlayerLayer.STARTUP)) {
             for (code in TvKeys.DPAD) assertEquals(TvKeyAction.NotHandled, map(down(code), layer))
+        }
+    }
+
+    /** Regression: a failed channel must not trap the viewer (found in an emulator zapping stress run). */
+    @Test
+    fun upDownStillZapOnTheErrorPanel_leftRightOkStayWithItsButtons() {
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP), PlayerLayer.ERROR))
+        assertEquals(TvKeyAction.PreviousChannel, map(down(KeyEvent.KEYCODE_DPAD_DOWN), PlayerLayer.ERROR))
+        assertEquals(TvKeyAction.NextChannel, map(down(KeyEvent.KEYCODE_DPAD_UP, 2), PlayerLayer.ERROR))
+        assertEquals(TvKeyAction.Consumed, map(up(KeyEvent.KEYCODE_DPAD_UP), PlayerLayer.ERROR))
+        val inverted = defaults.copy(invertChannelKeys = true)
+        assertEquals(TvKeyAction.PreviousChannel, map(down(KeyEvent.KEYCODE_DPAD_UP), PlayerLayer.ERROR, inverted))
+        for (code in listOf(KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT) + TvKeys.OK) {
+            assertEquals(TvKeyAction.NotHandled, map(down(code), PlayerLayer.ERROR))
         }
     }
 

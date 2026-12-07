@@ -208,6 +208,13 @@ class TvKeyMapper {
     private fun mapOverlay(key: RemoteKey, layer: PlayerLayer, s: AppSettings): TvKeyAction {
         val code = key.code
         val down = key.phase == KeyPhase.DOWN
+        // On a channel that failed, Up/Down still change channel: it is the first thing a viewer tries, the panel's
+        // buttons are side by side (Left/Right move between them), and the brief requires Up/Down zapping on
+        // remotes without channel keys. Found in an emulator stability run (a 403 channel blocked zapping).
+        if (layer == PlayerLayer.ERROR && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
+            val zap = zapDirection(code, s)
+            return if (!down) TvKeyAction.Consumed else if (zap > 0) TvKeyAction.NextChannel else TvKeyAction.PreviousChannel
+        }
         // D-pad and OK belong to the overlay: they reach the player only on their way to Compose's own focus
         // navigation (which runs after key handlers), so they must not be consumed here — and they never zap.
         // Overlays keep focus inside themselves (focus groups that refuse to exit), so nothing escapes.

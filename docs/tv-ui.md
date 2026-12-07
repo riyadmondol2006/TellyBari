@@ -56,7 +56,7 @@ Fullscreen = nothing open. "Overlay" = sidebar, quick actions, controls or error
 
 | Key | Fullscreen | Overlay open | Notes |
 | --- | --- | --- | --- |
-| D-pad Up / Down | Next / previous channel (swapped by *Swap Up and Down*) | Moves focus; **never zaps** | Acts on every KEY_DOWN incl. auto-repeat; the ViewModel debounces stream starts. |
+| D-pad Up / Down | Next / previous channel (swapped by *Swap Up and Down*) | Sidebar, quick actions, controls: move focus, **never zap**. Error panel: **next / previous channel** (its buttons sit side by side; Left/Right move between them) | Acts on every KEY_DOWN incl. auto-repeat; the ViewModel debounces stream starts. Error-panel zapping added after an emulator stress run found a 403 channel blocking Up/Down. |
 | CH+ / CH− (`CHANNEL_UP/DOWN`, `PAGE_UP/DOWN`) | Next / previous (never swapped) | Controls, quick actions, error: zap. Sidebar: page the list. Dialogs: ignored | |
 | D-pad Left | *Left button* setting (default: channel list) | Moves focus | Once per press; the rest of the press is swallowed (`KeyGate`). |
 | D-pad Right | *Right button* setting (default: options) | Moves focus | Same. |
@@ -125,7 +125,7 @@ keyboard. Real IPTV-org playlist (11,423 channels) and real XMLTV guide data.
 Verified: first launch after `pm clear` (loading with progress → finding a channel → auto-play with banner and hint);
 resume on relaunch; Up/Down zapping and 6 rapid presses; banner with real now/next; Info; numeric entry ("101" and
 "6154"); OK → controls (Up/Down did not zap); long-press OK → favourite once; error panel (geo-blocked and broken
-radio streams: no zap on Up/Down, Right to "Next channel", Back to fullscreen); press-Back-twice hint; sidebar
+radio streams: Right to "Next channel", Back to fullscreen; Up/Down now zap there too, see key map); press-Back-twice hint; sidebar
 (opens on the playing channel, Down moves without tuning, filter column, Categories › News, Recently watched, OK
 tunes and closes); quick actions (sub-pages, Picture size live, Sleep timer, Back restores the row, Simple Mode list);
 channel info (Back returns to "Channel info"); Settings (sections follow focus, sub-pages, Parental: set PIN with
