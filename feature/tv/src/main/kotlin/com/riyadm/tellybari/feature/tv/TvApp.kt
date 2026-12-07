@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,6 +80,9 @@ fun TvApp() {
     val gate = remember { KeyGate() }
     val backup: BackupController = rememberBackupController(settingsVm, toast)
     var goodnight by remember { mutableStateOf(false) }
+    val saveable = rememberSaveableStateHolder()
+    // A screen opened again later starts fresh; only screens still on the stack keep their state.
+    nav.onRemoved = { saveable.removeState(it.toString()) }
     var startHandled by rememberSaveable { mutableStateOf(false) }
 
     val exit: () -> Unit = { activity?.finish() }
@@ -147,46 +151,52 @@ fun TvApp() {
             onExit = exit,
         )
 
-        when (val route = nav.top) {
-            null -> Unit
-            TvRoute.Home -> TvHome(
-                onTune = { tuneAndWatch(it) },
-                onBrowse = { nav.push(TvRoute.Browse(it)) },
-                onLiveTv = { nav.popToPlayer() },
-                onGuide = { nav.push(TvRoute.Guide) },
-                onSearch = { nav.push(TvRoute.Search) },
-                onSettings = { nav.push(TvRoute.Settings) },
-                onBack = { nav.pop() },
-            )
-            is TvRoute.Browse -> key(route) {
-                TvBrowseScreen(
-                    filter = route.filter,
-                    browseVm = browseVm,
-                    watchVm = vm,
-                    onTune = { tuneAndWatch(it, route.filter) },
-                    onBack = { nav.pop() },
-                )
+        val route = nav.top
+        if (route != null) {
+            // Each screen keeps its saveable state (scroll positions, focused item) while another screen is on top
+            // of it, so Back returns to exactly where the viewer was.
+            saveable.SaveableStateProvider(route.toString()) {
+                when (route) {
+                    TvRoute.Home -> TvHome(
+                        onTune = { tuneAndWatch(it) },
+                        onBrowse = { nav.push(TvRoute.Browse(it)) },
+                        onLiveTv = { nav.popToPlayer() },
+                        onGuide = { nav.push(TvRoute.Guide) },
+                        onSearch = { nav.push(TvRoute.Search) },
+                        onSettings = { nav.push(TvRoute.Settings) },
+                        onBack = { nav.pop() },
+                    )
+                    is TvRoute.Browse -> key(route) {
+                        TvBrowseScreen(
+                            filter = route.filter,
+                            browseVm = browseVm,
+                            watchVm = vm,
+                            onTune = { tuneAndWatch(it, route.filter) },
+                            onBack = { nav.pop() },
+                        )
+                    }
+                    TvRoute.Guide -> TvGuide(
+                        guideVm = guideVm,
+                        watchVm = vm,
+                        onTune = { ch, filter -> tuneAndWatch(ch, filter) },
+                        onBack = { nav.pop() },
+                    )
+                    TvRoute.Settings -> TvSettings(
+                        vm = settingsVm,
+                        watchVm = vm,
+                        browseVm = browseVm,
+                        backup = backup,
+                        toast = toast,
+                        onOpenHome = { nav.push(TvRoute.Home) },
+                        onBack = { nav.pop() },
+                    )
+                    TvRoute.Search -> TvSearch(
+                        watchVm = vm,
+                        onTune = { tuneAndWatch(it) },
+                        onBack = { nav.pop() },
+                    )
+                }
             }
-            TvRoute.Guide -> TvGuide(
-                guideVm = guideVm,
-                watchVm = vm,
-                onTune = { ch, filter -> tuneAndWatch(ch, filter) },
-                onBack = { nav.pop() },
-            )
-            TvRoute.Settings -> TvSettings(
-                vm = settingsVm,
-                watchVm = vm,
-                browseVm = browseVm,
-                backup = backup,
-                toast = toast,
-                onOpenHome = { nav.push(TvRoute.Home) },
-                onBack = { nav.pop() },
-            )
-            TvRoute.Search -> TvSearch(
-                watchVm = vm,
-                onTune = { tuneAndWatch(it) },
-                onBack = { nav.pop() },
-            )
         }
 
         state.pinRequestFor?.let { locked ->

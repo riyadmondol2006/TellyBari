@@ -21,6 +21,9 @@ sealed interface TvRoute {
 class TvNavigator {
     private val stack = mutableStateListOf<TvRoute>()
 
+    /** Called for every screen that leaves the stack, so its saved UI state can be dropped. */
+    var onRemoved: ((TvRoute) -> Unit)? = null
+
     val top: TvRoute? get() = stack.lastOrNull()
     val isPlayerOnTop: Boolean get() = stack.isEmpty()
     val routes: List<TvRoute> get() = stack
@@ -30,7 +33,7 @@ class TvNavigator {
         // Opening a screen that is already further down the stack goes back to it instead of stacking a copy.
         val existing = stack.indexOf(route)
         if (existing >= 0) {
-            while (stack.size > existing + 1) stack.removeAt(stack.lastIndex)
+            while (stack.size > existing + 1) onRemoved?.invoke(stack.removeAt(stack.lastIndex))
             return
         }
         stack.add(route)
@@ -38,11 +41,11 @@ class TvNavigator {
 
     fun pop(): Boolean {
         if (stack.isEmpty()) return false
-        stack.removeAt(stack.lastIndex)
+        onRemoved?.invoke(stack.removeAt(stack.lastIndex))
         return true
     }
 
     fun popToPlayer() {
-        stack.clear()
+        while (stack.isNotEmpty()) onRemoved?.invoke(stack.removeAt(stack.lastIndex))
     }
 }

@@ -359,7 +359,7 @@ fun TvSettings(
 
     // Start with the selected section focused.
     LaunchedEffect(Unit) {
-        repeat(4) {
+        repeat(8) {
             awaitFrame()
             if (sectionFocus.getValue(section).tryRequestFocus()) return@LaunchedEffect
         }
@@ -367,7 +367,7 @@ fun TvSettings(
     // After a sub-page opens or closes, focus its first row or the row that opened it.
     LaunchedEffect(pages.size) {
         if (pages.isEmpty() && restoreKey == null) return@LaunchedEffect
-        repeat(4) {
+        repeat(8) {
             awaitFrame()
             if (rightEntry.tryRequestFocus()) return@LaunchedEffect
         }
@@ -381,7 +381,7 @@ fun TvSettings(
         }
         if (!dialogWasOpen) return@LaunchedEffect
         dialogWasOpen = false
-        repeat(4) {
+        repeat(8) {
             awaitFrame()
             if (rightEntry.tryRequestFocus()) return@LaunchedEffect
         }

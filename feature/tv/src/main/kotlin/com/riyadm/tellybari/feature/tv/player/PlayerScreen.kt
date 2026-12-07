@@ -230,7 +230,7 @@ fun PlayerScreen(
     val rootCanFocus = active && (layer == PlayerLayer.FULLSCREEN || layer == PlayerLayer.NUMBER_ENTRY)
     LaunchedEffect(rootCanFocus) {
         if (!rootCanFocus) return@LaunchedEffect
-        repeat(4) {
+        repeat(8) {
             awaitFrame()
             if (rootFocus.tryRequestFocus()) return@LaunchedEffect
         }
@@ -304,7 +304,7 @@ fun PlayerScreen(
         val motion = Telly.motion
         // Overlays are composed only while the player is the visible screen, so focus can never wander into them
         // from Settings or the Guide; their focus memory lives in TvPlayerState.
-        AnimatedVisibility(
+        if (active) AnimatedVisibility(
             visible = active && !startupVisible && player.overlay == PlayerOverlay.CONTROLS && channel != null,
             enter = fadeIn(tween(motion.duration(motion.medium))),
             exit = fadeOut(tween(motion.duration(motion.fast))),
@@ -332,7 +332,7 @@ fun PlayerScreen(
             )
         }
 
-        AnimatedVisibility(
+        if (active) AnimatedVisibility(
             visible = active && !startupVisible && player.overlay == PlayerOverlay.SIDEBAR,
             enter = slideInHorizontally(tween(motion.duration(motion.slow), easing = motion.enter)) { -it },
             exit = slideOutHorizontally(tween(motion.duration(motion.medium), easing = motion.exit)) { -it },
@@ -351,7 +351,7 @@ fun PlayerScreen(
             )
         }
 
-        AnimatedVisibility(
+        if (active) AnimatedVisibility(
             visible = active && !startupVisible && player.overlay == PlayerOverlay.QUICK_ACTIONS,
             enter = slideInHorizontally(tween(motion.duration(motion.slow), easing = motion.enter)) { it },
             exit = slideOutHorizontally(tween(motion.duration(motion.medium), easing = motion.exit)) { it },

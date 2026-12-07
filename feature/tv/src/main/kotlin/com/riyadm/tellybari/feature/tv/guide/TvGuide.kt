@@ -43,6 +43,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEventType
@@ -120,6 +121,9 @@ fun TvGuide(
         }
     }
     val dayLabel = dayLabel(state, times)
+    val context = LocalContext.current
+    var details by remember { mutableStateOf<Pair<Channel, Program>?>(null) }
+    Box(Modifier.fillMaxSize()) {
     TvScreen(
         title = stringResource(R.string.guide_title),
         subtitle = filterLabel(state.filter) + " · " + dayLabel,
@@ -140,7 +144,27 @@ fun TvGuide(
             playingChannelId = watch.channel?.id,
             guideVm = guideVm,
             onTune = { onTune(it, state.filter) },
+            detailsOpen = details != null,
+            onShowDetails = { details = it },
         )
+    }
+    // Drawn over the whole screen (not inside the screen's column, where it would have no room).
+    details?.let { (ch, p) ->
+        ProgramDetailsDialog(
+            channel = ch,
+            program = p,
+            times = times,
+            nowMillis = state.nowMillis,
+            hasReminder = p.id in state.reminderProgramIds,
+            onToggleReminder = { guideVm.toggleReminder(p, ch) },
+            onWatch = {
+                details = null
+                onTune(ch, state.filter)
+            },
+            onDismiss = { details = null },
+            context = context,
+        )
+    }
     }
 }
 
@@ -161,15 +185,16 @@ private fun GuideBody(
     playingChannelId: Long?,
     guideVm: GuideViewModel,
     onTune: (Channel) -> Unit,
+    detailsOpen: Boolean,
+    onShowDetails: (Pair<Channel, Program>) -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val gridFocus = remember { FocusRequester() }
+    val nowButton = remember { FocusRequester() }
     var gridFocused by remember { mutableStateOf(false) }
     var cursorRow by rememberSaveable { mutableStateOf(-1) }
     var anchor by rememberSaveable { mutableStateOf(state.nowMillis) }
     var okDown by remember { mutableStateOf(false) }
-    var details by remember { mutableStateOf<Pair<Channel, Program>?>(null) }
     val listState = rememberLazyListState()
     val current by rememberUpdatedState(state)
 
@@ -181,7 +206,7 @@ private fun GuideBody(
         listState.scrollToItem((cursorRow - 2).coerceAtLeast(0))
     }
     LaunchedEffect(Unit) {
-        repeat(5) {
+        repeat(8) {
             awaitFrame()
             if (gridFocus.tryRequestFocus()) return@LaunchedEffect
         }
@@ -216,7 +241,7 @@ private fun GuideBody(
         when {
             p == null -> onTune(ch)
             p.isLiveAt(now) -> onTune(ch)
-            else -> details = ch to p
+            else -> onShowDetails(ch to p)
         }
     }
 
@@ -270,7 +295,7 @@ private fun GuideBody(
     }
 
     Column(Modifier.fillMaxSize()) {
-        DayButtons(guideVm, state, times)
+        DayButtons(guideVm, state, times, nowButton)
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val areaWidth = maxWidth - ChannelColumnWidth
             LaunchedEffect(areaWidth) {
@@ -291,6 +316,8 @@ private fun GuideBody(
                             }.orEmpty()
                         }
                         .onKeyEvent(::onKey)
+                        // Up from the first row goes to "Now", the most useful of the day buttons.
+                        .focusProperties { up = nowButton }
                         .focusRequester(gridFocus)
                         .onFocusChanged { gridFocused = it.isFocused }
                         .focusable(),
@@ -321,34 +348,23 @@ private fun GuideBody(
     }
 
     // Back from the details dialog: the grid takes focus again (after the dialog has left composition).
-    LaunchedEffect(details == null) {
-        if (details != null) return@LaunchedEffect
-        repeat(4) {
+    var wasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(detailsOpen) {
+        if (detailsOpen) {
+            wasOpen = true
+            return@LaunchedEffect
+        }
+        if (!wasOpen) return@LaunchedEffect
+        wasOpen = false
+        repeat(8) {
             awaitFrame()
             if (gridFocus.tryRequestFocus()) return@LaunchedEffect
         }
     }
-
-    details?.let { (ch, p) ->
-        ProgramDetailsDialog(
-            channel = ch,
-            program = p,
-            times = times,
-            nowMillis = state.nowMillis,
-            hasReminder = p.id in state.reminderProgramIds,
-            onToggleReminder = { guideVm.toggleReminder(p, ch) },
-            onWatch = {
-                details = null
-                onTune(ch)
-            },
-            onDismiss = { details = null },
-            context = context,
-        )
-    }
 }
 
 @Composable
-private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTimeFormat) {
+private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTimeFormat, nowButton: FocusRequester) {
     val day = 24 * 60 * 60_000L
     Row(
         Modifier.padding(bottom = Telly.spacing.sm),
@@ -356,7 +372,13 @@ private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTi
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TellyButton(stringResource(R.string.guide_earlier), onClick = { guideVm.shiftWindow(-(state.windowSpanMillis / SLOT_MS).toInt()) }, style = TellyButtonStyle.Quiet, icon = TellyIcons.ChevronLeft)
-        TellyButton(stringResource(R.string.guide_now), onClick = guideVm::jumpToNow, style = TellyButtonStyle.Secondary, icon = TellyIcons.Clock)
+        TellyButton(
+            stringResource(R.string.guide_now),
+            onClick = guideVm::jumpToNow,
+            style = TellyButtonStyle.Secondary,
+            icon = TellyIcons.Clock,
+            modifier = Modifier.focusRequester(nowButton),
+        )
         TellyButton(stringResource(R.string.guide_tomorrow), onClick = { guideVm.jumpToDay(1) }, style = TellyButtonStyle.Secondary)
         for (offset in 2..3) {
             TellyButton(times.weekday(state.nowMillis + offset * day), onClick = { guideVm.jumpToDay(offset) }, style = TellyButtonStyle.Secondary)
@@ -387,7 +409,8 @@ private fun NowLine(state: GuideUiState, areaWidth: Dp) {
     val now = state.nowMillis
     if (now < state.windowStart || now >= state.windowEnd) return
     val x = ChannelColumnWidth + areaWidth * GuideLayout.fraction(now, state.windowStart, state.windowSpanMillis)
-    Box(Modifier.offset(x = x - 1.dp).width(3.dp).fillMaxHeight().background(Telly.colors.live))
+    // Thin and slightly translucent so programme titles under it stay readable.
+    Box(Modifier.offset(x = x - 1.dp).width(2.dp).fillMaxHeight().background(Telly.colors.live.copy(alpha = 0.7f)))
 }
 
 @Composable

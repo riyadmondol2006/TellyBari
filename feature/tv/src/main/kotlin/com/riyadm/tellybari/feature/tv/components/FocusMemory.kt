@@ -46,7 +46,7 @@ fun rememberFocusMemory(): FocusMemory {
     val memory = remember { FocusMemory(saved) }
     LaunchedEffect(memory.lastKey) { saved = memory.lastKey }
     LaunchedEffect(memory) {
-        repeat(5) {
+        repeat(8) {
             withFrameNanos { }
             if (memory.restoreKey != null && memory.restore.tryRequestFocus()) return@LaunchedEffect
             if (memory.fallback.tryRequestFocus()) return@LaunchedEffect
