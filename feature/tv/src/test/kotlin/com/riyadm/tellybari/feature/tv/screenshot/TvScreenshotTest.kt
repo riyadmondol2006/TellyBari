@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -19,6 +20,7 @@ import com.riyadm.tellybari.core.model.AspectMode
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.Facet
+import com.riyadm.tellybari.core.model.FailureKind
 import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.MotionPreference
 import com.riyadm.tellybari.core.model.NowNext
@@ -30,10 +32,19 @@ import com.riyadm.tellybari.core.playback.VideoInfo
 import com.riyadm.tellybari.core.ui.home.HomeUiState
 import com.riyadm.tellybari.core.ui.watch.StartupState
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
+import com.riyadm.tellybari.feature.tv.components.holdOkHint
+import com.riyadm.tellybari.feature.tv.components.leftKeyHint
+import com.riyadm.tellybari.feature.tv.components.rightKeyHint
+import com.riyadm.tellybari.feature.tv.components.zapHint
 import com.riyadm.tellybari.feature.tv.home.TvHomeContent
 import com.riyadm.tellybari.feature.tv.player.ChannelBannerView
 import com.riyadm.tellybari.feature.tv.player.ChannelInfoActions
 import com.riyadm.tellybari.feature.tv.player.ChannelInfoDialog
+import com.riyadm.tellybari.feature.tv.player.FailedChannelPanel
+import com.riyadm.tellybari.feature.tv.player.FailedChannelStrip
+import com.riyadm.tellybari.feature.tv.player.ITEM_AUDIO
+import com.riyadm.tellybari.feature.tv.player.ITEM_SIMPLE
+import com.riyadm.tellybari.feature.tv.player.NumberEntryView
 import com.riyadm.tellybari.feature.tv.player.PlaybackControls
 import com.riyadm.tellybari.feature.tv.player.QuickActionsCallbacks
 import com.riyadm.tellybari.feature.tv.player.QuickActionsData
@@ -49,6 +60,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.ZoneOffset
 import java.util.Locale
+import com.riyadm.tellybari.core.ui.R as UiR
 
 /**
  * Renders the main TV surfaces with fixed sample data (Robolectric native graphics + Roborazzi), at the 1080p TV
@@ -280,8 +292,162 @@ class TvScreenshotTest {
         ChannelBannerView(channels[0], nowNext, PlaybackState.Playing(channels[0]), false, now, times)
     }
 
+    // --- Elderly-friendliness review: recovery, remote help, discoverability ---------------------------------------
+
+    @Composable
+    private fun errorHints(s: AppSettings) = listOfNotNull(
+        stringResource(UiR.string.key_hint_ok_retry),
+        zapHint(),
+        leftKeyHint(s),
+        rightKeyHint(s),
+    )
+
+    @Test
+    fun error_panel() = capture("error_panel") {
+        FakeVideo()
+        FailedChannelPanel(channels[3], FailureKind.FORBIDDEN, errorHints(settings), autoSkipSeconds = null)
+    }
+
+    @Test
+    fun error_panel_simpleMode_autoSkip() = capture("error_panel_simple_auto_skip", settings.copy(simpleMode = true)) {
+        FakeVideo()
+        FailedChannelPanel(channels[3], FailureKind.FORBIDDEN, errorHints(settings), autoSkipSeconds = 4)
+    }
+
+    @Test
+    @Config(qualifiers = TV_720P_XHDPI)
+    fun error_panel_720p() = capture("error_panel_720p_xhdpi", settings.copy(simpleMode = true)) {
+        FakeVideo()
+        FailedChannelPanel(channels[3], FailureKind.FORBIDDEN, errorHints(settings), autoSkipSeconds = 5)
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun error_panel_bengali() = capture("error_panel_bn") {
+        FakeVideo()
+        FailedChannelPanel(channels[3], FailureKind.FORBIDDEN, errorHints(settings), autoSkipSeconds = 5)
+    }
+
+    @Test
+    fun error_strip_and_number_entry() = capture("error_strip_number_entry") {
+        FakeVideo()
+        FailedChannelStrip(channels[3], listOfNotNull(zapHint(), leftKeyHint(settings)))
+        NumberEntryView("10")
+    }
+
+    @Test
+    fun error_panel_with_number_entry() = capture("error_panel_number_entry") {
+        FakeVideo()
+        FailedChannelPanel(channels[3], FailureKind.FORBIDDEN, errorHints(settings), autoSkipSeconds = null)
+        NumberEntryView("104")
+    }
+
+    @Test
+    fun controls_failedChannel_legend() = capture("playback_controls_failed") {
+        FakeVideo()
+        PlaybackControls(
+            channel = channels[3], nowNext = NowNext.EMPTY,
+            playback = PlaybackState.Failed(channels[3], FailureKind.FORBIDDEN, "403"), nowMillis = now, times = times,
+            initialButton = null, activityToken = 0, simpleMode = false,
+            onActivity = {}, onFocusedButton = {}, onAutoHide = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onFavorite = {},
+            onInfo = {}, onGuide = {},
+            legend = listOfNotNull(zapHint(), leftKeyHint(settings), rightKeyHint(settings), holdOkHint(settings)) +
+                stringResource(UiR.string.key_hint_back_close),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = TV_720P_XHDPI)
+    fun controls_720p() = capture("playback_controls_720p_xhdpi") {
+        FakeVideo()
+        PlaybackControls(
+            channel = channels[0], nowNext = nowNext, playback = PlaybackState.Playing(channels[0]), nowMillis = now, times = times,
+            initialButton = null, activityToken = 0, simpleMode = false,
+            onActivity = {}, onFocusedButton = {}, onAutoHide = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onFavorite = {},
+            onInfo = {}, onGuide = {},
+            legend = listOfNotNull(zapHint(), leftKeyHint(settings), rightKeyHint(settings), holdOkHint(settings)) +
+                stringResource(UiR.string.key_hint_back_close),
+        )
+    }
+
+    private fun quickData(simple: Boolean) = QuickActionsData(
+        channel = channels[0],
+        tracks = TrackOptions(audio = listOf(TrackOption("a1", "Bengali", "ben", true)), subtitles = emptyList()),
+        aspect = AspectMode.FIT,
+        sleepEndsAt = null,
+        nowMillis = now,
+        simpleMode = simple,
+    )
+
+    @Test
+    fun quickActions_singleTracks() = capture("quick_actions_single_tracks") {
+        FakeVideo()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            QuickActionsPanel(
+                data = quickData(simple = false),
+                screenWidth = maxWidth,
+                initialItem = ITEM_AUDIO,
+                onFocusedItem = {},
+                callbacks = QuickActionsCallbacks({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+    }
+
+    @Test
+    fun quickActions_simpleMode() = capture("quick_actions_simple_mode", settings.copy(simpleMode = true)) {
+        FakeVideo()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            QuickActionsPanel(
+                data = quickData(simple = true),
+                screenWidth = maxWidth,
+                initialItem = ITEM_SIMPLE,
+                onFocusedItem = {},
+                callbacks = QuickActionsCallbacks({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+    }
+
+    @Test
+    fun sidebar_failedAndNotWorking() = capture("sidebar_not_working") {
+        FakeVideo()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            ChannelSidebar(
+                data = sidebarData().copy(
+                    lineup = channels.mapIndexed { i, ch -> if (i == 2) ch.copy(isTemporarilyUnavailable = true) else ch },
+                    filter = ChannelFilter.Category("news"),
+                    playingFailed = true,
+                ),
+                screenWidth = maxWidth,
+                widthFraction = settings.sidebarWidth.fraction,
+                compactRows = false,
+                initialFocusChannelId = 1,
+                startInFilters = false,
+                onSelectFilter = {}, onTune = {}, onToggleFavorite = {}, onSearch = {}, onFocusedChannel = {}, onVisibleChannelsChanged = {},
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+        }
+    }
+
+    @Test
+    fun banner_lineupChip() = capture("banner_lineup_chip") {
+        FakeVideo()
+        ChannelBannerView(
+            channel = channels[0],
+            nowNext = NowNext.EMPTY,
+            playback = PlaybackState.Playing(channels[0]),
+            showHint = false,
+            nowMillis = now,
+            times = times,
+            lineupLabel = stringResource(UiR.string.lineup_chip_label, "News"),
+        )
+    }
+
     companion object {
         const val TV_1080P = "w960dp-h540dp-television-xhdpi"
+        /** 1280 x 720 px at 320 dpi: the smallest TV canvas (640 x 360 dp). 720p at tvdpi is the 960 x 540 dp one. */
+        const val TV_720P_XHDPI = "w640dp-h360dp-television-xhdpi"
         private const val TAG = "screen"
     }
 }

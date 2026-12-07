@@ -123,6 +123,7 @@ fun PlayerScreen(
         val label = filterLabel(f, groupName)
         stringResource(R.string.lineup_chip_label, if (f is ChannelFilter.Favorites) "★ $label" else label)
     }
+    val autoSkipSeconds = rememberAutoSkipSeconds(state.autoSkipAt)
     val mapper = remember { TvKeyMapper() }
     val rootFocus = remember { FocusRequester() }
     val overlayGroup = remember { FocusRequester() }
@@ -327,12 +328,13 @@ fun PlayerScreen(
                 channel = failed.channel,
                 kind = failed.kind,
                 hints = listOfNotNull(
-                    stringResource(R.string.key_hint_ok_retry),
+                    // While digits are typed OK means "go to that number" (said next to the digits).
+                    stringResource(R.string.key_hint_ok_retry).takeIf { state.numberEntry == null },
                     zapHint(),
                     leftKeyHint(settings),
                     rightKeyHint(settings),
                 ),
-                autoSkipAt = state.autoSkipAt,
+                autoSkipSeconds = autoSkipSeconds,
             )
         } else if (failureDismissed && noOverlay && channel != null && fullscreenish) {
             FailedChannelStrip(channel, hints = listOfNotNull(zapHint(), leftKeyHint(settings)))

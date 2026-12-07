@@ -2,6 +2,7 @@ package com.riyadm.tellybari.feature.tv.player
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,7 @@ import com.riyadm.tellybari.core.designsystem.component.ProgramProgressBar
 import com.riyadm.tellybari.core.designsystem.component.ScrimEdge
 import com.riyadm.tellybari.core.designsystem.component.TellyIconButton
 import com.riyadm.tellybari.core.designsystem.component.VideoScrim
+import com.riyadm.tellybari.core.designsystem.component.fullScrim
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
@@ -116,8 +118,13 @@ fun PlaybackControls(
         onAutoHide()
     }
 
-    Box(modifier.fillMaxSize()) {
-        VideoScrim(ScrimEdge.Bottom, Modifier.fillMaxWidth().fillMaxHeight(0.8f).align(Alignment.BottomCenter))
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        if (maxHeight < FULL_SCRIM_BELOW) {
+            // On a short canvas (640 x 360 dp) the controls and key legend reach the top: darken the whole picture.
+            Box(Modifier.fillMaxSize().fullScrim(c.scrim))
+        } else {
+            VideoScrim(ScrimEdge.Bottom, Modifier.fillMaxWidth().fillMaxHeight(0.8f).align(Alignment.BottomCenter))
+        }
         Column(
             Modifier
                 .align(Alignment.BottomStart)
@@ -218,6 +225,8 @@ private data class ControlButton(
     val onClick: () -> Unit,
     val selected: Boolean? = null,
 )
+
+private val FULL_SCRIM_BELOW = 450.dp
 
 const val KEY_PREVIOUS = "previous"
 const val KEY_PLAY = "play"

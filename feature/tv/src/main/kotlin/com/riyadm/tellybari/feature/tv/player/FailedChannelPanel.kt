@@ -18,7 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,7 +51,8 @@ fun FailedChannelPanel(
     channel: Channel,
     kind: FailureKind,
     hints: List<String>,
-    autoSkipAt: Long?,
+    /** Simple Mode: seconds until the next channel is tried automatically, or null. */
+    autoSkipSeconds: Int?,
     modifier: Modifier = Modifier,
 ) {
     val c = Telly.colors
@@ -61,13 +62,13 @@ fun FailedChannelPanel(
         Column(
             Modifier
                 .widthIn(max = 820.dp)
-                .padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical),
+                .padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = if (compact) Telly.spacing.sm else Telly.spacing.tvSafeVertical),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (compact) Telly.spacing.sm else Telly.spacing.md),
         ) {
             Text(
                 text = "${channel.number}  ${channel.name}",
-                style = Telly.type.title,
+                style = if (compact) Telly.type.bodyStrong else Telly.type.title,
                 color = c.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -97,10 +98,10 @@ fun FailedChannelPanel(
                     textAlign = TextAlign.Center,
                 )
             }
-            if (autoSkipAt != null) AutoSkipCountdown(autoSkipAt)
+            if (autoSkipSeconds != null) AutoSkipCountdown(autoSkipSeconds, compact)
             KeyHintRow(
                 hints = hints,
-                style = Telly.type.title,
+                style = if (compact) Telly.type.bodyStrong else Telly.type.title,
                 horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md, Alignment.CenterHorizontally),
                 modifier = Modifier.padding(top = Telly.spacing.sm),
             )
@@ -108,18 +109,10 @@ fun FailedChannelPanel(
     }
 }
 
-/** "Going to the next channel in 4…" + "Press any button to stay". Ticks every 200 ms so the number never lags. */
+/** "Going to the next channel in 4…" + "Press any button to stay". */
 @Composable
-private fun AutoSkipCountdown(at: Long) {
+private fun AutoSkipCountdown(seconds: Int, compact: Boolean) {
     val c = Telly.colors
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(at) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(200)
-        }
-    }
-    val seconds = ((at - now + 999) / 1000).coerceAtLeast(0).toInt()
     Column(
         Modifier
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
@@ -130,7 +123,7 @@ private fun AutoSkipCountdown(at: Long) {
     ) {
         Text(
             text = stringResource(R.string.auto_skip_countdown, seconds),
-            style = Telly.type.headline,
+            style = if (compact) Telly.type.title else Telly.type.headline,
             color = c.textPrimary,
             textAlign = TextAlign.Center,
         )
@@ -144,21 +137,23 @@ private fun AutoSkipCountdown(at: Long) {
 }
 
 /**
- * What stays on screen after Back on a failed channel: never a blank black screen, but a small strip at the top saying
- * the channel is not available and which keys lead on ("Channel not available · ▲ ▼ Change channel · ◀ Channel list").
+ * What stays on screen after Back on a failed channel: never a blank black screen, but a small strip at the top left
+ * saying the channel is not available and which keys lead on ("Channel not available · ▲ ▼ Change channel · ◀ Channel
+ * list"). It keeps clear of the top-right corner, where typed channel numbers appear.
  */
 @Composable
 fun FailedChannelStrip(channel: Channel, hints: List<String>, modifier: Modifier = Modifier) {
     val c = Telly.colors
-    val shape = RoundedCornerShape(Telly.radius.pill)
-    Box(
+    val shape = RoundedCornerShape(Telly.radius.lg)
+    BoxWithConstraints(
         modifier
             .fillMaxSize()
             .padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical),
-        contentAlignment = Alignment.TopCenter,
+        contentAlignment = Alignment.TopStart,
     ) {
         Row(
             Modifier
+                .widthIn(max = maxWidth * STRIP_WIDTH_FRACTION)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
                 .background(c.surface, shape)
                 .border(1.dp, c.outlineStrong, shape)
@@ -171,7 +166,7 @@ fun FailedChannelStrip(channel: Channel, hints: List<String>, modifier: Modifier
                 text = (listOf("${channel.number}  " + stringResource(R.string.channel_failed_short)) + hints).joinToString("   ·   "),
                 style = Telly.type.bodyStrong,
                 color = c.textPrimary,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -179,3 +174,26 @@ fun FailedChannelStrip(channel: Channel, hints: List<String>, modifier: Modifier
 }
 
 private val COMPACT_HEIGHT = 450.dp
+private const val STRIP_WIDTH_FRACTION = 0.62f
+
+/**
+ * Whole seconds left until [autoSkipAt] (epoch millis), updated five times a second; null when no skip is pending.
+ * Ends at 0, so it never ticks on after the ViewModel has moved on.
+ */
+@Composable
+fun rememberAutoSkipSeconds(autoSkipAt: Long?): Int? {
+    var seconds by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(autoSkipAt) {
+        if (autoSkipAt == null) {
+            seconds = null
+            return@LaunchedEffect
+        }
+        while (true) {
+            val left = ((autoSkipAt - System.currentTimeMillis() + 999) / 1000).coerceAtLeast(0).toInt()
+            seconds = left
+            if (left == 0) break
+            delay(200)
+        }
+    }
+    return seconds?.takeIf { autoSkipAt != null }
+}

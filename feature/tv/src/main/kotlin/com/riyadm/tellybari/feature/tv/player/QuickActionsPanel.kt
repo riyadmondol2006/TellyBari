@@ -300,8 +300,9 @@ private fun RootPage(
     val target = all[targetIndex].key
     val requester = remember { FocusRequester() }
     val firstRow = remember { FocusRequester() }
-    // Start scrolled so the remembered row is composed: a lazy row that is not on screen cannot take focus.
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (targetIndex - 2).coerceAtLeast(0))
+    // Start scrolled so the remembered row is composed (a lazy row that is not on screen cannot take focus), but show
+    // the top of the list whenever the row fits on the first screen.
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = if (targetIndex <= TOP_ROWS) 0 else targetIndex - 2)
     PanelTitle(stringResource(R.string.quick_actions_title), data.channel?.name)
     LazyColumn(
         state = listState,
@@ -346,6 +347,7 @@ private fun RootPage(
 }
 
 private const val FOCUS_ATTEMPTS = 6
+private const val TOP_ROWS = 3
 
 private data class Choice(val id: String?, val label: String, val selected: Boolean)
 
