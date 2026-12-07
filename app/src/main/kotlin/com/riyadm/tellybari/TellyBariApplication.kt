@@ -44,6 +44,7 @@ class TellyBariApplication : Application(), AppGraphOwner, WorkConfiguration.Pro
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(15, TimeUnit.SECONDS)
+            .followSslRedirects(true)
             .dispatcher(Dispatcher().apply { maxRequestsPerHost = 8 })
             .build()
     }

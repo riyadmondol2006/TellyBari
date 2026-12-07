@@ -758,13 +758,7 @@ class ExoPlaybackController internal constructor(
         }
     }
 
-    private fun deriveClient(timeoutSeconds: Int): OkHttpClient {
-        val seconds = timeoutSeconds.coerceIn(MIN_TIMEOUT_S, MAX_TIMEOUT_S).toLong()
-        return baseClient.newBuilder()
-            .connectTimeout(seconds, TimeUnit.SECONDS)
-            .readTimeout(seconds, TimeUnit.SECONDS)
-            .build()
-    }
+    private fun deriveClient(timeoutSeconds: Int): OkHttpClient = mediaClient(baseClient, timeoutSeconds)
 
     private fun connectTimeoutMs(): Long = config.connectTimeoutSeconds.coerceIn(MIN_TIMEOUT_S, MAX_TIMEOUT_S) * 1000L
 
@@ -994,4 +988,18 @@ class ExoPlaybackController internal constructor(
             }
         }
     }
+}
+
+/**
+ * The HTTP client used for media. OkHttpDataSource does not follow redirects itself, so the client must follow every
+ * redirect, including http <-> https switches that many IPTV CDNs use. (Metadata downloads keep refusing https -> http.)
+ */
+internal fun mediaClient(base: OkHttpClient, timeoutSeconds: Int): OkHttpClient {
+    val seconds = timeoutSeconds.coerceIn(1, 120).toLong()
+    return base.newBuilder()
+        .connectTimeout(seconds, TimeUnit.SECONDS)
+        .readTimeout(seconds, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
 }

@@ -447,4 +447,93 @@ class WatchViewModelTest {
         assertEquals(1, e.playback.retries)
         assertTrue(e.playback.state.value is PlaybackState.Playing)
     }
+
+    // --- Regression tests for review finding H2: nothing may start a stream while the app is in the background ----
+
+    @Test
+    fun backgroundDuringFirstPlaylistDownload_firstChannelWaitsForForeground() = runTest(dispatcher) {
+        val e = Env()
+        e.playlists.onRefresh = { e.seed(3) }
+        e.channels.candidates = listOf(channel(1))
+        val vm = e.vm(this)
+        vm.onBackground()
+        runCurrent()
+        assertTrue("no stream while in background", e.playback.requests.isEmpty())
+        vm.onForeground()
+        runCurrent()
+        assertEquals(listOf(1L), played(e))
+        assertEquals(StartupState.Ready, vm.state.value.startup)
+    }
+
+    @Test
+    fun backgroundDuringStartupSearch_doesNotStartTheNextCandidate() = runTest(dispatcher) {
+        val e = Env()
+        e.playlists.onRefresh = { e.seed(3) }
+        e.channels.candidates = listOf(channel(1), channel(2))
+        e.playback.manual = true
+        val vm = e.vm(this)
+        runCurrent()
+        assertEquals(listOf(1L), played(e))
+        vm.onBackground()
+        advanceTimeBy(5 * 60_000L)
+        runCurrent()
+        assertEquals("nothing started while away", listOf(1L), played(e))
+        vm.onForeground()
+        runCurrent()
+        assertEquals("the interrupted candidate is retried", listOf(1L, 1L), played(e))
+    }
+
+    @Test
+    fun backgroundInsideZapSettleWindow_streamStartsOnlyAfterReturn() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(5)
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(5_000)
+        vm.tune(channel(2))
+        runCurrent()
+        vm.tune(channel(3)) // rapid: delayed start
+        vm.onBackground()
+        advanceTimeBy(WatchViewModel.ZAP_SETTLE_MS + 50)
+        runCurrent()
+        assertEquals(listOf(1L, 2L), played(e))
+        assertEquals(PlaybackState.Idle, e.playback.state.value)
+        vm.onForeground()
+        runCurrent()
+        assertEquals(3L, e.playback.requests.last().channel.id)
+    }
+
+    @Test
+    fun mediaSkipWhileInBackground_isIgnored() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(3)
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        vm.onBackground()
+        advanceTimeBy(1_000)
+        e.playback.skipHandler!!.invoke(+1)
+        runCurrent()
+        assertEquals(listOf(1L), played(e))
+        assertEquals(1L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun blockingThePlayingChannel_movesOnOrStops() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(2)
+        e.store.history.value = listOf(1L)
+        val vm = e.vm(this)
+        runCurrent()
+        advanceTimeBy(1_000)
+        e.store.channels.value = e.store.channels.value.map { if (it.id == 1L) it.copy(isBlocked = true) else it }
+        runCurrent()
+        assertEquals(2L, vm.state.value.channel?.id)
+        advanceTimeBy(1_000)
+        e.store.channels.value = e.store.channels.value.map { it.copy(isBlocked = true) }
+        runCurrent()
+        assertNull("nothing left to play", vm.state.value.channel)
+        assertEquals(PlaybackState.Idle, e.playback.state.value)
+    }
 }

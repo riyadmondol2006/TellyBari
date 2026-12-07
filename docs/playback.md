@@ -295,4 +295,4 @@ Baseline 25 fps ≈300 kbit/s + AAC-LC 64 kbit/s, 2 s segments; default `Playbac
 - Captive portals look "online", so their failures count against streams.
 - The HLS-probe memory and all learned state are in memory only.
 - In our Robolectric runs `onAudioPositionAdvancing` never fired; that path is verified on the Pixel 6 only.
-- The redirect policy (including HTTPS → HTTP) is inherited from the shared OkHttp client owned by `:core:data`.
+- The media client follows redirects in both directions between HTTP and HTTPS (OkHttp default; `OkHttpDataSource` does not follow redirects itself, so refusing them made such channels fail). Only playlist/EPG metadata downloads refuse HTTPS → HTTP downgrades.

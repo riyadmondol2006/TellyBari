@@ -120,7 +120,10 @@ class WatchViewModel(
     private var lastTuneAt: Long? = null
     private var previousChannel: Channel? = null
     private var showHintOnFirstBanner = false
-    private var stoppedForBackground = false
+    /** False between ON_STOP and ON_START. Nothing may start a stream while false (PiP keeps it true). */
+    private val foreground = MutableStateFlow(true)
+    /** The tuned channel should restart when the app becomes visible again. */
+    private var resumeOnForeground = false
     private var unlockedThisSession = false
     private var offlineRetryJob: Job? = null
     private var offlineRetries = 0
@@ -128,7 +131,12 @@ class WatchViewModel(
     private var playbackRecoveries = 0
 
     init {
-        playback.setChannelSkipHandler { direction -> if (direction >= 0) zapNext() else zapPrevious() }
+        playback.setChannelSkipHandler { direction ->
+            // Media buttons can arrive after the app was left; never start a stream in the background.
+            if (foreground.value) {
+                if (direction >= 0) zapNext() else zapPrevious()
+            }
+        }
         observePlaybackOutcomes()
         observeNetwork()
         observeCurrentChannel()
@@ -174,6 +182,7 @@ class WatchViewModel(
 
         if (initial != null) {
             _state.update { it.copy(startup = StartupState.Ready) }
+            foreground.first { it }
             tune(initial)
         } else {
             showHintOnFirstBanner = true
@@ -214,12 +223,22 @@ class WatchViewModel(
             return
         }
         val perChannelTimeout = (settings.value.connectTimeoutSeconds + 4) * 2_000L
-        for ((i, candidate) in candidates.withIndex()) {
+        var i = 0
+        while (i < candidates.size) {
+            val candidate = candidates[i]
+            foreground.first { it } // never start a candidate while the app is not visible
             _state.update { it.copy(startup = StartupState.FindingChannel(i + 1, candidates.size)) }
             tune(candidate, showBanner = false, fromStartup = true)
+            var leftApp = false
             val outcome = withTimeoutOrNull(perChannelTimeout) {
-                playback.state.first { s -> s.channel?.id == candidate.id && (s is PlaybackState.Playing || s is PlaybackState.Failed) }
+                combine(playback.state, foreground) { s, fg -> s to fg }
+                    .first { (s, fg) ->
+                        !fg || (s.channel?.id == candidate.id && (s is PlaybackState.Playing || s is PlaybackState.Failed))
+                    }
+                    .let { (s, fg) -> if (!fg) null.also { leftApp = true } else s }
             }
+            if (leftApp) continue // try the same candidate again when the user is back
+            i++
             if (outcome is PlaybackState.Playing) {
                 offlineRetries = 0
                 _state.update { it.copy(startup = StartupState.Ready) }
@@ -297,8 +316,14 @@ class WatchViewModel(
         currentChannelId.value = channel.id
         playbackRecoveries = 0
         playbackRecoveryJob?.cancel()
-        stoppedForBackground = false
         if (showBanner) showBanner(channel)
+        if (!foreground.value) {
+            // Remember the choice, but start the stream only when the app is visible again.
+            startJob?.cancel()
+            resumeOnForeground = true
+            return
+        }
+        resumeOnForeground = false
 
         val t = now()
         val last = lastTuneAt
@@ -308,6 +333,10 @@ class WatchViewModel(
         if (rapid) playback.stop() // never let the old channel keep talking under the new banner
         startJob = viewModelScope.launch {
             if (rapid) delay(ZAP_SETTLE_MS)
+            if (!foreground.value) {
+                resumeOnForeground = true
+                return@launch
+            }
             val streams = channels.getStreams(channel.id)
             if (streams.isEmpty()) {
                 playback.stop()
@@ -325,6 +354,7 @@ class WatchViewModel(
     /** Deep link from a reminder notification or the TV launcher: tune by stable channel key. */
     fun tuneByKey(channelKey: String) {
         viewModelScope.launch {
+            settingsRepo.awaitLoaded()
             val channel = channels.getChannelByKey(channelKey) ?: return@launch
             if (_state.value.startup !is StartupState.Ready) {
                 startupJob?.cancel()
@@ -513,18 +543,20 @@ class WatchViewModel(
 
     /** Activity stopped (not in picture-in-picture): stop the stream so no audio keeps playing in the background. */
     fun onBackground() {
-        if (playback.state.value !is PlaybackState.Idle) {
-            stoppedForBackground = true
-            startJob?.cancel()
-            playback.stop()
-        }
+        foreground.value = false
+        startJob?.cancel()
+        playbackRecoveryJob?.cancel()
+        if (_state.value.startup is StartupState.Ready && _state.value.channel != null) resumeOnForeground = true
+        if (playback.state.value !is PlaybackState.Idle) playback.stop()
     }
 
     /** Activity visible again: resume the channel that was playing. */
     fun onForeground() {
-        if (!stoppedForBackground) return
-        stoppedForBackground = false
+        foreground.value = true
+        if (!resumeOnForeground) return
+        resumeOnForeground = false
         val channel = _state.value.channel ?: return
+        lastTuneAt = null // a resume is not a rapid zap: start immediately
         if (_state.value.startup is StartupState.Ready) tune(channel, showBanner = false)
     }
 
@@ -536,7 +568,9 @@ class WatchViewModel(
                     StartupState.NoInternet -> retryStartup()
                     StartupState.Ready -> {
                         val ps = playback.state.value
-                        if (ps is PlaybackState.Failed && ps.kind in RECOVERABLE_ON_RECONNECT && ps.channel.id == _state.value.channel?.id) {
+                        if (foreground.value && ps is PlaybackState.Failed && ps.kind in RECOVERABLE_ON_RECONNECT &&
+                            ps.channel.id == _state.value.channel?.id
+                        ) {
                             playback.retry()
                         }
                     }
@@ -563,7 +597,7 @@ class WatchViewModel(
                         playbackRecoveryJob = viewModelScope.launch {
                             delay(wait)
                             val now = playback.state.value
-                            if (now is PlaybackState.Failed && now.channel.id == s.channel.id) playback.retry()
+                            if (foreground.value && now is PlaybackState.Failed && now.channel.id == s.channel.id) playback.retry()
                         }
                     }
                     else -> Unit
@@ -597,12 +631,29 @@ class WatchViewModel(
                 .flatMapLatest { id -> if (id == null) emptyFlow() else channels.observeChannel(id) }
                 .filter { it != null }
                 .collect { fresh ->
+                    if (fresh!!.isBlocked && _state.value.channel?.id == fresh.id) {
+                        leaveBlockedChannel(fresh)
+                        return@collect
+                    }
                     _state.update { st ->
                         if (st.channel?.id == fresh!!.id) {
                             st.copy(channel = fresh, banner = st.banner?.let { b -> if (b.channel.id == fresh.id) b.copy(channel = fresh) else b })
                         } else st
                     }
                 }
+        }
+    }
+
+    /** The playing channel was just blocked: move to the next channel, or stop when there is none. */
+    private fun leaveBlockedChannel(blocked: Channel) {
+        val next = Lineups.neighbor(lineup.value.filterNot { it.id == blocked.id || it.isBlocked }, null, blocked.number, +1)
+        if (next != null) {
+            tune(next)
+        } else {
+            startJob?.cancel()
+            playback.stop()
+            currentChannelId.value = null
+            _state.update { it.copy(channel = null, banner = null) }
         }
     }
 
