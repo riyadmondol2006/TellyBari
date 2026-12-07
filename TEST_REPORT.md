@@ -111,6 +111,10 @@ only in the programme times drawn from the device clock (time-of-day dependent; 
   showed the three viewer sentences (no commit subjects); Play Protect as before; reopened by itself on the same
   channel (first frame 2.2 s). Google TV emulator `1.0.140 → 1.0.142` with the remote — same notes; TellyBari was now
   the installer of record, so the update installed silently in ~6 s; Android then left the launcher on screen.
+- Lead, TV channel-list search bar (D30) on the Google TV emulator, release 1.0.145, remote keys only: Left opened the
+  list on channel 14; Back → focus on "Search channels" with the footer "[Back] Close"; Down → back on channel 14; Back →
+  search bar; OK → Search screen with the system keyboard shown (`mInputShown=true`); Back, Back → player with the list
+  still open and the search bar focused; one more Back → list closed.
 
 ## 3. Measurements (actual, with context)
 
@@ -212,6 +216,7 @@ An independent reviewer (separate agent, code-only, no access to the lead's conc
 |---|---|---|---|---|
 | Fable 5.2, first review | pre-release develop | 7 | 6 | findings fixed in the TV/mobile UX passes (D16–D18) |
 | GPT, second opinion | pre-release develop | 8 | 7 | findings merged into the same passes |
+| Fable 5.2, review 3 on emulator-5554 after a cleared-data first launch (remote keys only) + screenshots + code | release 1.0.142 | 8 | 7.5 | power users 8.5, TV navigation 8.5, readability 8, phone 7.5, accessibility 7.5, Bengali 8; 1 high (Simple Mode with one dead favourite leaves Up/Down doing nothing), 6 medium, 8 low — being fixed |
 | Fable 5.2, re-review on emulator-5554 (remote keys only) + screenshots + code | release 1.0.118 | 7.5 | 7 | power users 8, TV navigation 7.5, readability 8, phone 7, accessibility 8, Bengali 7.5 (limited judgement); 3 high, 7 medium, 5 low findings (focus lost after removing the last favourite, controls auto-hide changing what Right does, dead channels outside Simple Mode, clipping at the bottom edge, phone layout at font scale 2.0, …) — being fixed |
 
 ## 6. Security, privacy, licences
