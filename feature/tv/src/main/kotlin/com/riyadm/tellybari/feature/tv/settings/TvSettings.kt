@@ -635,7 +635,7 @@ private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsP
             headline = item.title,
             headlineMaxLines = 2,
             supporting = listOfNotNull(item.includedBy, item.summary).joinToString(" · ").ifEmpty { null },
-            supportingMaxLines = LocalSummaryLines.current,
+            supportingMaxLines = maxOf(item.summaryLines ?: 0, LocalSummaryLines.current),
             onClick = { if (item.includedBy == null) item.onToggle(!item.checked) },
             trailing = { OnOffPill(item.checked) },
             modifier = modifier,

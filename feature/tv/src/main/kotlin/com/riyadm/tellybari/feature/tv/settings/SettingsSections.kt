@@ -467,7 +467,7 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
     val vm = env.vm
     return buildList {
         add(
-            SettingItem.Toggle("simple", stringResource(R.string.settings_simple_mode), s.simpleMode, summary = stringResource(R.string.settings_simple_mode_summary_zapping)) { on ->
+            SettingItem.Toggle("simple", stringResource(R.string.settings_simple_mode), s.simpleMode, summary = stringResource(R.string.settings_simple_mode_summary_zapping), summaryLines = SIMPLE_MODE_SUMMARY_LINES) { on ->
                 vm.update { it.copy(simpleMode = on) }
             },
         )
@@ -801,3 +801,6 @@ fun playlistLabel(p: PlaylistSource): String = if (p.isBuiltIn) stringResource(R
 /** Category label helper re-exported for settings pages. */
 @Composable
 fun settingsCategoryLabel(id: String): String = categoryLabel(id)
+
+/** What Simple Mode does is read in full (it explains how channel changes behave), also in its larger type. */
+private const val SIMPLE_MODE_SUMMARY_LINES = 5

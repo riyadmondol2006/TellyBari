@@ -20,6 +20,8 @@ sealed interface SettingItem {
          * text, and OK changes nothing (the row is information, not a switch that would seem to do nothing).
          */
         val includedBy: String? = null,
+        /** Lines the summary may use when it must be read in full (default: the screen's summary lines). */
+        val summaryLines: Int? = null,
         val onToggle: (Boolean) -> Unit,
     ) : SettingItem
 
