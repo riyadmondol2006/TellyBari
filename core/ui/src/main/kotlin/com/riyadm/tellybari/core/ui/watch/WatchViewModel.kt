@@ -122,6 +122,10 @@ class WatchViewModel(
     private var showHintOnFirstBanner = false
     private var stoppedForBackground = false
     private var unlockedThisSession = false
+    private var offlineRetryJob: Job? = null
+    private var offlineRetries = 0
+    private var playbackRecoveryJob: Job? = null
+    private var playbackRecoveries = 0
 
     init {
         playback.setChannelSkipHandler { direction -> if (direction >= 0) zapNext() else zapPrevious() }
@@ -129,6 +133,7 @@ class WatchViewModel(
         observeNetwork()
         observeCurrentChannel()
         observeSettingsForPlayback()
+        observeNetworkFailures()
         startupJob = viewModelScope.launch { runStartup() }
     }
 
@@ -195,6 +200,7 @@ class WatchViewModel(
         val offline = !network.isOnline.value ||
             (result is RefreshResult.Failed && result.reason == RefreshFailure.NO_NETWORK)
         _state.update { it.copy(startup = if (offline) StartupState.NoInternet else StartupState.LoadFailed) }
+        if (offline) scheduleOfflineRetry()
         return false
     }
 
@@ -215,6 +221,7 @@ class WatchViewModel(
                 playback.state.first { s -> s.channel?.id == candidate.id && (s is PlaybackState.Playing || s is PlaybackState.Failed) }
             }
             if (outcome is PlaybackState.Playing) {
+                offlineRetries = 0
                 _state.update { it.copy(startup = StartupState.Ready) }
                 showBanner(candidate)
                 return
@@ -222,11 +229,28 @@ class WatchViewModel(
             if (outcome is PlaybackState.Failed && outcome.kind == FailureKind.NO_NETWORK || !network.isOnline.value) {
                 playback.stop()
                 _state.update { it.copy(startup = StartupState.NoInternet, channel = null) }
+                scheduleOfflineRetry()
                 return
             }
         }
         playback.stop()
         _state.update { it.copy(startup = StartupState.NoWorkingChannel, channel = null, banner = null) }
+    }
+
+    /**
+     * "No internet" while Android still reports a connection (captive portal, DNS outage, flaky router) produces no
+     * connectivity change to react to, so retry on a bounded backoff: 10 s, 20 s, 40 s, 80 s, 160 s, then stop and
+     * leave it to the Retry button or the next real connectivity change.
+     */
+    private fun scheduleOfflineRetry() {
+        if (offlineRetries >= MAX_OFFLINE_RETRIES) return
+        val wait = OFFLINE_RETRY_BASE_MS shl offlineRetries
+        offlineRetries++
+        offlineRetryJob?.cancel()
+        offlineRetryJob = viewModelScope.launch {
+            delay(wait)
+            if (_state.value.startup == StartupState.NoInternet) retryStartup()
+        }
     }
 
     /** Retry button on the start-up error screens. */
@@ -271,6 +295,8 @@ class WatchViewModel(
         if (current != null && current.id != channel.id) previousChannel = current
         _state.update { it.copy(channel = channel, numberEntry = null) }
         currentChannelId.value = channel.id
+        playbackRecoveries = 0
+        playbackRecoveryJob?.cancel()
         stoppedForBackground = false
         if (showBanner) showBanner(channel)
 
@@ -520,6 +546,32 @@ class WatchViewModel(
         }
     }
 
+    /**
+     * A channel that failed only because the network was unreachable is retried on a short bounded backoff
+     * (5 s, 15 s, 45 s) even when no connectivity change is reported. Any other channel change resets the budget.
+     */
+    private fun observeNetworkFailures() {
+        viewModelScope.launch {
+            playback.state.collect { s ->
+                when {
+                    s is PlaybackState.Playing -> playbackRecoveries = 0
+                    s is PlaybackState.Failed && s.kind == FailureKind.NO_NETWORK &&
+                        s.channel.id == _state.value.channel?.id && _state.value.startup is StartupState.Ready &&
+                        playbackRecoveries < PLAYBACK_RECOVERY_DELAYS_MS.size -> {
+                        val wait = PLAYBACK_RECOVERY_DELAYS_MS[playbackRecoveries++]
+                        playbackRecoveryJob?.cancel()
+                        playbackRecoveryJob = viewModelScope.launch {
+                            delay(wait)
+                            val now = playback.state.value
+                            if (now is PlaybackState.Failed && now.channel.id == s.channel.id) playback.retry()
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+    }
+
     /** Records history after a channel has really played for a few seconds. */
     private fun observePlaybackOutcomes() {
         viewModelScope.launch {
@@ -579,6 +631,9 @@ class WatchViewModel(
         const val NUMBER_TIMEOUT_MS = 1_600L
         const val NUMBER_TIMEOUT_SIMPLE_MS = 2_800L
         const val HISTORY_AFTER_MS = 4_000L
+        const val OFFLINE_RETRY_BASE_MS = 10_000L
+        const val MAX_OFFLINE_RETRIES = 5
+        val PLAYBACK_RECOVERY_DELAYS_MS = longArrayOf(5_000L, 15_000L, 45_000L)
         private val RECOVERABLE_ON_RECONNECT = setOf(FailureKind.NO_NETWORK, FailureKind.TIMEOUT, FailureKind.SERVER_ERROR, FailureKind.UNKNOWN)
 
         fun factory(graph: AppGraph): ViewModelProvider.Factory = viewModelFactory {
