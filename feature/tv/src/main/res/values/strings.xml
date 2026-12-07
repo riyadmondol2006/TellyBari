@@ -85,4 +85,7 @@
     <!-- Guide: title of the choice of channels the guide lists (Favorites, Recently watched, All channels…). -->
     <string name="tv_guide_choose_list">Channels in the guide</string>
     <string name="tv_lists_and_search">Lists and search</string>
+
+    <!-- TV review 3: where the focused row is in a long channel list -->
+    <string name="tv_list_position">%1$d of %2$d</string>
 </resources>

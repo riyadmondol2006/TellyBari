@@ -74,6 +74,7 @@ import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.text.latinPluralResource
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.feature.tv.R as TvR
 import com.riyadm.tellybari.feature.tv.components.KEY_OK
 import com.riyadm.tellybari.feature.tv.components.KeyHint
@@ -155,6 +156,8 @@ fun ChannelSidebar(
     val filterFocus = remember { FocusRequester() }
     val searchFocus = remember { FocusRequester() }
     var searchBarFocused by remember { mutableStateOf(false) }
+    // While Up/Down is held: the row the last accelerated step aimed at (focus may still be on its way there).
+    var heldTarget by remember { mutableIntStateOf(-1) }
     val currentData by rememberUpdatedState(data)
     val scope = rememberCoroutineScope()
     val paneTitle = filterLabel(data.filter)
@@ -290,6 +293,26 @@ fun ChannelSidebar(
                                 }
                                 true
                             }
+                            // A held Up/Down speeds up after a short hold (a press still moves exactly one row).
+                            down && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN) && listOwnsFocus &&
+                                !starFocused && !filtersOpen -> {
+                                val native = e.nativeKeyEvent
+                                val rows = HeldKeyStep.rows(native.eventTime - native.downTime, native.repeatCount)
+                                if (native.repeatCount == 0) heldTarget = -1
+                                if (rows <= 1) {
+                                    false // the list's own focus move: one row
+                                } else {
+                                    val lineup = currentData.lineup
+                                    val from = heldTarget.takeIf { focusRequestId != null && it in lineup.indices }
+                                        ?: lineup.indexOfFirst { it.id == lastFocusedId }
+                                    if (from >= 0) {
+                                        val target = HeldKeyStep.target(from, if (code == KeyEvent.KEYCODE_DPAD_UP) -1 else 1, rows, lineup.size)
+                                        heldTarget = target
+                                        if (target != from) focusRequestId = lineup[target].id
+                                    }
+                                    true
+                                }
+                            }
                             code in TvKeys.CHANNEL_UP || code in TvKeys.CHANNEL_DOWN -> {
                                 if (down) {
                                     val lineup = currentData.lineup
@@ -304,7 +327,10 @@ fun ChannelSidebar(
                     },
             ) {
                 TellyBariLockup(height = 28.dp, modifier = Modifier.padding(start = Telly.spacing.md, bottom = Telly.spacing.md))
-                ListHeader(data, showListsCue = !filtersOpen)
+                // "1182 of 11423" while a row of a long list is focused (where it helps), else "11423 channels".
+                val position = data.lineup.indexOfFirst { it.id == lastFocusedId }
+                    .takeIf { it >= 0 && listHasFocus && !filtersOpen && data.lineup.size >= POSITION_MIN_ROWS }
+                ListHeader(data, showListsCue = !filtersOpen, position = position)
                 // Always visible, so viewers can see that channels can be searched. Back from any channel (or Up from the
                 // first one, or Left then Search at the top of the Lists column) reaches it; Down goes back to the channel
                 // that was focused; Back again closes the list.
@@ -402,9 +428,11 @@ private val MIN_LIST_WIDTH = 380.dp
 private const val LINEUP_SETTLE_MS = 120L
 private const val LINEUP_WAIT_MAX_MS = 3_000L
 private const val VISIBLE_DEBOUNCE_MS = 150L
+/** Lists at least this long show the focused row's position ("1182 of 11423") instead of only their size. */
+private const val POSITION_MIN_ROWS = 20
 
 @Composable
-private fun ListHeader(data: SidebarData, showListsCue: Boolean) {
+private fun ListHeader(data: SidebarData, showListsCue: Boolean, position: Int?) {
     val c = Telly.colors
     // The built-in group's stored name is English: let filterLabel translate it ("প্রিয়"), name only the viewer's own groups.
     val groupName = (data.filter as? ChannelFilter.Favorites)?.takeIf { it.groupId != FavoriteGroup.DEFAULT_ID }?.let { f ->
@@ -428,10 +456,15 @@ private fun ListHeader(data: SidebarData, showListsCue: Boolean) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = latinPluralResource(R.plurals.channel_count, data.lineup.size, data.lineup.size),
+                text = if (position != null) {
+                    latinStringResource(TvR.string.tv_list_position, position + 1, data.lineup.size)
+                } else {
+                    latinPluralResource(R.plurals.channel_count, data.lineup.size, data.lineup.size)
+                },
                 style = Telly.type.caption,
                 color = c.textSecondary,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
