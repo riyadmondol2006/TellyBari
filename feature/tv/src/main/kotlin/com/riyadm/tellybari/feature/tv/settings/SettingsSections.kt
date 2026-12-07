@@ -9,7 +9,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.SingletonImageLoader
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.model.AppLanguage
 import com.riyadm.tellybari.core.model.AppSettings
@@ -40,8 +39,6 @@ import com.riyadm.tellybari.core.ui.text.languageLabel
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
 import com.riyadm.tellybari.feature.tv.components.TvToastState
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.riyadm.tellybari.feature.tv.R as TvR
 
 /** Everything a section needs to build its rows. */
@@ -670,20 +667,13 @@ private fun appVersion(context: Context): String = runCatching {
 
 /** Open-source libraries TellyBari ships (all Apache License 2.0). */
 val ThirdPartyLibraries = listOf(
-    "AndroidX (Core, Activity, Lifecycle, Navigation, Room, DataStore, WorkManager, Splash Screen, TV Provider)",
+    "AndroidX (Core, Activity, Lifecycle, Navigation, Room, DataStore, WorkManager, Splash Screen, TV Provider, Profile Installer)",
     "Jetpack Compose and Compose for TV (tv-material)",
     "AndroidX Media3 (ExoPlayer, HLS, DASH, session, Compose UI)",
     "OkHttp",
     "Coil",
     "Kotlin standard library, kotlinx.coroutines, kotlinx.serialization",
 )
-
-/** Clears Coil's memory and disk caches (channel logos). */
-suspend fun clearImageCaches(context: Context) {
-    val loader = SingletonImageLoader.get(context)
-    loader.memoryCache?.clear()
-    withContext(Dispatchers.IO) { loader.diskCache?.clear() }
-}
 
 /** Label for a playlist source (the built-in one is translated). */
 @Composable

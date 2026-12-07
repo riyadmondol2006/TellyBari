@@ -141,12 +141,7 @@ fun TvSettings(
         parentalUnlocked = parentalUnlocked,
         openDialog = { dialog = it },
         onOpenHome = onOpenHome,
-        clearImageCache = {
-            scope.launch {
-                runCatching { clearImageCaches(context) }
-                toast.show(context.getString(R.string.settings_cache_cleared))
-            }
-        },
+        clearImageCache = vm::clearImageCache,
     )
 
     TvScreen(title = stringResource(R.string.settings_title), onBack = ::handleBack) {
