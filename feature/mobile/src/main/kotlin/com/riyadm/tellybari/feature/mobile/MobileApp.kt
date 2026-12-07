@@ -73,6 +73,7 @@ import com.riyadm.tellybari.feature.mobile.channels.LocalFailedChannelId
 import com.riyadm.tellybari.feature.mobile.common.ConfirmDialog
 import com.riyadm.tellybari.feature.mobile.common.LocalImmersive
 import com.riyadm.tellybari.feature.mobile.common.PinDialog
+import com.riyadm.tellybari.feature.mobile.common.latinString
 import com.riyadm.tellybari.feature.mobile.common.place
 import com.riyadm.tellybari.feature.mobile.favorites.FavoritesScreen
 import com.riyadm.tellybari.feature.mobile.guide.GuideScreen
@@ -314,7 +315,7 @@ fun MobileApp() {
             LaunchedEffect(vm) {
                 vm.events.collect { e ->
                     when (e) {
-                        is WatchEvent.Message -> showMessage(resources.getString(e.text, *e.args.toTypedArray()))
+                        is WatchEvent.Message -> showMessage(resources.latinString(e.text, *e.args.toTypedArray()))
                         WatchEvent.SleepTimerEnded -> {
                             showMessage(goodnight)
                             delay(3_000)

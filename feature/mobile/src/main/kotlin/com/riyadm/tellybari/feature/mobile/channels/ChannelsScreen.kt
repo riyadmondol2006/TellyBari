@@ -41,6 +41,7 @@ import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.common.SearchField
 import com.riyadm.tellybari.feature.mobile.common.imeOverlapPadding
+import com.riyadm.tellybari.feature.mobile.common.latinQuantityString
 import com.riyadm.tellybari.feature.mobile.common.windowHeightDp
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 
@@ -150,7 +151,7 @@ fun ChannelsScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, belowCo
                         }
                         else -> item(key = "count") {
                             Text(
-                                text = resources.getQuantityString(UiR.plurals.channel_count, results.results.size, results.results.size),
+                                text = resources.latinQuantityString(UiR.plurals.channel_count, results.results.size, results.results.size),
                                 style = Telly.type.caption,
                                 color = Telly.colors.textSecondary,
                                 modifier = Modifier
@@ -177,7 +178,7 @@ fun ChannelsScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, belowCo
                         SectionHeader(
                             title = filterLabel(filter, groupName),
                             supporting = lineup.size.takeIf { it > 0 }?.let { n ->
-                                resources.getQuantityString(UiR.plurals.channel_count, n, n)
+                                resources.latinQuantityString(UiR.plurals.channel_count, n, n)
                             },
                             modifier = Modifier.padding(horizontal = Telly.spacing.md),
                         )

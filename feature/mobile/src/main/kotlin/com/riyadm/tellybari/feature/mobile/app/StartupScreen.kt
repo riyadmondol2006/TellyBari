@@ -45,6 +45,7 @@ import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.watch.StartupState
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.MobileErrorPanel
+import com.riyadm.tellybari.feature.mobile.common.latinStringResource
 
 /**
  * Full-screen branded start-up states. Never an endless spinner: every waiting state shows what is happening and
@@ -78,7 +79,7 @@ fun StartupScreen(
             )
             is StartupState.FindingChannel -> Waiting(
                 title = stringResource(UiR.string.startup_finding_channel),
-                message = stringResource(UiR.string.startup_finding_channel_progress, startup.attempt, startup.total),
+                message = latinStringResource(UiR.string.startup_finding_channel_progress, startup.attempt, startup.total),
                 progress = null,
                 action = {
                     MobileButton(

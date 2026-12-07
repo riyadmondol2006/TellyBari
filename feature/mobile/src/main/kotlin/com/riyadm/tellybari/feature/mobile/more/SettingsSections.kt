@@ -57,6 +57,9 @@ import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import com.riyadm.tellybari.feature.mobile.common.PinDialog
 import com.riyadm.tellybari.feature.mobile.common.SearchField
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
+import com.riyadm.tellybari.feature.mobile.common.latinDigits
+import com.riyadm.tellybari.feature.mobile.common.latinQuantityString
+import com.riyadm.tellybari.feature.mobile.common.latinString
 import com.riyadm.tellybari.feature.mobile.common.sheetListMaxHeight
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import com.riyadm.tellybari.feature.mobile.live.aspectHint
@@ -244,7 +247,7 @@ fun PlaybackSettings(s: SettingsContext) {
         SettingsNote(stringResource(UiR.string.settings_buffer_restart_note))
         ChoiceRow(
             title = stringResource(UiR.string.settings_timeout),
-            choices = listOf(5, 8, 10, 15, 20, 30).map { Choice(it, res.getString(UiR.string.seconds_value, it)) },
+            choices = listOf(5, 8, 10, 15, 20, 30).map { Choice(it, res.latinString(UiR.string.seconds_value, it)) },
             selected = st.connectTimeoutSeconds,
             onSelect = { v -> s.update { it.copy(connectTimeoutSeconds = v) } },
         )
@@ -291,7 +294,7 @@ fun PlaybackSettings(s: SettingsContext) {
         )
         ChoiceRow(
             title = stringResource(UiR.string.settings_info_duration),
-            choices = listOf(3, 5, 8, 10, 15).map { Choice(it, res.getString(UiR.string.seconds_value, it)) },
+            choices = listOf(3, 5, 8, 10, 15).map { Choice(it, res.latinString(UiR.string.seconds_value, it)) },
             selected = st.infoOverlaySeconds,
             onSelect = { v -> s.update { it.copy(infoOverlaySeconds = v) } },
         )
@@ -320,11 +323,11 @@ fun refreshStatus(resources: Resources, state: RefreshState, lastSuccess: Long?)
     state is RefreshState.Done && state.result is RefreshResult.Failed -> resources.getString(UiR.string.settings_refresh_failed)
     lastSuccess != null -> resources.getString(
         UiR.string.settings_refresh_last,
-        DateUtils.getRelativeTimeSpanString(lastSuccess, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(),
+        latinDigits(DateUtils.getRelativeTimeSpanString(lastSuccess, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)),
     )
     state is RefreshState.Done -> resources.getString(
         UiR.string.settings_refresh_last,
-        DateUtils.getRelativeTimeSpanString(state.atMillis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString(),
+        latinDigits(DateUtils.getRelativeTimeSpanString(state.atMillis, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)),
     )
     else -> resources.getString(UiR.string.settings_refresh_never)
 }
@@ -350,8 +353,8 @@ fun ChannelsSettings(s: SettingsContext) {
         ChoiceRow(
             title = stringResource(UiR.string.settings_refresh_interval),
             choices = listOf(
-                Choice(6, res.getString(UiR.string.refresh_every_hours, 6)),
-                Choice(12, res.getString(UiR.string.refresh_every_hours, 12)),
+                Choice(6, res.latinString(UiR.string.refresh_every_hours, 6)),
+                Choice(12, res.latinString(UiR.string.refresh_every_hours, 12)),
                 Choice(24, res.getString(UiR.string.refresh_daily)),
                 Choice(168, res.getString(UiR.string.refresh_weekly)),
             ),
@@ -379,7 +382,7 @@ fun ChannelsSettings(s: SettingsContext) {
             summary = if (hidden.isEmpty()) {
                 stringResource(UiR.string.settings_none_hidden)
             } else {
-                res.getQuantityString(UiR.plurals.channel_count, hidden.size, hidden.size)
+                res.latinQuantityString(UiR.plurals.channel_count, hidden.size, hidden.size)
             },
             icon = TellyIcons.EyeOff,
             onClick = { s.nav.push(MoreRoute.HIDDEN_CHANNELS) },
@@ -389,7 +392,7 @@ fun ChannelsSettings(s: SettingsContext) {
             summary = if (blocked.isEmpty()) {
                 stringResource(UiR.string.settings_none_blocked)
             } else {
-                res.getQuantityString(UiR.plurals.channel_count, blocked.size, blocked.size)
+                res.latinQuantityString(UiR.plurals.channel_count, blocked.size, blocked.size)
             },
             icon = TellyIcons.Block,
             onClick = { s.nav.push(MoreRoute.BLOCKED_CHANNELS) },
@@ -587,7 +590,7 @@ fun GuideSettings(s: SettingsContext) {
         ChoiceRow(
             title = stringResource(UiR.string.settings_refresh_interval),
             choices = listOf(6, 12, 24).map { h ->
-                Choice(h, if (h == 24) res.getString(UiR.string.refresh_daily) else res.getString(UiR.string.refresh_every_hours, h))
+                Choice(h, if (h == 24) res.getString(UiR.string.refresh_daily) else res.latinString(UiR.string.refresh_every_hours, h))
             },
             selected = st.epgRefreshHours,
             onSelect = { v -> s.update { it.copy(epgRefreshHours = v) } },
@@ -595,7 +598,7 @@ fun GuideSettings(s: SettingsContext) {
         )
         ActionRow(
             title = stringResource(UiR.string.settings_epg_sources),
-            summary = res.getQuantityString(R.plurals.mobile_source_count, sources.size, sources.size),
+            summary = res.latinQuantityString(R.plurals.mobile_source_count, sources.size, sources.size),
             icon = TellyIcons.Guide,
             onClick = { s.nav.push(MoreRoute.EPG_SOURCES) },
         )
@@ -788,7 +791,7 @@ fun AdvancedSettings(s: SettingsContext) {
         ActionRow(
             title = stringResource(UiR.string.settings_playlists),
             summary = stringResource(UiR.string.settings_playlists_summary) + "\n" +
-                res.getQuantityString(R.plurals.mobile_source_count, sources.size, sources.size),
+                res.latinQuantityString(R.plurals.mobile_source_count, sources.size, sources.size),
             icon = TellyIcons.Playlist,
             onClick = { s.nav.push(MoreRoute.PLAYLISTS) },
         )

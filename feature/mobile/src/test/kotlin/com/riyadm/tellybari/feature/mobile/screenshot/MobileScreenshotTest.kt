@@ -1,12 +1,16 @@
 package com.riyadm.tellybari.feature.mobile.screenshot
 
 import android.Manifest
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
+import androidx.test.espresso.Espresso
 import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.StartupBehavior
+import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.feature.mobile.MobileApp
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -269,6 +273,46 @@ class MobileScreenshotTest : ScreenshotHarness() {
         launch(graph(settings = Deterministic.copy(simpleMode = true), failing = setOf(4)), fontScale = 2.0f)
         tapLineupChannel("Demo Music Hits")
         capture("failed_channel_simple_mode_phone_font20")
+    }
+
+    /** Bengali: the countdown and "minutes left" use 0–9 like the times and channel numbers next to them. */
+    @Config(qualifiers = "bn-" + PHONE)
+    @Test
+    fun failedChannel_simpleMode_bengali_phone() {
+        launch(graph(settings = Deterministic.copy(simpleMode = true), failing = setOf(4)))
+        tapLineupChannel("Demo Music Hits")
+        assertNoBengaliDigits()
+        capture("failed_channel_simple_mode_bengali_phone")
+    }
+
+    /**
+     * Bengali: every number the phone interface writes into a sentence is in 0–9 — Live TV (minutes left), the sleep
+     * timer sheet, the category picker's channel counts, Settings › Channels and › Playback.
+     */
+    @Config(qualifiers = "bn-" + PHONE)
+    @Test
+    fun bengali_numbersUseLatinDigits() {
+        // Not vacuous: Android itself writes %d in Bengali digits here (the cause of the problem).
+        val resources = RuntimeEnvironment.getApplication().resources
+        assertTrue(resources.getString(UiR.string.program_minutes_left, 36).contains('৩'))
+        launch(graph())
+        assertNoBengaliDigits()
+        clickRow("স্লিপ টাইমার")
+        assertNoBengaliDigits()
+        Espresso.pressBack()
+        settle()
+        openTab("চ্যানেল")
+        click("বিভাগ")
+        assertNoBengaliDigits()
+        Espresso.pressBack()
+        settle()
+        openTab("আরও")
+        clickRow("চ্যানেল")
+        assertNoBengaliDigits()
+        Espresso.pressBack()
+        settle()
+        clickRow("প্লেব্যাক")
+        assertNoBengaliDigits()
     }
 
     @Test

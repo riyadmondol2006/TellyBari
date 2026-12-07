@@ -53,6 +53,8 @@ import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
 import com.riyadm.tellybari.feature.mobile.common.guideZone
+import com.riyadm.tellybari.feature.mobile.common.latinQuantityString
+import com.riyadm.tellybari.feature.mobile.common.latinStringResource
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.sheetListMaxHeight
 import com.riyadm.tellybari.feature.mobile.common.textScale
@@ -160,7 +162,7 @@ fun QuickActionsRow(
         QuickActionTile(
             icon = TellyIcons.SleepTimer,
             label = if (sleepLeft != null) {
-                stringResource(UiR.string.sleep_remaining, sleepLeft)
+                latinStringResource(UiR.string.sleep_remaining, sleepLeft)
             } else {
                 stringResource(UiR.string.quick_sleep)
             },
@@ -381,7 +383,7 @@ private fun trackLabel(t: TrackOption, index: Int, locale: java.util.Locale): St
         t.label.isNotBlank() && language != null && !t.label.contains(language, ignoreCase = true) -> "${t.label} ($language)"
         t.label.isNotBlank() -> t.label
         language != null -> language
-        else -> stringResource(UiR.string.track_unknown, index + 1)
+        else -> latinStringResource(UiR.string.track_unknown, index + 1)
     }
 }
 
@@ -419,7 +421,7 @@ private fun SleepSheet(vm: WatchViewModel, onDismiss: () -> Unit) {
     val resources = LocalResources.current
     TellySheet(
         onDismiss = onDismiss,
-        title = if (left != null) stringResource(UiR.string.sleep_remaining, left) else stringResource(UiR.string.quick_sleep),
+        title = if (left != null) latinStringResource(UiR.string.sleep_remaining, left) else stringResource(UiR.string.quick_sleep),
     ) {
         Column(
             Modifier
@@ -432,7 +434,7 @@ private fun SleepSheet(vm: WatchViewModel, onDismiss: () -> Unit) {
                     headline = if (minutes == 0) {
                         stringResource(UiR.string.sleep_off)
                     } else {
-                        resources.getQuantityString(UiR.plurals.sleep_minutes, minutes, minutes)
+                        resources.latinQuantityString(UiR.plurals.sleep_minutes, minutes, minutes)
                     },
                     selected = if (minutes == 0) state.sleepTimerEndsAt == null else null,
                     onClick = {

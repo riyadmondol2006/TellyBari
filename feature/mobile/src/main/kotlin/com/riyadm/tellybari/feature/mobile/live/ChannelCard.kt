@@ -57,6 +57,7 @@ import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.fadeScrollEnd
 import com.riyadm.tellybari.feature.mobile.common.guideZone
 import com.riyadm.tellybari.feature.mobile.common.isLargeText
+import com.riyadm.tellybari.feature.mobile.common.latinStringResource
 import com.riyadm.tellybari.feature.mobile.common.minutesLeft
 import com.riyadm.tellybari.feature.mobile.common.mobileButtonLabelFits
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
@@ -225,7 +226,7 @@ fun ChannelCardInfo(
 @Composable
 private fun nowLine(start: String, end: String, minutes: Int): String =
     stringResource(UiR.string.program_now) + " · " + stringResource(UiR.string.program_time_range, start, end) + " · " +
-        stringResource(UiR.string.program_minutes_left, minutes)
+        latinStringResource(UiR.string.program_minutes_left, minutes)
 
 /** "Showing: Favorites": which list Previous / Next go through, when it is not All channels. */
 @Composable

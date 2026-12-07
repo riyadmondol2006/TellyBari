@@ -34,6 +34,7 @@ import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
 import com.riyadm.tellybari.feature.mobile.common.fadeScrollEnd
+import com.riyadm.tellybari.feature.mobile.common.latinQuantityString
 import java.text.Collator
 
 enum class FacetKind { CATEGORY, COUNTRY, LANGUAGE, GROUP }
@@ -47,7 +48,7 @@ data class FilterFacets(
 )
 
 fun channelCountText(resources: Resources, count: Int): String =
-    resources.getQuantityString(UiR.plurals.channel_count, count, count)
+    resources.latinQuantityString(UiR.plurals.channel_count, count, count)
 
 /**
  * All / Favorites / Recent / Categories / Countries / Languages. The last three (and Favorites when there are

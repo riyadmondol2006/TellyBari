@@ -6,7 +6,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
@@ -108,6 +110,23 @@ abstract class ScreenshotHarness {
         settle()
         click(name)
     }
+
+    /**
+     * Numbers are written 0–9 in every language: no text on screen (all windows, sheets included) may contain a
+     * Bengali digit (০–৯). Bengali UI strings themselves contain none, so any hit is a number formatted in Bengali.
+     */
+    protected fun assertNoBengaliDigits() {
+        val bengaliDigit = SemanticsMatcher("text with a Bengali digit") { node ->
+            val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+                listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text)
+            texts.any { text -> text.any { it in '০'..'৯' } }
+        }
+        compose.onAllNodes(bengaliDigit, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** How many LIVE badges are on screen (their spoken label is [liveLabel]). */
+    protected fun liveBadges(liveLabel: String = "Live") =
+        compose.onAllNodes(hasContentDescription(liveLabel, substring = false), useUnmergedTree = true)
 
     protected fun graph(settings: AppSettings = Deterministic, history: List<Long> = listOf(1, 2), failing: Set<Long> = emptySet()) =
         FakeGraph(settings = settings, historyIds = history, failingChannelIds = failing)

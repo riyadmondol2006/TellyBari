@@ -71,6 +71,7 @@ import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.guideZone
 import com.riyadm.tellybari.feature.mobile.common.isLargeText
+import com.riyadm.tellybari.feature.mobile.common.latinStringResource
 import com.riyadm.tellybari.feature.mobile.common.minutesLeft
 import com.riyadm.tellybari.feature.mobile.common.redactUrl
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
@@ -269,7 +270,7 @@ fun PlaybackErrorOverlay(
     val title = stringResource(if (compactInline) UiR.string.channel_failed_short else Labels.failureMessage(kind))
     val icon = if (kind == FailureKind.NO_NETWORK) TellyIcons.WifiOff else TellyIcons.Warning
     val seconds = rememberSecondsUntil(autoSkipAt)
-    val countdown = seconds?.let { stringResource(UiR.string.auto_skip_countdown, it.coerceAtLeast(1)) }
+    val countdown = seconds?.let { latinStringResource(UiR.string.auto_skip_countdown, it.coerceAtLeast(1)) }
     val retry = stringResource(UiR.string.action_retry)
     val next = stringResource(UiR.string.action_next_channel)
     val list = stringResource(R.string.mobile_channel_list_button)
@@ -433,8 +434,8 @@ fun AdjustIndicator(zone: GestureZone, level: Float, modifier: Modifier = Modifi
     val c = Telly.colors
     val percent = (level * 100).roundToInt()
     val text = when (zone) {
-        GestureZone.BRIGHTNESS -> stringResource(R.string.mobile_brightness, percent)
-        else -> stringResource(R.string.mobile_volume, percent)
+        GestureZone.BRIGHTNESS -> latinStringResource(R.string.mobile_brightness, percent)
+        else -> latinStringResource(R.string.mobile_volume, percent)
     }
     Column(
         modifier
@@ -539,7 +540,7 @@ fun SleepRemainingText(endsAt: Long?, modifier: Modifier = Modifier) {
     val minutes = sleepMinutesLeft(endsAt) ?: return
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
         Icon(TellyIcons.SleepTimer, contentDescription = null, tint = Telly.colors.textPrimary, modifier = Modifier.size(18.dp))
-        Text(stringResource(UiR.string.sleep_remaining, minutes), style = Telly.type.caption, color = Telly.colors.textPrimary)
+        Text(latinStringResource(UiR.string.sleep_remaining, minutes), style = Telly.type.caption, color = Telly.colors.textPrimary)
     }
 }
 
