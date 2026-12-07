@@ -24,6 +24,7 @@ import javax.net.ssl.SSLException
  * @property detail short technical text for diagnostics. Never contains URLs with query strings.
  * @property behindLiveWindow the player fell out of the live window; recovered by seeking to the live edge.
  * @property unrecognizedFormat no container extractor recognised the bytes (candidate for the HLS re-probe).
+ * @property malformedContent the server answered, but the bytes are not a valid container/manifest.
  */
 internal data class Classification(
     val kind: FailureKind,
@@ -31,6 +32,7 @@ internal data class Classification(
     val detail: String,
     val behindLiveWindow: Boolean = false,
     val unrecognizedFormat: Boolean = false,
+    val malformedContent: Boolean = false,
 )
 
 /** Maps player/network exceptions to [FailureKind]. Pure function of its inputs. */
@@ -69,12 +71,18 @@ internal object FailureClassifier {
             return Classification(FailureKind.UNSUPPORTED, retryable = false, detail("cleartext HTTP not permitted"))
         }
         if (chain.any { it is UnrecognizedInputFormatException }) {
-            return Classification(FailureKind.UNSUPPORTED, retryable = false, detail(), unrecognizedFormat = true)
+            return Classification(
+                FailureKind.UNSUPPORTED,
+                retryable = false,
+                detail(),
+                unrecognizedFormat = true,
+                malformedContent = true,
+            )
         }
         if (code == PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE ||
             chain.any { it is HttpDataSource.InvalidContentTypeException }
         ) {
-            return Classification(FailureKind.UNSUPPORTED, retryable = false, detail())
+            return Classification(FailureKind.UNSUPPORTED, retryable = false, detail(), malformedContent = true)
         }
 
         val unknownHost = chain.any { it is UnknownHostException }
@@ -103,11 +111,15 @@ internal object FailureClassifier {
         when (code) {
             PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED,
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
-            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
-            -> return Classification(FailureKind.SERVER_ERROR, retryable = true, detail())
+            -> return Classification(FailureKind.SERVER_ERROR, retryable = true, detail(), malformedContent = true)
+
+            PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE ->
+                return Classification(FailureKind.SERVER_ERROR, retryable = true, detail())
 
             PlaybackException.ERROR_CODE_PARSING_MANIFEST_UNSUPPORTED,
             PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED,
+            -> return Classification(FailureKind.UNSUPPORTED, retryable = false, detail(), malformedContent = true)
+
             PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
             PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
             -> return Classification(FailureKind.UNSUPPORTED, retryable = false, detail())
@@ -140,9 +152,9 @@ internal object FailureClassifier {
 
         chain.firstNotNullOfOrNull { it as? ParserException }?.let {
             return if (it.contentIsMalformed) {
-                Classification(FailureKind.SERVER_ERROR, retryable = true, detail())
+                Classification(FailureKind.SERVER_ERROR, retryable = true, detail(), malformedContent = true)
             } else {
-                Classification(FailureKind.UNSUPPORTED, retryable = false, detail())
+                Classification(FailureKind.UNSUPPORTED, retryable = false, detail(), malformedContent = true)
             }
         }
 

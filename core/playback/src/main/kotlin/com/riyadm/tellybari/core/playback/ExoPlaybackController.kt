@@ -152,6 +152,9 @@ class ExoPlaybackController internal constructor(
     private val sessionPlayer = SessionPlayer(exoPlayer, sessionControls)
     private var mediaSession: MediaSession? = null
 
+    /** The player the media session sees (next/previous = channel zap). Exposed for tests. */
+    internal val mediaSessionPlayer: Player get() = sessionPlayer
+
     init {
         exoPlayer.addListener(playerListener)
         exoPlayer.addAnalyticsListener(analyticsListener)
@@ -355,6 +358,7 @@ class ExoPlaybackController internal constructor(
         retriesUsed: Int,
         reconnect: Boolean,
         forcedKind: ContentKind? = null,
+        formatProbe: Boolean = false,
     ) {
         if (session !== s || released) return
         s.attempt?.finished = true
@@ -372,6 +376,7 @@ class ExoPlaybackController internal constructor(
             kind = kind,
             startedAt = env.elapsedRealtime(),
             isReconnect = reconnect,
+            isFormatProbe = formatProbe,
         )
         s.attempt = a
         _state.value = if (reconnect) {
@@ -434,15 +439,21 @@ class ExoPlaybackController internal constructor(
         publishDiagnostics()
     }
 
-    private fun onAttemptFailed(s: ChannelSession, a: Attempt, failure: Classification) {
+    private fun onAttemptFailed(s: ChannelSession, a: Attempt, reported: Classification) {
         if (!isLive(s, a)) return
         watchdogJob?.cancel()
         audioGraceJob?.cancel()
 
-        if (failure.unrecognizedFormat && (a.kind == ContentKind.UNKNOWN || a.kind == ContentKind.PROGRESSIVE)) {
+        if (reported.unrecognizedFormat && (a.kind == ContentKind.UNKNOWN || a.kind == ContentKind.PROGRESSIVE)) {
             log("${s.elapsed()} no container recognised; probing the same URL as HLS")
-            openStream(s, s.streamIndex, s.retriesUsed, a.isReconnect, forcedKind = ContentKind.HLS)
+            openStream(s, s.streamIndex, s.retriesUsed, a.isReconnect, forcedKind = ContentKind.HLS, formatProbe = true)
             return
+        }
+        // Neither a container nor an HLS playlist: the URL serves something else (often an HTML page).
+        val failure = if (a.isFormatProbe && reported.malformedContent) {
+            reported.copy(kind = FailureKind.UNSUPPORTED, retryable = false, detail = "not media: ${reported.detail}".take(180))
+        } else {
+            reported
         }
 
         lastError = failure
@@ -520,6 +531,9 @@ class ExoPlaybackController internal constructor(
         if (session !== s) return
         val a = s.attempt
         val now = env.elapsedRealtime()
+        if (a != null && isLive(s, a) && !a.started && isCurrentItem(a)) {
+            audioProgressStart(a)?.let { markStarted(s, a, it) }
+        }
         if (a != null && isLive(s, a) && a.started) {
             val stableSince = s.stableSince
             if (stableSince != null && now - stableSince >= STABLE_PLAYBACK_MS &&
@@ -558,6 +572,21 @@ class ExoPlaybackController internal constructor(
 
     private fun expectsVideo(a: Attempt): Boolean = a.hasVideo && !audioOnly
 
+    /**
+     * Second "audio is actually playing" signal next to onAudioPositionAdvancing: with an audio track selected the
+     * player position is driven by the audio sink, so position progress while playing means audio is being output.
+     * Returns how the start was detected, or null.
+     */
+    private fun audioProgressStart(a: Attempt): String? {
+        if (!a.tracksSeen || !a.hasAudio || a.playingFromPositionMs == C.TIME_UNSET) return null
+        val progressedMs = exoPlayer.currentPosition - a.playingFromPositionMs
+        return when {
+            !expectsVideo(a) && progressedMs >= AUDIO_PROGRESS_START_MS -> "audio position"
+            expectsVideo(a) && progressedMs >= AUDIO_START_GRACE_MS -> "audio position (no video frame)"
+            else -> null
+        }
+    }
+
     private fun refreshPlayingState() {
         val s = session ?: return
         val a = s.attempt ?: return
@@ -595,7 +624,11 @@ class ExoPlaybackController internal constructor(
                     refreshPlayingState()
                 }
 
-                Player.STATE_ENDED -> onAttemptFailed(s, a, FailureClassifier.ended())
+                Player.STATE_ENDED -> {
+                    // A short feed can end before the 1 Hz check ran; if its audio clearly played, it did start.
+                    if (!a.started) audioProgressStart(a)?.let { markStarted(s, a, it) }
+                    onAttemptFailed(s, a, FailureClassifier.ended())
+                }
             }
         }
 
@@ -609,11 +642,17 @@ class ExoPlaybackController internal constructor(
             }
         }
 
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            val (_, a) = currentLiveAttempt() ?: return
+            a.playingFromPositionMs = if (isPlaying) exoPlayer.currentPosition else C.TIME_UNSET
+        }
+
         override fun onTracksChanged(tracks: Tracks) {
             val (s, a) = currentLiveAttempt() ?: return
             if (!tracks.isEmpty) {
                 a.tracksSeen = true
                 a.hasVideo = tracks.isTypeSelected(C.TRACK_TYPE_VIDEO)
+                a.hasAudio = tracks.isTypeSelected(C.TRACK_TYPE_AUDIO)
             }
             publishTracks(tracks)
             if (!a.started && a.audioAdvancing && !expectsVideo(a)) markStarted(s, a, "audio")
@@ -875,9 +914,15 @@ class ExoPlaybackController internal constructor(
         val kind: ContentKind,
         val startedAt: Long,
         val isReconnect: Boolean,
+        /** Re-opening an unrecognised URL as HLS. */
+        val isFormatProbe: Boolean,
     ) {
         var tracksSeen = false
         var hasVideo = false
+        var hasAudio = false
+
+        /** Player position when this attempt last started playing (audio-progress start signal). */
+        var playingFromPositionMs = C.TIME_UNSET
         var audioAdvancing = false
         var started = false
         var finished = false
@@ -902,6 +947,9 @@ class ExoPlaybackController internal constructor(
 
         /** Audio is playing but a video track produced no frame yet; after this the start counts. */
         internal const val AUDIO_START_GRACE_MS = 2_000L
+
+        /** Audio-only stream: position progress (driven by the audio sink) that counts as "audio is playing". */
+        internal const val AUDIO_PROGRESS_START_MS = 500L
 
         /** Gentle live-edge speed correction (Media3 default is 0.97–1.03); offsets come from the manifest. */
         private val LIVE_CONFIGURATION = MediaItem.LiveConfiguration.Builder()
