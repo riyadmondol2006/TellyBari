@@ -106,7 +106,9 @@
 
     <!-- Accessibility -->
     <string name="settings_simple_mode">Simple Mode</string>
-    <string name="settings_simple_mode_summary">Bigger text and fewer menus. Up and Down use your favorites (when two or more of them work) and skip channels that don\'t work.</string>
+    <string name="settings_simple_mode_summary">Bigger text, high contrast, fewer menus and favorites first.</string>
+    <!-- TV review 3: what Simple Mode really does to changing channels (device neutral; the phone may adopt it) -->
+    <string name="settings_simple_mode_summary_zapping">Bigger text and fewer menus. Changing channels uses your favorites (when two or more of them work) and skips channels that don\'t work.</string>
     <string name="settings_high_contrast">High contrast</string>
     <string name="settings_reduced_motion">Reduce motion</string>
     <string name="settings_large_text">Large text</string>

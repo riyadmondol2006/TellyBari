@@ -97,7 +97,9 @@
     <string name="density_compact">ঘন</string>
 
     <string name="settings_simple_mode">সহজ মোড</string>
-    <string name="settings_simple_mode_summary">বড় লেখা আর কম মেনু। উপর/নিচ বোতাম প্রিয় চ্যানেলগুলোতে যায় (দুটি বা বেশি চললে), আর যে চ্যানেল চলে না তা বাদ দেয়।</string>
+    <string name="settings_simple_mode_summary">বড় লেখা, স্পষ্ট রং, কম মেনু, আর প্রিয় চ্যানেল আগে।</string>
+    <!-- TV review 3: what Simple Mode really does to changing channels (device neutral; the phone may adopt it) -->
+    <string name="settings_simple_mode_summary_zapping">বড় লেখা আর কম মেনু। চ্যানেল বদলালে প্রিয় চ্যানেলগুলোতে যায় (দুটি বা বেশি চললে), আর যে চ্যানেল চলে না তা বাদ দেয়।</string>
     <string name="settings_high_contrast">আরও স্পষ্ট রং</string>
     <string name="settings_reduced_motion">নড়াচড়া কমান</string>
     <string name="settings_large_text">বড় লেখা</string>

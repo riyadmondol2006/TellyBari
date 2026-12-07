@@ -467,7 +467,7 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
     val vm = env.vm
     return buildList {
         add(
-            SettingItem.Toggle("simple", stringResource(R.string.settings_simple_mode), s.simpleMode, summary = stringResource(R.string.settings_simple_mode_summary)) { on ->
+            SettingItem.Toggle("simple", stringResource(R.string.settings_simple_mode), s.simpleMode, summary = stringResource(R.string.settings_simple_mode_summary_zapping)) { on ->
                 vm.update { it.copy(simpleMode = on) }
             },
         )
