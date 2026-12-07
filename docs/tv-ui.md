@@ -25,8 +25,8 @@ search/               TvSearch.
 settings/             TvSettings (two panes), SettingsSections (rows per section), SettingsDialogs (PIN, text entry,
                       confirmations, sources, restore list), Backup (document picker or Downloads via MediaStore).
 components/           TvDialog, TvScreen, TvTextField (system keyboard on OK), DigitEntryDialog (PIN / numbers),
-                      TvChannelRow, TvToast, KeyHints (non-focusable "OK  Try again" chips), FocusMemory, focus helpers,
-                      time formatting.
+                      TvChannelRow, TvToast, KeyHints (non-focusable keycap + text hints: [OK] Try again), FocusMemory,
+                      focus helpers, time formatting.
 TvBrowseViewModel     Small TV-only ViewModel over repository interfaces: lists for Browse / pickers, favourite-group
                       membership and order.
 ```
@@ -40,11 +40,11 @@ recreated: overlays, dialogs and full-screen screens are drawn on top of it.
 | --- | --- | --- |
 | Start-up states | First launch / empty cache | Logo + "Getting your channels ready…" with real download progress; "Finding a channel that works… Trying channel x of y" with **Cancel**; No internet (auto-retry + **Try again**); Couldn't load (**Try again**); No channel responding (**Try again** / **Browse channels**). |
 | Fullscreen player | Always the root | Live video; banner after every channel change; "Connecting… / Loading… / Trying another source… / Paused" pill; big digits with "Press OK to go" while typing a number (drawn above everything, also the error panel); optional playback-details overlay. |
-| Failed channel | A channel's streams all fail | Calm panel with **no buttons**: channel, plain reason, and large key chips "OK  Try again", "▲ ▼  Change channel", "◀  Channel list", "▶  Options" (written for the viewer's own Left/Right mapping). The remote works exactly as in fullscreen. Simple Mode: "Going to the next channel in N…" + "Press any button to stay" (6 s, at most 5 skips in a row; any key cancels and then does its normal job). **Back** leaves a strip at the top left — "17  Channel not available · ▲ ▼ Change channel · ◀ Channel list" — never a blank screen. The list marks the channel "Not working right now" (no now-playing bars). |
-| Channel banner | Every channel change, **Info** | Number, logo, name, LIVE, quality (decoded size when playing, else declared), geo-blocked / not 24/7 notes, "Showing: News" / "Showing: ★ Favorites" chip while Up/Down follow a filtered list, now + next with progress ("Program information unavailable" without guide data), clock; remote hint on the first launch. Bottom-aligned over a video scrim, never focusable. |
-| Channel sidebar | **Left** (default) | Channel list (the zapping lineup, 11k+ rows, lazy, keyed by id) with number, logo, name (two lines when needed, scrolling when focused), what is on now, favourite star, now-playing bars; every row the same height. A labelled **◀ Lists** tab at the left edge, the list name with its channel count underneath, and a **Hold OK  Add to Favorites** footer. Channels whose streams recently failed are dimmed and say "Not working right now" (icon + text); the playing channel never shows now-playing bars when it failed. Opens on the playing channel (kept in view on 640 × 360 dp). **Left** in the list opens the filter column: All / Favorites (+ groups) / Recently watched / Categories ▸ / Countries ▸ / Languages ▸ / Search. Choosing a filter changes the lineup (Up/Down then follows it); focus moves into the new list only once it has loaded. OK tunes and closes; long-press OK or the star beside the focused row toggles the favourite. CH+/CH− page the list. |
+| Failed channel | A channel's streams all fail | Calm panel with **no buttons**: channel (name on up to two lines), plain reason, and large key hints — each key drawn as a small keycap followed by plain text, never a pill: [OK] Try again, [▲][▼] Change channel, [◀] Channel list, [▶] Options (written for the viewer's own Left/Right mapping). The remote works exactly as in fullscreen. **Automatic skip** ("Going to the next channel in N…" + "Press any button to stay", 6 s, at most 5 skips in a row, continuing in the zap direction; any key cancels and then does its normal job): in Simple Mode for every failed channel; otherwise for a channel reached by changing channels (Up/Down, CH+/CH−, Page Up/Down, media next/previous, the controls' Previous/Next) while Settings › Playback › *Skip channels that don't work when changing channels* is on (default). A channel chosen directly (number, list, guide, favourites, search, resume) keeps the panel; pressing a key during the countdown makes the channel a choice. **Back** leaves a strip at the top left — "17  Channel not available · [OK] Try again · [▲][▼] Change channel · [◀] Channel list" — never a blank screen; OK there tries again. The list marks the channel "Not working right now" (no now-playing bars). |
+| Channel banner | Every channel change, **Info** | Number, logo, name (up to two lines), LIVE, quality (decoded size when playing, else declared), geo-blocked / not 24/7 notes, "Showing: News" / "Showing: ★ Favorites" chip while Up/Down follow a filtered list, now + next with progress ("Program information unavailable" without guide data), clock; keycap remote hint on the first launch. On the first banner of the first three launches (Simple Mode off, a key mapped to Options) one more line: "Bigger and simpler: [▶] Options › Simple Mode" — it stays 10 s (also after the banner has gone) and never blocks. Bottom-aligned over a video scrim, never focusable; in Simple Mode the text sits on a solid strong scrim. |
+| Channel sidebar | **Left** (default) | Channel list (the zapping lineup, 11k+ rows, lazy, keyed by id) with number, logo, name (a name that does not fit takes two lines; the "now" line then gives way), what is on now, favourite star, now-playing bars; every row the same height; rows fade out under the header and at the bottom instead of being sliced. A "[◀] Lists" hint at the left edge, the list name with its channel count underneath, and a footer that follows the focused row: "[OK] Hold to add to Favorites" / "[OK] Hold to remove from Favorites", with the star focused "[OK] Add to / Remove from Favorites" (the row stays highlighted and its second line says the same); hidden while focus is in the Lists column. Removing a favourite says how to undo it ("Hold OK again to add it back"; inside Favorites, where the row leaves: "find it in All channels and hold OK"). When the focused row leaves the list focus moves to the row in its place; when the list becomes empty it moves to the Lists column (never nowhere). Channels whose streams recently failed are dimmed and say "Not working right now" (icon + text); the playing channel never shows now-playing bars when it failed. Opens on the playing channel (kept in view on 640 × 360 dp). **Left** in the list opens the filter column: All / Favorites (+ groups) / Recently watched / Categories ▸ / Countries ▸ / Languages ▸ / Search. Choosing a filter changes the lineup (Up/Down then follows it); focus moves into the new list only once it has loaded. OK tunes and closes; long-press OK or the star beside the focused row toggles the favourite. CH+/CH− page the list. |
 | Quick actions ("Options") | **Right** / **Menu** (default) | Add/Remove favourite, **Simple Mode** (On/Off written out; switches immediately), Settings, Last channel, Program guide, Audio, Subtitles (incl. Off), Picture size (live), Sleep timer (Off/15…120, remaining time), Channel info. With one audio track / no subtitles a single plain status row says so ("One audio track", "No subtitles"); both rows are left out while the channel is not playing. Simple Mode: favourite, Simple Mode, last channel, guide, sleep timer, settings. Always opens with a focused row (the remembered one, scrolled into view, else the first). Home stays reachable from Settings › General; Playback details moved to Settings › Advanced. |
-| Playback controls | **OK** | Channel, now playing, Previous / Play-Pause / Next / Favourite / Info / Guide, focused button's name written out, and a persistent "While watching" key legend (▲ ▼ Change channel, ◀ Channel list, ▶ Options, Hold OK Add to Favorites — for the viewer's own mapping — and Back Close). LIVE and Play/Pause only while the channel really plays; otherwise the middle button is **Try again**. Hides after 5 s (10 s in Simple Mode) without key presses. |
+| Playback controls | **OK** | Channel, now playing, Previous / Play-Pause / Next / Favourite / Info / Guide, focused button's name written out, and a legend of the bar's own keys: [◀][▶] Choose a button, [OK] Select, [Back] Close (while the bar is open Left/Right move between its buttons, so the fullscreen meanings are not shown). LIVE and Play/Pause only while the channel really plays; otherwise the middle button is **Try again**. Hides after 10 s (15 s in Simple Mode) without key presses (`Telly.timeouts`); for 1 s after it hid by itself the D-pad arrows do nothing, so a press meant for the bar never zaps or opens a panel. |
 | Channel info | Quick actions / controls | Number, logo, country, languages, categories, declared quality, number of sources, notes ("Unavailable" when the playlist does not say). Actions: favourite, favourite groups (only when more than one group exists), custom channel number (keypad), hide, block. |
 | Program guide | Quick actions, controls, Home, **Guide** key, remote mapping | Opens on the viewer's own channels — Favorites when there are any, else Recently watched, else the current list — at the playing channel ("Loading…" until that list has arrived). The header button (★ Favorites ▾) switches between Favorites, Recently watched, the current list and All channels. A summary above the grid spells out the focused programme (full title, time · channel, description; one scrolling line on 640 × 360 dp). Channel column + 30-minute time header + duration-sized cells + "now" line; Earlier / Now / Tomorrow / next two weekdays / Later wrap onto a second line instead of being cut. A focused empty row keeps a ring, not a bright full-width fill. Loads only visible rows (`setVisibleRows`) and fits the window to the screen width (`setWindowSpan`). OK on a live programme or an empty row tunes; on a past/future programme opens details with **Remind me** / **Watch**. |
 | Home | Quick actions, Settings › General, start-up option | Continue watching + Live TV / Guide / Search / Settings tiles, Favorite channels, Recently watched, Browse by category / country / language. Never required. |
@@ -65,17 +65,18 @@ The mapping lives in `TvKeyMapper` and is unit-tested (`TvKeyMapperTest`).
 | D-pad Left | *Left button* setting (default: channel list); also on the failed-channel panel | Moves focus | Once per press; the rest of the press is swallowed (`KeyGate`). |
 | D-pad Right | *Right button* setting (default: options); also on the failed-channel panel | Moves focus | Same. |
 | Menu | *Menu button* setting (default: options); also on the failed-channel and "nothing playing" panels | Closes the overlay | |
-| OK (`DPAD_CENTER`, `ENTER`, `NUMPAD_ENTER`) | Click (on KEY_UP): show/hide controls, or commit typed digits. **Failed channel: Try again** | Activates the focused item | |
+| OK (`DPAD_CENTER`, `ENTER`, `NUMPAD_ENTER`) | Click (on KEY_UP): show/hide controls, or commit typed digits. **Failed channel and its Back strip: Try again** | Activates the focused item | |
 | OK held | *Press and hold OK* setting (default: favourite) on the first auto-repeat (also on the failed-channel panel) | Item's long-press (favourite in lists) | Never also clicks; the stray KEY_UP is ignored. |
 | 0–9 (row and keypad) | Number entry (big digits + "Press OK to go"; commits 3 s after the last digit / 5 s in Simple Mode, or OK); also over the failed-channel panel | Controls / "nothing playing": start number entry. Lists: ignored. PIN / number dialogs: type digits | If *Number buttons choose channels* is off they are not used. |
-| Any key while "Going to the next channel in N…" | Cancels the automatic skip, then does its usual job | Same | Simple Mode only. |
+| Any key while "Going to the next channel in N…" | Cancels the automatic skip (the viewer stays: the channel counts as chosen), then does its usual job | Same | Simple Mode, or a channel reached by zapping with the skip setting on. |
+| D-pad arrows within 1 s after the controls hid by themselves | Ignored | — | OK, digits, CH+/CH−, Menu still work. |
 | Play/Pause, Play, Pause, headset hook | Toggle / resume / pause | Same | |
 | Media next / previous | Next / previous channel | Same | |
 | Info | Show the banner | Controls / error: show the banner | |
 | Guide | Program guide | Program guide | Not delivered to apps on the Google TV emulator (see KNOWN_ISSUES). |
 | Last channel | Previous channel | Same (not in the sidebar) | |
 | Search | Search | Search | |
-| Back | Close overlays first; failed-channel panel → the compact "Channel not available" strip; otherwise *Back button* setting (press twice / ask / exit). *Ask before exiting* always asks. On "Finding a channel": cancel the search | Closes the innermost thing (sub-page → panel → overlay; dialogs first) | Handled with `BackHandler`; KEYCODE_BACK is never consumed as a key. |
+| Back | Close overlays first; failed-channel panel → the compact "Channel not available" strip; otherwise *Back button* setting (press twice / ask / exit). *Ask before exiting* always asks — **on by default on TV** (dialog opens on "Keep watching"; Back there = stay). On "Finding a channel": cancel the search | Closes the innermost thing (sub-page → panel → overlay; dialogs first) | Handled with `BackHandler`; KEYCODE_BACK is never consumed as a key. |
 | Home, Power, Volume, Mute, Settings, Assistant | Never intercepted | Never intercepted | |
 
 ## Focus rules
@@ -101,7 +102,14 @@ The mapping lives in `TvKeyMapper` and is unit-tested (`TvKeyMapperTest`).
   the PIN rows replaced) Compose parks focus on a nearby section; Settings sends it back to the right pane unless the
   viewer pressed a direction key or Back/Left, and the section list scrolls only for Up/Down (it no longer jumps between
   sub-pages). Dialogs share one anchor (top-centre, a fixed distance below the safe area).
-- **Lazy lists** use `listFocusPadding` so rings and scale are not clipped, and scroll the focused item into view.
+- **Lazy lists** use `listFocusPadding` so rings and scale are not clipped, and scroll the focused item into view. Every list
+  that reaches the bottom of the screen ends with `tvSafeVertical` of content padding (the last row and its ring stay
+  out of overscan) and fades (`scrollEdgeFade`, a plain gradient, no blur) at an edge where it can scroll further.
+- **Rows that leave a list.** The channel list moves focus to the row that took the focused row's place, or to the
+  Lists column when the list became empty (removing the last favourite inside Favorites); Settings' focus guardian
+  does the same for its rows.
+- **Activity re-creation** (changing the app language): the screen stack, the open overlay and its focus memory are
+  saved; Settings comes back on General › App language with a "Language changed" toast.
 - **One press, one action.** Click on KEY_UP, long press on the first repeat, `KeyGate` swallows the remaining repeats and
   the KEY_UP of a press that opened something (tv-material surfaces click on any KEY_UP, even one whose KEY_DOWN went
   elsewhere).
@@ -109,9 +117,11 @@ The mapping lives in `TvKeyMapper` and is unit-tested (`TvKeyMapperTest`).
 ## Simple Mode, sizes and safe areas
 
 - Simple Mode (theme: larger type, high contrast, reduced motion, stronger focus) also gives: favourites-first lineup
-  (ViewModel), six quick actions, at least the *Wide* channel list and a wider Lists column, longer control/banner times,
-  ask-before-exit if set, hidden technical settings, one channel per press of a channel key, and the automatic skip of
-  a failed channel after a visible 6-second countdown. It can be switched on and off from Options.
+  (ViewModel), six quick actions, at least the *Wide* channel list and a wider Lists column, longer control/banner times
+  (controls 15 s), hidden technical settings, one channel per press of a channel key, and the automatic skip of every
+  failed channel after a visible 6-second countdown. It can be switched on and off from Options; the first banner of
+  the first three launches points to it ("Bigger and simpler: [▶] Options › Simple Mode").
+- Numbers use Latin digits in every language (Bengali included), so they match the remote and the keypad.
 - Toasts are bottom-centre in large type on a solid outlined panel, so they never cover a screen title.
 - All layout is in dp inside `Telly.spacing.tvSafeHorizontal/Vertical`. The 1080p (960 × 540 dp) and 720p-at-tvdpi
   canvases are identical; on a 640 × 360 dp canvas (1280 × 720 at 320 dpi) the channel list keeps at least 380 dp, the
@@ -120,8 +130,38 @@ The mapping lives in `TvKeyMapper` and is unit-tested (`TvKeyMapperTest`).
 
 ## Testing (what actually ran)
 
+### TV review 2 fixes (2026-12-07, Google TV emulator `TellyBari_GoogleTV_1080p`, debug build, remote keys via `adb shell input keyevent`)
+What ran and what was seen (screenshots in `docs/screenshots/tv/`, the new ones named in TEST_REPORT.md §2):
+- Fresh install (`pm clear`): first banner with keycap hints and "Bigger and simpler: [▶] Options › Simple Mode";
+  Back on live TV → "Exit TellyBari?" with *Keep watching* focused, Back → still watching; Settings › Accessibility
+  shows *Ask before exiting* On.
+- Controls: legend "[◀][▶] Choose a button · [OK] Select · [Back] Close"; still open ~9 s after OK, hidden by ~10.5 s;
+  Right ~0.5 s after the hide did nothing, Right ~2 s later opened Options.
+- Dead channel 17 (HTTP 404): typed "17" → panel, no countdown after 14 s; Back → strip with [OK] Try again; OK →
+  logcat `retry: ch 17`. From 16, Up → countdown "Going to the next channel in 3…" → logcat `play: ch 18` 6 s later.
+  Skip setting Off → Up onto 17 stayed on the panel (14 s); back On → 17 skipped to 18 again.
+- Channel list: footer "Hold to remove from Favorites" on a favourite, "Hold to add…" on the next row, star focused →
+  row highlighted, "Add to Favorites" on its second line and in the footer; in the Lists column no footer. In Favorites,
+  holding OK on the only favourite → Lists column with *Favorites* focused, Down moved, toast "Removed from Favorites.
+  To add it back, find it in All channels and hold OK.", text "Press and hold OK on a channel to add it."
+- Options' last row (focus ring ~30 dp above the bottom edge); Settings › General "Open the home screen" fully visible;
+  rows under titles fade.
+- App language → বাংলা from Settings › General: the activity recreated, Settings came back on General with focus on
+  App language and the toast "ভাষা বদলানো হয়েছে"; Down moved inside Settings; Back → Options on the Settings row.
+  Bengali: PIN title "4 সংখ্যার একটি পিন বেছে নিন" with the subtitle "লক করা চ্যানেল ও অভিভাবক নিয়ন্ত্রণের জন্য",
+  sections "প্রদর্শন" / "অ্যাপ সম্পর্কে", channel counts "0টি চ্যানেল" (Latin digits). Switched back to English the same way.
+- Simple Mode: banner text on a solid scrim; "NBC Sports NOW" on two lines in the list; guide opened from Options with
+  the ring on the current programme immediately, the list button's ring clear of the clock.
+- Relaunches with Simple Mode off: the tip appeared on the first launch after `pm clear` and on the next two launches,
+  not on the fourth. A relaunch with Simple Mode on was made, but the screenshots missed its banner, so "no tip in
+  Simple Mode" is not verified on the emulator (it is a plain condition in PlayerScreen).
+Not verified on the emulator: the 640 × 360 dp canvas and 720p tvdpi for these changes (Roborazzi only for 640 × 360),
+the "Press the same button again" toast (a non-default button mapped to Favorite), CH+/CH− and media keys.
+
 ### Unit / Robolectric (JVM, this machine)
-- `TvKeyMapperTest` — 30 tests: zapping incl. auto-repeat and invert, CH keys, configurable buttons, OK click vs long
+- `TvKeyMapperTest` — 34 tests (TV review 2 added: Back asks before exiting by default on TV and press-twice once
+  the viewer turned it off, the Back strip's OK = Try again, arrows ignored right after the controls hid by themselves
+  while OK / CH / digits / Menu still work, the guard never touching overlays). Earlier 30: zapping incl. auto-repeat and invert, CH keys, configurable buttons, OK click vs long
   press, stray KEY_UP, digits, media/system keys, overlays never zapping, Menu closing overlays, the failed-channel
   panel using the fullscreen keys (OK = Try again, Left/Right/Menu per settings, long press, digits, Info), the
   "nothing playing" panel, Simple Mode zapping once per press (D-pad and CH/Page keys, fullscreen, error, controls,
@@ -130,7 +170,14 @@ The mapping lives in `TvKeyMapper` and is unit-tested (`TvKeyMapperTest`).
   non-http input left for validation).
 - `GuideLayoutTest` — 12 tests: cell building with gaps/overlaps/clipping, Left/Right moves and window shifts, time
   position across rows, slots that fit.
-- `TvScreenshotTest` — 24 Roborazzi renders with fixed sample data at 960 × 540 dp unless noted: banner ×4 (incl. Simple
+- `ChannelSidebarFocusTest` — 2 Robolectric Compose tests: removing the only favourite moves focus to the Lists column
+  ("Favorites" focused); removing the focused row focuses the row in its place. Both fail without the fix.
+- `TvNavigatorTest` — 2 tests: every route (incl. Browse filters) survives saving / restoring.
+- `core:ui` `WatchViewModelTest` (auto-skip when zapping: direction, setting off / back on, direct choices, resume,
+  staying after a key, bound, media-session skip, Simple Mode unchanged) and `ConfirmExitDefaultTest` (TV / phone
+  defaults, an explicit choice kept, settings saved by older versions).
+- `TvScreenshotTest` — 28 Roborazzi renders (TV review 2 added: banner with the Simple Mode tip, Simple Mode list
+  with long names, empty Favorites opening on the Lists column, Bengali controls; earlier 24) with fixed sample data at 960 × 540 dp unless noted: banner ×4 (incl. Simple
   Mode and the "Showing: News" chip), start-up ×3, sidebar list / filter column / failing channels, quick actions
   (normal, one-track status rows, Simple Mode), controls (playing, failed channel with legend, 640 × 360 dp), channel
   info, home, failed-channel panel (normal, Simple Mode countdown, 640 × 360 dp, Bengali), Back strip with typed digits,
