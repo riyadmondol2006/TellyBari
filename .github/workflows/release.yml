@@ -1,5 +1,5 @@
 # Build, test and publish TellyBari.
-#  - Every push to main: unit tests → signed release APK (one universal APK for phones, tablets, Android TV and
+#  - Every push to main (except documentation-only pushes): unit tests → signed release APK (one universal APK for phones, tablets, Android TV and
 #    Google TV) → GitHub Release "vX.Y.N" with the APK and its SHA-256. The app's in-app updater reads these releases.
 #  - Pull requests: unit tests + a debug build only (no secrets, no release).
 # Version: versionName = <major>.<minor>.<N> from version.properties, versionCode = N = commit count on main.
@@ -8,6 +8,10 @@ name: Build & Release
 on:
   push:
     branches: [main]
+    # A push that only changes documentation is not a new app: no release, so viewers are not asked to update.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
   pull_request:
   workflow_dispatch:
 
