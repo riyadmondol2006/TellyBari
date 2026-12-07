@@ -59,6 +59,8 @@ fun TellyListItem(
     enabled: Boolean = true,
     onLongClick: (() -> Unit)? = null,
     interactionSource: MutableInteractionSource? = null,
+    /** Lines the supporting text may use before it is cut (settings summaries wrap instead of being truncated). */
+    supportingMaxLines: Int = 1,
 ) {
     val tv = Telly.isTv
     val spacing = Telly.spacing
@@ -104,7 +106,7 @@ fun TellyListItem(
                             text = supporting,
                             style = Telly.type.caption,
                             color = secondaryContentColor(),
-                            maxLines = 1,
+                            maxLines = supportingMaxLines,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
