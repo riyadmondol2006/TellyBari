@@ -1,27 +1,105 @@
 package com.riyadm.tellybari
 
+import android.app.LocaleManager
+import android.app.PendingIntent
 import android.app.UiModeManager
+import android.content.Context
+import android.content.Intent
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.os.LocaleList
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import com.riyadm.tellybari.core.designsystem.theme.TellyBariTheme
-import com.riyadm.tellybari.core.model.AppSettings
+import com.riyadm.tellybari.core.model.AppLanguage
+import com.riyadm.tellybari.core.ui.appGraph
+import com.riyadm.tellybari.core.ui.watch.StartupState
+import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.MobileApp
 import com.riyadm.tellybari.feature.tv.TvApp
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+
+    private val watchViewModel: WatchViewModel by lazy {
+        // Same key/factory as watchViewModel() in Compose, so this is the Activity-scoped shared instance.
+        ViewModelProvider(this, WatchViewModel.factory(appGraph))[WatchViewModel::class.java]
+    }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(LegacyLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val isTv = isTelevision()
+        val vm = watchViewModel
+        // Keep the system splash only while the local cache is being read (a fraction of a second).
+        splash.setKeepOnScreenCondition { vm.state.value.startup is StartupState.Starting }
+
+        appGraph.playback.setSessionActivity(
+            PendingIntent.getActivity(
+                this, 0,
+                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+        )
+        observeAppLanguage()
+        handleIntent(intent)
+
         setContent {
-            TellyBariTheme(settings = AppSettings(), isTv = isTv) {
+            val settings by appGraph.settings.settings.collectAsStateWithLifecycle()
+            TellyBariTheme(settings = settings, isTv = isTv) {
                 if (isTv) TvApp() else MobileApp()
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    /** Reminder notifications open the app with the programme's channel. */
+    private fun handleIntent(intent: Intent?) {
+        if (intent?.action != ACTION_PLAY_CHANNEL) return
+        val key = intent.getStringExtra(EXTRA_CHANNEL_KEY)?.takeIf { it.isNotBlank() && it.length < 512 } ?: return
+        watchViewModel.tuneByKey(key)
+    }
+
+    /** Applies settings.appLanguage: per-app locale API on Android 13+, configuration override below. */
+    private fun observeAppLanguage() {
+        lifecycleScope.launch {
+            val languages = appGraph.settings.settings.map { it.appLanguage }.distinctUntilChanged()
+            // Apply the stored value once (covers a restore / first read), then react to changes.
+            applyLanguage(appGraph.settings.awaitLoaded().appLanguage, recreateIfChanged = true)
+            languages.drop(1).collect { applyLanguage(it, recreateIfChanged = true) }
+        }
+    }
+
+    private fun applyLanguage(language: AppLanguage, recreateIfChanged: Boolean) {
+        val tag = language.tag
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val lm = getSystemService(LocaleManager::class.java) ?: return
+            val wanted = if (tag == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
+            if (lm.applicationLocales != wanted) lm.applicationLocales = wanted // system recreates the activity
+        } else {
+            val changed = LegacyLocale.store(this, tag)
+            if (changed && recreateIfChanged) recreate()
         }
     }
 
@@ -29,5 +107,35 @@ class MainActivity : ComponentActivity() {
         val uiMode = getSystemService(UiModeManager::class.java)?.currentModeType
         return uiMode == Configuration.UI_MODE_TYPE_TELEVISION ||
             packageManager.hasSystemFeature("android.software.leanback")
+    }
+
+    companion object {
+        /** Must match the data layer's reminder notification intent. */
+        const val ACTION_PLAY_CHANNEL = "com.riyadm.tellybari.action.PLAY_CHANNEL"
+        const val EXTRA_CHANNEL_KEY = "channel_key"
+    }
+}
+
+/** Per-app language for Android 8–12, persisted in a tiny private preference read synchronously at attach time. */
+private object LegacyLocale {
+    private const val PREFS = "tellybari_locale"
+    private const val KEY = "tag"
+
+    fun wrap(base: Context): Context {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return base
+        val tag = base.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null) ?: return base
+        val locale = Locale.forLanguageTag(tag)
+        Locale.setDefault(locale)
+        val config = Configuration(base.resources.configuration)
+        config.setLocales(LocaleList(locale))
+        return base.createConfigurationContext(config)
+    }
+
+    /** Returns true when the stored value changed. */
+    fun store(context: Context, tag: String?): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getString(KEY, null) == tag) return false
+        prefs.edit().apply { if (tag == null) remove(KEY) else putString(KEY, tag) }.apply()
+        return true
     }
 }
