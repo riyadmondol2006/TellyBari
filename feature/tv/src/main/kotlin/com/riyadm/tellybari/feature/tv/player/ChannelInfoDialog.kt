@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,7 +76,7 @@ fun ChannelInfoDialog(
         }
         InfoSub.NUMBER -> {
             var error by remember { mutableStateOf<String?>(null) }
-            var attempt by remember { mutableStateOf(0) }
+            var attempt by remember { mutableIntStateOf(0) }
             val taken = stringResource(R.string.settings_custom_number_taken)
             DigitEntryDialog(
                 title = stringResource(R.string.settings_custom_number),

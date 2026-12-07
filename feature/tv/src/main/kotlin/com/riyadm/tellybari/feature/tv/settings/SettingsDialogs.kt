@@ -14,7 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -117,7 +117,7 @@ fun SettingsDialogHost(
 /** Set / verify / change / remove the 4-digit parental PIN with the on-screen keypad (remote digits work too). */
 @Composable
 private fun PinFlowDialog(flow: PinFlow, vm: SettingsViewModel, toast: TvToastState, onUnlocked: () -> Unit, onDone: () -> Unit) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     var step by remember { mutableStateOf(if (flow == PinFlow.SET) PinStep.NEW else PinStep.VERIFY) }
     var first by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -152,7 +152,7 @@ private fun PinFlowDialog(flow: PinFlow, vm: SettingsViewModel, toast: TvToastSt
                         }
                         PinFlow.REMOVE -> {
                             vm.clearParentalPin()
-                            toast.show(context.getString(TvR.string.tv_pin_removed))
+                            toast.show(resources.getString(TvR.string.tv_pin_removed))
                             onDone()
                         }
                         else -> step = PinStep.NEW
@@ -171,7 +171,7 @@ private fun PinFlowDialog(flow: PinFlow, vm: SettingsViewModel, toast: TvToastSt
                 } else {
                     vm.setParentalPin(pin)
                     onUnlocked()
-                    toast.show(context.getString(TvR.string.tv_pin_set))
+                    toast.show(resources.getString(TvR.string.tv_pin_set))
                     onDone()
                 }
             }

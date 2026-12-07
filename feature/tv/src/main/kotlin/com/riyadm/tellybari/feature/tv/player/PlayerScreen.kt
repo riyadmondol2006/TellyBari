@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -37,7 +38,7 @@ import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -104,7 +105,7 @@ fun PlayerScreen(
     active: Boolean,
     onExit: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
@@ -227,7 +228,7 @@ fun PlayerScreen(
             BackDecision.CancelNumberEntry -> vm.cancelNumberEntry()
             BackDecision.ShowExitHint -> {
                 player.lastBackAt = now
-                toast.show(context.getString(R.string.press_back_again_to_exit), TvBackPolicy.EXIT_WINDOW_MS)
+                toast.show(resources.getString(R.string.press_back_again_to_exit), TvBackPolicy.EXIT_WINDOW_MS)
             }
             BackDecision.ShowExitDialog -> player.dialog = PlayerDialog.ExitConfirm
             BackDecision.Exit -> onExit()
@@ -542,7 +543,7 @@ private fun ChannelInfoHost(
     toast: TvToastState,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val state by vm.state.collectAsStateWithLifecycle()
     val groups by vm.favoriteGroups.collectAsStateWithLifecycle()
     val channel = state.channel?.takeIf { it.id == channelId }
@@ -550,7 +551,7 @@ private fun ChannelInfoHost(
         LaunchedEffect(Unit) { onDismiss() }
         return
     }
-    var groupsVersion by remember { mutableStateOf(0) }
+    var groupsVersion by remember { mutableIntStateOf(0) }
     val memberOf by remember(channelId, groupsVersion) { browseVm.groupsOf(channelId) }.collectAsStateWithLifecycle(null)
     ChannelInfoDialog(
         channel = channel,
@@ -563,14 +564,14 @@ private fun ChannelInfoHost(
             onSetNumber = { n, result -> settingsVm.setCustomNumber(channel.id, n, result) },
             onHide = {
                 settingsVm.setHidden(channel.id, true)
-                toast.show(context.getString(com.riyadm.tellybari.feature.tv.R.string.tv_channel_hidden))
+                toast.show(resources.getString(com.riyadm.tellybari.feature.tv.R.string.tv_channel_hidden))
                 onDismiss()
             },
             onBlock = {
                 // A blocked channel must not keep playing: move on first, then block.
                 vm.zapNext()
                 settingsVm.setBlocked(channel.id, true)
-                toast.show(context.getString(com.riyadm.tellybari.feature.tv.R.string.tv_channel_blocked))
+                toast.show(resources.getString(com.riyadm.tellybari.feature.tv.R.string.tv_channel_blocked))
                 onDismiss()
             },
         ),

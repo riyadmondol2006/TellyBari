@@ -19,7 +19,10 @@
     <!-- Number keypad -->
     <string name="tv_keypad_delete">Delete last digit</string>
     <!-- Spoken for the PIN boxes, e.g. "2 of 4 digits entered". -->
-    <string name="tv_pin_digits_entered">%1$d of %2$d digits entered</string>
+    <plurals name="tv_pin_digits_entered">
+        <item quantity="one">%1$d of %2$d digit entered</item>
+        <item quantity="other">%1$d of %2$d digits entered</item>
+    </plurals>
 
     <!-- Guide -->
     <string name="tv_reminder_needs_notifications">Allow notifications for TellyBari to get program reminders.</string>

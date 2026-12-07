@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import androidx.annotation.RequiresApi
 import androidx.activity.compose.ManagedActivityResultLauncher
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -119,8 +120,10 @@ class BackupController internal constructor(
                     if (target != null) {
                         context.contentResolver.openOutputStream(target, "wt")!!.use { it.write(json.toByteArray()) }
                         null
-                    } else {
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         writeToDownloads(json)
+                    } else {
+                        error("Downloads needs Android 10")
                     }
                 }
             }
@@ -141,8 +144,8 @@ class BackupController internal constructor(
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.Q)
     private fun writeToDownloads(json: String): String {
-        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
         val name = "TellyBari-backup-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(Date()) + ".json"
         val resolver = context.contentResolver
         val values = ContentValues().apply {
@@ -181,7 +184,7 @@ class BackupController internal constructor(
 
     /** Lists backups this app saved in Downloads (Android 10+, no permission: only own files are returned). */
     fun refreshDownloadsBackups() {
-        if (!canUseDownloads || hasPicker) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || hasPicker) return
         scope.launch {
             downloadsBackups = withContext(Dispatchers.IO) {
                 runCatching {

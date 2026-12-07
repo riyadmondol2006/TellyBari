@@ -33,6 +33,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -197,8 +199,8 @@ private fun GuideBody(
     val scope = rememberCoroutineScope()
     val nowButton = remember { FocusRequester() }
     var gridFocused by remember { mutableStateOf(false) }
-    var cursorRow by rememberSaveable { mutableStateOf(-1) }
-    var anchor by rememberSaveable { mutableStateOf(state.nowMillis) }
+    var cursorRow by rememberSaveable { mutableIntStateOf(-1) }
+    var anchor by rememberSaveable { mutableLongStateOf(state.nowMillis) }
     var okDown by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val current by rememberUpdatedState(state)

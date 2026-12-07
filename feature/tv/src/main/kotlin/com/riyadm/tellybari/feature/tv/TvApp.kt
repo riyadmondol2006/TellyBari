@@ -22,7 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,7 +67,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun TvApp() {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = LocalActivity.current
     val vm = watchViewModel()
     val settingsVm = settingsViewModel()
@@ -108,7 +108,7 @@ fun TvApp() {
     LaunchedEffect(vm) {
         vm.events.collect { e ->
             when (e) {
-                is WatchEvent.Message -> toast.show(context.getString(e.text, *e.args.toTypedArray()))
+                is WatchEvent.Message -> toast.show(resources.getString(e.text, *e.args.toTypedArray()))
                 WatchEvent.SleepTimerEnded -> goodnight = true
                 WatchEvent.OpenChannelList -> {
                     nav.popToPlayer()
@@ -120,7 +120,7 @@ fun TvApp() {
     LaunchedEffect(settingsVm) {
         settingsVm.events.collect { e ->
             when (e) {
-                is SettingsEvent.Message -> toast.show(context.getString(e.text))
+                is SettingsEvent.Message -> toast.show(resources.getString(e.text))
                 is SettingsEvent.BackupReady -> backup.write(e.json)
             }
         }
@@ -128,7 +128,7 @@ fun TvApp() {
     LaunchedEffect(guideVm) {
         guideVm.events.collect { e ->
             when (e) {
-                is GuideEvent.Message -> toast.show(context.getString(e.text))
+                is GuideEvent.Message -> toast.show(resources.getString(e.text))
             }
         }
     }

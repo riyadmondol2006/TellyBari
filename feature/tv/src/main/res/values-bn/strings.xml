@@ -11,7 +11,10 @@
 
     <!-- Number keypad -->
     <string name="tv_keypad_delete">শেষ সংখ্যাটি মুছুন</string>
-    <string name="tv_pin_digits_entered">%2$dটির মধ্যে %1$dটি সংখ্যা দেওয়া হয়েছে</string>
+    <plurals name="tv_pin_digits_entered">
+        <item quantity="one">%2$dটির মধ্যে %1$dটি সংখ্যা দেওয়া হয়েছে</item>
+        <item quantity="other">%2$dটির মধ্যে %1$dটি সংখ্যা দেওয়া হয়েছে</item>
+    </plurals>
 
     <!-- Guide -->
     <string name="tv_reminder_needs_notifications">অনুষ্ঠানের রিমাইন্ডার পেতে TellyBari-কে নোটিফিকেশনের অনুমতি দিন।</string>
