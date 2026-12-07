@@ -116,6 +116,7 @@ Fullscreen = nothing open. "Overlay" = sidebar, quick actions, controls or error
 - `TvScreenshotTest` — 12 Roborazzi renders (banner ×3 incl. Simple Mode, start-up ×3, sidebar list + filter column,
   quick actions, controls, channel info, home) with fixed sample data at 960 × 540 dp. Baselines:
   `feature/tv/src/test/screenshots/` (`-Proborazzi.record=true` to rewrite, `-Proborazzi.verify=true` to compare).
+- `./gradlew :feature:tv:lintDebug`: no issues; `:feature:tv:compileDebugKotlin`: no warnings.
 
 ### Google TV emulator (API 36, `TellyBari_GoogleTV_1080p`, 1920 × 1080 @ 320 dpi, software rendering), remote keys only
 Driven with `adb shell input keyevent` (and `--longpress`); text typed with `adb shell input text` into the system
