@@ -55,7 +55,12 @@ bar has about 80 dp per label; at 2.0 "Channels Favorites" ran into each other);
 12 sp; capped at 1.3× = 19.5 sp; review 4: "too small to read"), and the rail is as wide as its longest label at that
 size (`navRailWidthDp`: 88 dp at least, up to 160 dp, beyond which two-word labels wrap; 105.5 dp at 2.0, 113.5 dp in
 Bengali Simple Mode at 2.0). A phone held sideways keeps the bar's label size; its rail also fits its longest label.
-The mini player bar is sized from its two lines as drawn. Content padding comes from the geometry (status bar, cutouts, gesture handle); the keyboard
+The mini player bar is sized from its two lines as drawn: the taller of "channel over status" and a channel name on two
+lines (`miniBarHeightDp`; 72 dp either way at the default size, about 5 dp more than before at 2.0). When "1  Demo News 24"
+does not fit on one line the name takes both lines and the line under it (programme, "Paused", "Connecting…") is left
+out; a failed channel keeps its status line ("Not working right now", the skip countdown) under a one-line name
+(`miniBarNameLines`; review 5: "1 Demo …" over "Cartoon Ti…" at 2.0 on a small phone). Content padding comes from the
+geometry (status bar, cutouts, gesture handle); the keyboard
 is handled in the layout phase (`imeOverlapPadding`) so the IME animation never recomposes the screen.
 
 ## Navigation
@@ -81,8 +86,12 @@ instead: see below.
   the banner on the video, which used to say it, is not shown while the card is), LIVE **only while the channel is
   playing** (not while it connects or loads again, and not when it failed: "LIVE" next to "Connecting…" or "Not
   working right now" contradicted the message; the TV does the same), quality (measured decoded size while playing,
-  otherwise what the playlist declares), now/next with time range, minutes left and progress, or "Program information
-  unavailable";
+  otherwise what the playlist declares; not in Simple Mode), now/next with time range, minutes left and progress, or
+  "Program information unavailable". The time line is "Now · 5:30 PM – 6:30 PM · 58 min left" on one line when it fits,
+  otherwise the minutes left go on a line of their own, held together by non-breaking spaces (`NowLine`; review 5: at
+  2.0 it broke after the number, "· 50" / "min left", and on a small phone its second half sat cut under the list's
+  edge). The logo is left out when the name would keep less room than a long word ("Documentary") needs
+  (`cardShowsLogo`; very large text on a small phone), so the badges and the name each keep one line;
   playlist notes ("Not on air all day", "Not working right now" for a channel that failed); **"Showing: <filter>"**
   (`lineup_chip_label` + `filterLabel`) when the lineup is not All channels; and large labelled **◀ Previous / Next ▶**
   buttons (TalkBack: "Previous channel" / "Next channel") that go through the lineup.
@@ -99,8 +108,9 @@ instead: see below.
   list for a failed channel at large text) are pinned at the bottom above the navigation, where they never move; the
   list's bottom edge fades while there is more. The list then opens at the top, on the information, and stays there on
   Previous / Next; once the viewer has scrolled into the lineup the playing row is followed as usual. When the
-  information alone fills the list (less than 32 dp of anything after it would show — 360 × 640 dp at 2.0, Simple Mode
-  and Bengali there), a **"Channel list ⌄"** button appears under the list, above Previous / Next (TalkBack: "Scroll
+  top of the list shows no channel row (less than 32 dp of one — the information alone at 360 × 640 dp and 2.0, or with
+  the quick actions and chips on that phone at 1.0–1.5, or Simple Mode's larger buttons at 1.5; before review 5 only the
+  first case counted), a **"Channel list ⌄"** button appears under the list, above Previous / Next (TalkBack: "Scroll
   down to the channel list"): it scrolls to the playing channel with one row above it and disappears once more of the
   list is in view. Before, the list looked like it ended with the information (review 3: "the channel list
   disappears"). The decision
@@ -116,7 +126,7 @@ instead: see below.
   change (`KeepItemVisible` / pure `ListScroll.keepVisible`, smallest scroll for a partly visible row, a jump for a far
   one; it also follows the list resizing for 1.5 s afterwards, e.g. when the card fills in program information). Rows
   the viewer scrolled to are left alone otherwise.
-- **Quick actions** (Simple Mode hides Audio and Picture size): Favorite, Program guide (now/next sheet with "Open the
+- **Quick actions** (Simple Mode: see below): Favorite, Program guide (now/next sheet with "Open the
   full program guide"), Audio, Subtitles (one-line status when there is nothing to choose: "One audio track" /
   "No subtitles"), Picture size, Sleep timer, Channel info, Last channel, and a **Simple Mode** switch tile (On/Off as
   text and as a switch state). Tiles get wider with the text so labels wrap between words; their width is then adjusted
@@ -130,6 +140,29 @@ instead: see below.
   unchanged channel information (review 4: "about one channel row").
 - Wide windows (tablet / large landscape): player + card + quick actions on the left, lineup on the right.
 
+### Simple Mode on phones and tablets (review 5)
+
+Review 5 found phone Simple Mode "hardly bigger or simpler" than the normal Live TV (`live_tv_simple_mode_phone` next
+to `live_tv_phone`): the theme's 1.15× text, one or two tiles fewer, and the same sideways-scrolling tile and chip rows,
+which hide actions from older viewers. Decision (in line with the TV's Simple Mode: bigger text, fewer choices,
+favourites, no technical clutter; nothing a Simple Mode viewer needs is more than one tap away):
+
+| | Normal | Simple Mode |
+| --- | --- | --- |
+| Quick actions | 9 tiles in a row that scrolls sideways | **4 large buttons, two rows of two, never scrolling**: Add to / Remove from Favorites, Program guide, Sleep timer (minutes left), Simple Mode On/Off (so a helper can find it). Icon beside the label in the bold body size; the label goes under the icon when a word would not fit beside it (2.0). At least 64 dp tall |
+| Left out of the tiles | — | Subtitles, Channel info, Last channel: one tap away in the video's Options (⋮), which Simple Mode keeps. Audio, Picture size, Playback details: not offered (as before) |
+| List choice (Live TV, fullscreen channel panel, guide) | chips All channels / Favorites / Recently watched / (Categories) / Countries / Languages, scrolling sideways | **two large buttons, ★ Favorites and All channels**, side by side (56 dp+, labels wrap). A list chosen elsewhere (Recently watched, a country, a language, a category) shows as a third, selected button that opens its picker. The Channels tab keeps every chip for browsing |
+| Card text | name headline, time lines caption, title bold body | one step larger: name display, time lines body, title title — **only while the card still fits pinned with it** (`cardTextFor`; at system font size 1.5 the larger card would have been stacked and pushed the channel list out of view) |
+| Badges | LIVE, quality ("1080p") | LIVE only; no quality on the card or the fullscreen banner (Channel info still says it) |
+| Channel rows (Live TV, Channels, Favorites, panel) | name rowTitle, now caption, 44 dp logo, 56 dp rows | name title, now body, 52 dp logo, 72 dp rows (`channelRowText`) |
+| Guide | Grid at small text | Agenda (as before) with titles in the title size and subtitles in the body size; Grid titles in the title size |
+
+"One step larger" (`simpleModeLarger`) applies up to system font size 1.5 (text scale < 1.75); above that the text is
+already as large as the layouts hold. Trade-off: on a 411 × 914 dp phone at 1.0 the larger card and the four buttons
+leave about one channel row in view under them at first (before: about two); the list scrolls vertically, the playing
+channel's row is kept in view as before, and at larger text sizes "Channel list ⌄" jumps to the channels.
+Shared rules are unchanged by this module: favourites first and the Up/Down list come from `WatchViewModel`.
+
 ### Player overlays
 
 - **Tap** shows controls (auto-hide after 4 s, 8 s in Simple Mode; not while paused or failed).
@@ -137,8 +170,9 @@ instead: see below.
   screen.
   Fullscreen: back, number + name + current programme, favorite, PiP, options, previous / play-pause / next,
   "Channels" (slide-in panel), exit full screen.
-- **Channel banner** on every channel change (number, logo, name in up to two lines, LIVE while playing, now/next; the
-  first-run touch hint) — only where the channel card is not on screen: fullscreen, and Live TV with the stacked
+- **Channel banner** on every channel change (number, logo, name in up to two lines, LIVE while playing, quality in
+  fullscreen outside Simple Mode, now/next — the time after a title only when both fit on the line, never "Cartoon Time
+  8:30 …"; the first-run touch hint) — only where the channel card is not on screen: fullscreen, and Live TV with the stacked
   information scrolled away. In portrait and beside the lineup the card under / next to the video already shows the
   same, so the video shows only the first-run hint (review 3: the channel appeared twice, and at 2.0 the strip cut the
   name to "Demo Ne…").
@@ -232,8 +266,13 @@ LoadFailed (Try again), NoWorkingChannel (Try again / Browse channels → Channe
 - **Guide**, two layouts with a **Grid / Agenda** toggle in the header (the choice is kept for the session):
   - **Grid**: channel column + horizontally scrolling 30-minute timeline (drag/fling), blocks sized by duration, now
     line, LIVE marker, reminder bell, sticky titles, "Program information unavailable" rows; Earlier / Now / Later
-    buttons (accessible alternatives to dragging). Rows, the channel column (two-line names) and the 30-minute width
-    grow with the text size. Only visible rows load programmes (`GuideViewModel.setVisibleRows`); the ViewModel's 6-hour
+    buttons (accessible alternatives to dragging). Text in list sizes (review 5: titles were 13 sp, times 12 sp):
+    programme titles 16 sp (rowTitle; title size in Simple Mode), programme times, the time ruler and "Program
+    information unavailable" 15 sp (body), channel names 15 sp bold; channel column 112 dp (132 in Simple Mode). Rows
+    are as tall as a time line plus two title lines and as the channel column (about 90 dp at the default size, 72
+    before); from a text scale of 1.5 the column leaves out the logo and gives the name three lines (at 2.0 "9 Demo
+    Bangla Drama" and "Program information unavailable" are whole). The channel column and the 30-minute width grow
+    with the text size. Only visible rows load programmes (`GuideViewModel.setVisibleRows`); the ViewModel's 6-hour
     window is recentred as you scroll. Fixed on the Pixel 6: a long programme that started before the visible time
     (e.g. 16:00–18:00 at 17:24) was squeezed to the lane width and pushed out of view; blocks now keep their width.
   - **Agenda** (`GuideAgenda`): one channel's programmes for one day, top to bottom — time range, LIVE / "Ended" /
@@ -252,7 +291,8 @@ LoadFailed (Try again), NoWorkingChannel (Try again / Browse channels → Channe
     channel (or is All channels); otherwise it follows the guide's list and a snackbar says "Changing channels now goes
     through: …" (`WatchViewModel.tuneFromList` via `MobileNav.watchFromGuide`, the TV rule of D39; before 2026-12-08
     the guide's list always became that list).
-  - Day chips (Today, Tomorrow, two more days with the full weekday name) and the same filter chips. The days (in the
+  - Day chips (Today, Tomorrow, two more days with the full weekday name) and the same filter chips (Simple Mode: the
+    ★ Favorites / All channels buttons). The days (in the
     grid preceded by Earlier / Now / Later) **wrap onto a second line** instead of scrolling off the screen (review 4:
     "Wec" for Wednesday at 2.0, and "Tomor" beside the time buttons even at 1.0); they have no calendar icon, so more fit
     on a line. Phone held sideways: one row (one day chip that opens the day picker, filters, time buttons, layout
@@ -289,8 +329,9 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
 
 - Every interactive element has text or a content description; toggles expose On/Off, chips and tabs expose
   selection; the zap banner name, errors and search counts are polite live regions; PIN errors are assertive.
-- Touch targets >= 48 dp (chips, icon buttons, rows 56 dp+, quick-action tiles 96 × 80 dp and wider with large text,
-  compact tiles at least 56 dp tall).
+- Touch targets >= 48 dp (chips, icon buttons, rows 56 dp+ — 72 dp in Simple Mode —, quick-action tiles 96 × 80 dp
+  and wider with large text, compact tiles at least 56 dp tall, Simple Mode's action buttons 64 dp and list buttons
+  56 dp).
 - Large text (system font size 1.3–2.0 and the app's Extra large): buttons (`MobileButton`) and rows (`MobileListItem`)
   have a minimum height instead of a fixed one and wrap; one-word button labels shrink by at most 30 % rather than break
   inside the word; row explanations wrap to 6 lines (3 at the default size: "Block channel … Needs the PIN" was cut in
@@ -299,15 +340,19 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
   it changes shape instead of clipping: stacked Live TV card, Previous / Next without chevrons or stacked, logos left
   out of narrow channel rows, Favorites header actions on their own line, guide header scrolling with the agenda,
   Home tiles wider (and "Continue watching" with its Watch button under the name), compact fullscreen error panel,
-  compact quick actions, guide days on two lines, "All" for "All channels".
+  compact quick actions, guide days on two lines, "All" for "All channels", the card's minutes left on their own line
+  and its logo left out, the banner's time left out whole, the mini player's name on two lines, guide grid names
+  without logos on three lines, Simple Mode's action labels under their icons.
   Scrolling areas whose edge cuts content mid-line (pinned card information, stacked Live TV list) fade that edge so it
   reads as "more below". Every horizontally scrolling row — filter chips, quick actions, Favorites groups, Home channel
   rows, the guide layout toggle — fades out at the side where more can be scrolled to (`fadeHorizontalEdges`, an alpha
   mask, so it works on any background) and keeps part of the next item in view (`RowPeek`), since a fade over a sliver
   shows nothing.
 - Long-press actions explain Hide and Block in plain words (`hide_channel_summary`, `block_channel_summary`).
-- Simple Mode: theme gives bigger text / high contrast / reduced motion; the UI shows fewer quick actions, keeps
-  controls visible longer and hides technical settings; the lineup starts in Favorites (WatchViewModel).
+- Simple Mode: theme gives bigger text / high contrast / reduced motion; on phones and tablets the UI adds one more step
+  of text size on Live TV, channel rows and the guide, four large quick actions that never scroll, ★ Favorites / All
+  channels as two buttons, no quality badges (see "Simple Mode on phones and tablets"), keeps controls visible longer
+  and hides technical settings; the lineup starts in Favorites (WatchViewModel).
 - All strings are in `strings.xml` (shared in `:core:ui`, mobile-only in `feature/mobile/src/main/res`) with Bengali
   translations; the brand stays "TellyBari" (D10).
 - **Numbers are always 0–9**, in Bengali too (they match the channel numbers, the clock times and the remote).
@@ -325,6 +370,30 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
 
 ## Testing (what actually ran)
 
+**Review 5 (2026-12-08, Robolectric + Roborazzi only — not run on a phone or emulator):** fixes, each in its own commit
+with only the baselines it changed (renders that differed only by the clock were left alone; every changed render was
+compared pixel by pixel with a render of the unchanged code made just before):
+- "58 min left" cut (`live_tv_small_phone_font20`, before → after in the same file): minutes left on their own line,
+  logo left out on the small phone at 2.0, banner time left out whole. Re-recorded 15: `live_tv_small_phone_font20`,
+  `live_tv_simple_mode_small_phone_font20`, `live_tv_bengali_small_phone_font20`, `live_tv_small_phone_font15`,
+  `live_tv_phone_font20`, `live_tv_simple_mode_phone_font20`, `failed_channel_simple_mode_phone_font20`,
+  `live_tv_bengali_phone_font20`, the sheets and dialogs over that card at 2.0 (`channel_info_sheet`, `now_next_sheet`,
+  `sleep_sheet`, `exit_dialog`, `update_dialog` `_phone_font20`), `live_tv_small_phone_font20_channel_list` and
+  `…_next_banner` (banner).
+- Mini player (`channels_small_phone_font20`, `guide_small_phone_font20`: "1 Demo …" → "1 Demo / News 24"): 40 renders
+  with the mini player at 1.3–2.0 and Simple Mode.
+- Guide grid text (`guide_phone`, `guide_grid_phone_font20`); new `guide_grid_tablet_landscape` and
+  `guide_grid_tablet_landscape_font20` (the tablet renders only covered the Agenda).
+- "Channel list ⌄" when no channel is in view: `live_tv_small_phone`, `live_tv_small_phone_font13`,
+  `live_tv_small_phone_font15`.
+- Simple Mode (`live_tv_simple_mode_phone` before → after; normal: `live_tv_phone`): `live_tv_simple_mode_phone`
+  (+ `_font15`, `_font20`, `_small_phone_font20`), `failed_channel_simple_mode_phone` (+ `_font20`, `_bengali_phone`),
+  `live_tv_bengali_simple_mode_tablet_landscape_font20`; new `SimpleModePhoneTest` (8): no sideways-scrolling row and no
+  quality badge on Live TV in Simple Mode (normal mode has both, so the check is not vacuous), Subtitles / Channel info
+  / Last channel in Options, and renders `live_tv_simple_mode_phone_font13`, `live_tv_simple_mode_small_phone`,
+  `live_tv_simple_mode_tablet_landscape`, `guide_simple_mode_phone`, `channels_simple_mode_phone`.
+New JVM tests: `NowLineTest` (4), `MiniBarTest` (4), `CardFitTest` +1.
+
 **Channel categories and the guide rule (2026-12-08, Robolectric only — not run on a phone):** `CategoriesPhoneTest`
 (5): with the switch off (default) Home has "Browse by country" but no "Browse by category", Channels and Live TV have no
 Categories chip and channel info no Categories line; with it on, all three are there and the picker
@@ -334,9 +403,11 @@ the list (Live TV then lists 3, 4, 5 …; the test fails with the old `nav.watch
 `channel_info_sheet_phone_font20` (no categories line), `settings_channels_phone_font20` (the new switch), `home_phone`
 (no category row). `bengali_numbersUseLatinDigits` now turns the switch on to open the category picker.
 
-**JVM unit tests** — `./gradlew :feature:mobile:testDebugUnitTest` (72 JVM tests, all pass): `MobileGeometryTest` (12),
-`GestureMathTest` (11), `GuideMathTest` (8), `CardFitTest` (7), `ListScrollTest` (7), `RowPeekTest` (7),
-`GuideDefaultsTest` (5), `SourcesTest` (5), `ReorderTest` (4), `LatinDigitsTest` (3), `FormatTest` (2), `AutoSkipTest` (1).
+**JVM unit tests** — `./gradlew :feature:mobile:testDebugUnitTest` (81 JVM tests, all pass): `MobileGeometryTest` (12),
+`GestureMathTest` (11), `GuideMathTest` (8), `CardFitTest` (8), `ListScrollTest` (7), `RowPeekTest` (7),
+`GuideDefaultsTest` (5), `SourcesTest` (5), `NowLineTest` (4), `MiniBarTest` (4), `ReorderTest` (4), `LatinDigitsTest` (3),
+`FormatTest` (2), `AutoSkipTest` (1). With the Robolectric classes below: 194 tests, all pass with
+`-Proborazzi.verify=true` (2026-12-08, review 5).
 
 **Robolectric + Roborazzi screenshot tests** — `MobileScreenshotTest` (40, pass, also with `-Proborazzi.verify=true`):
 the real `MobileApp` (real ViewModels and layout) against a fake `AppGraph` with synthetic "Demo …" channels, at
@@ -350,7 +421,7 @@ Bengali Live TV, tablet landscape, phone landscape Channels and Guide; **at 1.5*
 countdown (1.0 and 2.0; no LIVE badge may be on screen), the Agenda at 1.0, Accessibility in Simple Mode, Extra channel
 lists with the three statuses
 (1.3), and the reminder lead-in and in-sheet confirmation (whole-screen captures, sheets are separate windows).
-`LargeTextScreenshotTest` (58, pass, also with `-Proborazzi.verify=true`; shared set-up in `ScreenshotHarness`) adds,
+`LargeTextScreenshotTest` (60, pass, also with `-Proborazzi.verify=true`; shared set-up in `ScreenshotHarness`) adds,
 at font scale 2.0 unless noted: fullscreen controls (English, Bengali), the slide-in channel panel, a failed channel in
 fullscreen (1.0 and 2.0); the options, sleep timer, now/next, channel info, long-press actions and program details
 sheets (options also in Bengali); the exit, PIN and new-group dialogs; the shared **update prompt** (`UpdatePrompt` from
@@ -359,8 +430,9 @@ start-up loading; Favorites › Edit order; Simple Mode Live TV at 1.5; Bengali 
 Channels, Favorites, Guide and More; a **small phone** (360 × 640 dp): Live TV at 1.0, 1.3, 1.5 and 2.0, Simple Mode,
 Bengali, a failed channel, Channels, Guide, More, Favorites, and at 2.0 after "Channel list ⌄" and after a following
 Next (banner on the video); a **portrait tablet** (800 × 1280 dp) at 2.0, the
-landscape tablet at 1.5 and Bengali Simple Mode at 2.0, the tablet guide at 2.0; Favorites and More with the phone held
-sideways. Baselines in `feature/mobile/src/test/screenshots/`. The video area is black (no Media3 in tests); guide data is
+landscape tablet at 1.5 and Bengali Simple Mode at 2.0, the tablet guide at 2.0 and the tablet guide grid at 1.0 and
+2.0; Favorites and More with the phone held sideways. `SimpleModePhoneTest` (8) and `CategoriesPhoneTest` (5): see
+above. Baselines in `feature/mobile/src/test/screenshots/`. The video area is black (no Media3 in tests); guide data is
 generated around the real time, so comparisons allow 2 % changed pixels. Every PNG was looked at.
 
 Review 3 (phone) re-recorded only the baselines its changes affect, each in the commit that changed it — Latin digits:
