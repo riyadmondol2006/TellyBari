@@ -267,6 +267,8 @@
     <string name="zap_all_list_not_playing">The channels in this list are not playing — changing through all channels</string>
     <string name="zap_all_too_few_in_list">Not enough channels in this list — changing through all channels</string>
     <string name="categories_off_all_channels">Channel categories are off — showing all channels</string>
+    <!-- TV review 5 (B): Simple Mode put favourites first once two of them work. The TV says "Up/Down …" instead. -->
+    <string name="zap_favorites_now">Changing channels now goes through your favorites</string>
 
     <!-- TV review 3: the result of "Check for updates" stays under the row -->
     <string name="update_result_up_to_date">Up to date</string>

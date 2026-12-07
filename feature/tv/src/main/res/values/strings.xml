@@ -87,13 +87,32 @@
     <string name="tv_lists_and_search">Lists and search</string>
 
     <!-- TV review 3: where the focused row is in a long channel list -->
-    <string name="tv_list_position">%1$d of %2$d</string>
+    <string name="tv_list_position">Row %1$,d of %2$,d</string>
     <!-- Above the search field; results appear while typing. -->
     <string name="tv_search_instruction">Type a channel name or number</string>
 
     <!-- TV review 4 -->
     <!-- Toast after tuning from the guide made Up/Down follow the guide's list: "Up/Down now goes through: Favorites". -->
     <string name="tv_updown_list_now">Up/Down now goes through: %1$s</string>
+    <!-- TV review 5 (B): Simple Mode made the favourites the Up/Down list once two of them work. -->
+    <string name="tv_updown_favorites_now">Up/Down now goes through your favorites</string>
+    <!-- TV review 5 (C): what Back does in the guide's grid (moves to the day and list buttons). Shown after a [Back] key. -->
+    <string name="tv_guide_hint_days_and_lists">Days and lists</string>
+    <!-- TV review 5 (D): spoken name of OK on a programme that is not on now (it opens the programme's details). -->
+    <string name="tv_guide_program_details">Program details</string>
+    <!-- TV review 5 (L2): OK on a switch Simple Mode already turns on ("On · Included in Simple Mode"). -->
+    <string name="tv_included_turn_off_simple_mode">Simple Mode turns this on. Turn off Simple Mode to change it.</string>
+    <!-- TV review 5 (L4): parental controls. -->
+    <string name="tv_set_pin_summary">Channels in the categories you lock ask for this 4-digit PIN</string>
+    <string name="tv_locked_none">None</string>
+    <!-- TV review 5 (L7): key hints as screen readers say them: "Left or Right: Choose a button". -->
+    <string name="tv_key_name_up">Up</string>
+    <string name="tv_key_name_down">Down</string>
+    <string name="tv_key_name_left">Left</string>
+    <string name="tv_key_name_right">Right</string>
+    <string name="tv_keys_or">%1$s or %2$s</string>
+    <string name="tv_key_hint_spoken">%1$s: %2$s</string>
+    <string name="tv_pin_forgotten">Forgot the PIN? Only clearing TellyBari\'s data in Android settings removes it (with your favorites and settings).</string>
     <!-- Settings › General, under "Up/Down changes channels in" (which shows the list in use now). -->
     <string name="tv_lineup_at_start">When TellyBari starts: %1$s</string>
     <!-- Settings › Text size, in Simple Mode (which never uses Normal). -->

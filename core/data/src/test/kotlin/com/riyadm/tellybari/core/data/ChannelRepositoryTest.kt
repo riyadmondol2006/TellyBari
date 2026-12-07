@@ -119,6 +119,28 @@ class ChannelRepositoryTest {
     }
 
     @Test
+    fun facetsLeaveOutTheChannelsTheirListsLeaveOut() = runBlocking {
+        // TV review 5, L6: "News 1105 channels" opened a list of 1103 — the lists hide channels that do not work right now
+        // (Simple Mode, or "hide unavailable"), the counts did not.
+        val aje = id("aljazeera.qa@english")
+        env.db.channelDao().setUnavailableUntil(aje, env.clock.now + 60 * 60_000L)
+        assertEquals(Facet("news", 5), env.channels.observeCategories().first().first { it.id == "news" })
+        val qaBefore = env.channels.observeCountries().first().first { it.id == "QA" }.count
+
+        env.settings.update { it.copy(hideUnavailableChannels = true) }
+        val news = env.channels.observeCategories().first().first { it.id == "news" }
+        assertEquals(Facet("news", 4), news)
+        assertEquals(news.count, lineup(ChannelFilter.Category("news")).size)
+        val qaAfter = env.channels.observeCountries().first().firstOrNull { it.id == "QA" }?.count ?: 0
+        assertEquals(qaBefore - 1, qaAfter)
+        assertEquals(qaAfter, lineup(ChannelFilter.Country("QA")).size)
+        assertEquals(
+            lineup(ChannelFilter.Language("en")).size,
+            env.channels.observeLanguages().first().firstOrNull { it.id == "en" }?.count ?: 0,
+        )
+    }
+
+    @Test
     fun searchMatchingAndRanking() = runBlocking {
         // Number first, then exact name, prefix, word prefix, contains.
         val somoyNumber = env.channels.getChannelByKey("somoytv.bd")!!.number

@@ -17,7 +17,7 @@ sealed interface SettingItem {
         val summary: String? = null,
         /**
          * Set when another setting already turns this on (e.g. "Included in Simple Mode"): the row shows On and this
-         * text, and OK changes nothing (the row is information, not a switch that would seem to do nothing).
+         * text; [onToggle] then explains how to change it ("Turn off Simple Mode to change this") instead of changing it.
          */
         val includedBy: String? = null,
         /** Lines the summary may use when it must be read in full (default: the screen's summary lines). */

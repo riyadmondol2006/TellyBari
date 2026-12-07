@@ -253,21 +253,23 @@ private fun RootPage(
         onOpen(ITEM_SLEEP, QuickPage.SLEEP)
     }
     val all = buildList {
+        // Options always opens on its first row (D33), so that row is a harmless one to press OK on: Program guide.
+        // Simple Mode stays second (the Simple Mode tip points there); the favourite toggle sits lower (TV review 5 F).
         if (data.simpleMode) {
             // Simple Mode: six rows, the everyday ones.
-            favorite?.let(::add)
+            add(guide)
             add(simple)
             add(last)
-            add(guide)
+            favorite?.let(::add)
             add(sleep)
             add(settings)
             return@buildList
         }
-        favorite?.let(::add)
+        add(guide)
         add(simple)
         add(settings)
         add(last)
-        add(guide)
+        favorite?.let(::add)
         if (ch != null && data.tracksKnown) {
             val audio = data.tracks.audio
             add(

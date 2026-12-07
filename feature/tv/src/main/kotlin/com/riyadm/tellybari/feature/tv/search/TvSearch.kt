@@ -21,7 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -81,6 +83,14 @@ fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> U
                 )
                 else -> {
                     val resultsState = rememberLazyListState()
+                    // One width for every number, the widest one's, so the names line up (TV review 5, L8).
+                    val measurer = rememberTextMeasurer()
+                    val numberStyle = Telly.type.number
+                    val density = LocalDensity.current
+                    val numberWidth = remember(state.results, numberStyle, density) {
+                        state.results.maxOfOrNull { measurer.measure(it.number.toString(), numberStyle).size.width }
+                            ?.let { with(density) { it.toDp() } }
+                    }
                     // Results scroll whole, so no half row hangs under the search field.
                     WholeRows(resultsState) {
                     LazyColumn(
@@ -103,6 +113,7 @@ fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> U
                                 onClick = { onTune(ch) },
                                 isPlaying = ch.id == playing.channel?.id,
                                 compact = typing,
+                                numberWidth = numberWidth,
                                 modifier = if (i == 0) Modifier.focusRequester(firstResult) else Modifier,
                             )
                         }

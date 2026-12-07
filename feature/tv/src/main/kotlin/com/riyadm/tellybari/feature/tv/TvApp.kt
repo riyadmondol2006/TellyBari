@@ -62,6 +62,8 @@ import com.riyadm.tellybari.feature.tv.player.FavoriteUndo
 import com.riyadm.tellybari.feature.tv.player.PlayerOverlay
 import com.riyadm.tellybari.feature.tv.player.PlayerScreen
 import com.riyadm.tellybari.feature.tv.player.TvPlayerState
+import com.riyadm.tellybari.feature.tv.player.UPDOWN_LIST_TOAST_MS
+import com.riyadm.tellybari.feature.tv.player.showUpDownListToast
 import com.riyadm.tellybari.feature.tv.player.toRemoteKey
 import com.riyadm.tellybari.feature.tv.search.TvSearch
 import com.riyadm.tellybari.feature.tv.settings.BackupController
@@ -107,11 +109,20 @@ private fun TvAppContent() {
 
     val exit: () -> Unit = { activity?.finish() }
 
-    fun tuneAndWatch(channel: Channel, filter: ChannelFilter? = null) {
-        vm.tune(channel, fromFilter = filter)
+    fun tuneAndWatch(channel: Channel) {
+        vm.tune(channel)
         nav.popToPlayer()
         player.closeOverlays()
         player.dialog = null
+    }
+
+    /** OK on a channel of a list the viewer opened (a Browse screen): Up/Down follow that list from now on (D6). */
+    fun tuneFromChosenList(channel: Channel, list: ChannelFilter) {
+        val switchedTo = vm.tuneFromChosenList(channel, list)
+        nav.popToPlayer()
+        player.closeOverlays()
+        player.dialog = null
+        switchedTo?.let { showUpDownListToast(toast, resources, it, vm.favoriteGroups.value) }
     }
 
     /**
@@ -123,9 +134,7 @@ private fun TvAppContent() {
         nav.popToPlayer()
         player.closeOverlays()
         player.dialog = null
-        if (switchedTo != null) {
-            toast.show(resources.getString(TvR.string.tv_updown_list_now, filterLabel(resources, switchedTo)), UPDOWN_LIST_TOAST_MS)
-        }
+        switchedTo?.let { showUpDownListToast(toast, resources, it, vm.favoriteGroups.value) }
     }
 
     // A category list stays open only while "Channel categories" is on (D42): turning it off (or a screen restored after
@@ -154,6 +163,9 @@ private fun TvAppContent() {
                 // "Removed from Favorites" says how to undo it, for the control that removed it.
                 is WatchEvent.Message -> if (e.text == R.string.favorite_removed) {
                     toast.show(resources.getString(favoriteRemovedText(player.favoriteUndo)), FAVORITE_REMOVED_TOAST_MS)
+                } else if (e.text == R.string.zap_favorites_now) {
+                    // Simple Mode put the favourites first (TV review 5 B): said with the TV's own keys.
+                    toast.show(resources.getString(TvR.string.tv_updown_favorites_now), UPDOWN_LIST_TOAST_MS)
                 } else {
                     toast.show(resources.latinString(e.text, *e.args.toTypedArray()))
                 }
@@ -219,7 +231,7 @@ private fun TvAppContent() {
                             filter = route.filter,
                             browseVm = browseVm,
                             watchVm = vm,
-                            onTune = { tuneAndWatch(it, route.filter) },
+                            onTune = { tuneFromChosenList(it, route.filter) },
                             onBack = { nav.pop() },
                         )
                     }
@@ -266,7 +278,7 @@ private fun PinPrompt(channel: Channel, onSubmit: (String) -> Boolean, onCancel:
     val wrong = stringResource(R.string.pin_wrong)
     DigitEntryDialog(
         title = stringResource(R.string.pin_locked_channel),
-        message = stringResource(R.string.pin_enter) + " · " + channel.name,
+        message = stringResource(R.string.pin_enter) + " · " + channel.name + "\n" + stringResource(TvR.string.tv_pin_forgotten),
         maxDigits = 4,
         masked = true,
         error = error,
@@ -303,9 +315,6 @@ private fun GoodnightScreen(onDone: () -> Unit) {
 }
 
 private const val GOODNIGHT_MS = 4_000L
-
-/** Long enough to read which list Up/Down now follow. */
-private const val UPDOWN_LIST_TOAST_MS = 5_000L
 
 /** Long enough to read the undo instruction. */
 private const val FAVORITE_REMOVED_TOAST_MS = 5_000L

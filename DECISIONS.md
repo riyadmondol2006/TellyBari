@@ -31,6 +31,14 @@ backups from other versions and app upgrades deserialize safely; backups reuse t
 The channel list filter (All / Favorites / Category / Country / Language / Recent) *is* the Up/Down lineup, so
 "what the list shows" and "where Up/Down goes" can never disagree. Picking a channel from a filtered list
 switches the lineup to that filter; a channel tuned from search/number zaps to the nearest number in the lineup.
+*Since 2026-12-08 (TV review 5, E):* **looking at a list never changes Up/Down.** The TV channel list opens on the
+Up/Down list; another list chosen in its Lists column is only shown (`WatchViewModel.channelsIn`, additive), and Up/Down
+follow it when OK tunes one of its channels (`WatchViewModel.tuneFromChosenList`, additive; also on Browse screens), with
+"Up/Down now goes through: News" once. A viewer who only looked at News and closed the list still zaps through the list
+they had. The "Showing: …" chip and Settings › General › "Up/Down changes channels in" read the Up/Down list, so they
+always say what Up/Down really do. *Trade-off:* while browsing, the list on screen and the Up/Down list can differ (the
+list's header names the list on screen). The phone still makes its chosen list the Up/Down list at once
+(`setLineupFilter`; owned by the phone UI, which can adopt the two additive functions).
 
 ### D7 — Rapid zapping: instant feedback, delayed start
 The banner/state change instantly on every press. A single press starts the stream immediately; presses within
@@ -200,11 +208,16 @@ They format with the language's locale plus `-u-nu-latn` (falling back to `Local
 separators stay Bengali and only the digits are Latin. TV's `ProvideLatinDigits` stays as a second line of defence.
 The phone UI adopts the helpers for its own call sites.
 
-### D33 — Options always opens on its first row (2026-12-07, TV review 3; changed in TV review 4)
+### D33 — Options always opens on its first row (2026-12-07, TV review 3; changed in TV reviews 4 and 5)
 Remembering the last *focused* row made Options reopen scrolled to the bottom after the viewer merely passed over
 "Channel info" (review 3). Review 3 then opened on the row last activated with OK; review 4 (L6) found that still
 surprising, so Options now always opens on its first row, in every mode (`QuickActionsStart`). Returning from Settings
-or the Guide opened from Options still lands on the row that opened them. Status lines with nothing to choose ("One
+or the Guide opened from Options still lands on the row that opened them. *Since TV review 5 (F):* that first row is
+**Program guide**, which changes nothing when OK is pressed on it by accident, instead of Add/Remove Favorites, which a
+stray OK toggled (and in Simple Mode with it what Up/Down go through). Simple Mode stays second, so the Simple Mode tip
+("[▶] Options › Simple Mode") still matches; the favourite row follows Last channel (normal: Program guide, Simple Mode,
+Settings, Last channel, favourite, …; Simple Mode: Program guide, Simple Mode, Last channel, favourite, Sleep timer,
+Settings). Status lines with nothing to choose ("One
 audio track", "No subtitles") are shown but not focusable, so OK never does nothing; since review 4 (L9) they are drawn
 as information (smaller, dimmer text and icon, no row height or container), not as rows.
 
@@ -214,6 +227,9 @@ moves 4, then 12, then 30 rows per repeat after 0.7, 2 and 4 s (`HeldKeyStep`), 
 shows the focused row's position in lists of 20+ rows ("1182 of 11423"). No extra footer text about jumping: the search
 bar is always visible above the list and the footer already explains holding OK. *Trade-off:* the step sizes were
 tuned on the emulator's auto-repeat; real remotes repeat at different rates.
+*Since 2026-12-08 (TV review 5, N):* "17 of 11421" in the header read like a channel number. The header now gives the
+list's size ("11423 channels") and shows the row only while a held key scrolls fast and 2 s after, worded as a row with
+thousands separators ("Row 1,182 of 11,423"), and never in Simple Mode.
 
 ### D35 — A word at the start of any word of a name is a name match (2026-12-07, TV review 3)
 "news" listed News 12+ (1193) before lower-numbered "ABC News …" because a name prefix ranked above a word inside the
@@ -282,6 +298,9 @@ phrase with the list's name), and while a channel row is focused the footer also
 hint (D30 is kept: Back on a channel focuses the search bar, Back there closes the list; the bar says "[Back] Close").
 Settings › About shows its logo in the fixed title row (as a list row it was sliced under the title when the page
 scrolled). *Trade-off:* the footer takes two lines in the default list width, one channel row fewer.
+*Since 2026-12-08 (TV review 5, L3):* Settings' section list scrolls by whole rows too, and a row still cut by the top
+edge (possible only at the very end of a list, where it cannot scroll further) is not drawn at all instead of fading
+(`rowEdgeFade(hideCutTopRow)`), so no sliced row ever sits under a title; the space stays empty.
 
 ### D42 — Curated channel categories, off by default (2026-12-08, owner request)
 The owner asked to organise and categorise all channels properly, with the categories option off by default and turned
@@ -314,3 +333,55 @@ informed best effort, **not data from the broadcasters**.
 *Trade-off:* some channels will sit in a debatable category, and channels IPTV-org adds later get only the folded
 playlist categories until the file is regenerated; since the switch is off by default nobody sees the lists unless they
 ask for them. The first start of a version with new categories costs one extra full download (~2.7 MB) and import.
+
+### D43 — Back in the guide's grid goes to its day and list buttons (2026-12-08, TV review 5)
+On a long list (opened on channel 1180) the only way from the grid back to the day and list buttons was Up from the
+first row. Now, with the same model as the channel list's search bar (D30): **Back in the grid moves focus to "Now"**
+and keeps the grid's position; **Back there closes the guide**; **Down** from any day button or the list button
+returns to the same programme. The corner above the channel column says what Back does: "[Back] Days and lists" while
+the grid has focus, "[Back] Close" on the buttons. The grid's accessibility node gets a click action named for what OK
+does ("Watch" on a programme on now or an empty row, "Program details" otherwise) and a description that names
+unavailable states ("Program information unavailable", "Loading…", "Not working right now"). *Trade-off:* closing the
+guide from the grid takes two Back presses instead of one; the corner hint makes the second press expected.
+
+### D44 — Simple Mode puts favourites added later first, once two of them work (2026-12-08, TV review 5)
+Simple Mode made Favorites the Up/Down list only when it was switched on (or at start-up). A viewer who switched it on
+first and then added three favourites kept zapping through all channels while Settings said "When TellyBari starts:
+Favorites". Now, while Simple Mode is on and the viewer has not chosen another Up/Down list since switching it on, Up/Down
+switch to Favorites as soon as **two or more favourites that work** exist (not blocked, not marked "not working right
+now"), and the viewer is told once: "Up/Down now goes through your favorites" (the shared message reads "Changing
+channels now goes through your favorites"; the TV words it with its own keys). A list the viewer picks (OK in another
+list, the guide, Settings › General) is kept. Turning Simple Mode off still returns to the list used before. D31's
+fallback applies the other way: favourites Up/Down cannot use make them go through all channels. The rule is in the
+shared `WatchViewModel` (`observeFavoritesInSimpleMode`), so phones in Simple Mode get it too. *Trade-off:* the switch
+can happen while the viewer is busy in the channel list; the list on screen does not change (D6), only the message says
+so.
+
+### D45 — During the automatic skip's countdown the first press only stays (2026-12-08, TV review 5)
+"Press any button to stay" overpromised: the press cancelled the countdown and also did its usual job (Right opened
+Options, Up changed channel). Now, while the countdown is on screen, the **first press of any button (and Back) only
+cancels it**: it is consumed together with its repeats and release (`KeyGate`), and the "not working" panel stays.
+Android's own keys (volume, Home, power) are not taken. With an overlay open the countdown is not visible, so a press
+there still cancels it and does its job. *Trade-off:* a viewer who presses Up to move on must press it twice during the
+countdown.
+
+### D46 — The guide shows whole rows sized from its type (2026-12-08, TV review 5)
+At 1080p and Normal text the guide showed 2.75 rows, the focused last row sat in the overscan band and slivers of the
+row above peeked out under the time header. Now: no header subtitle (the list button names the list; the summary names
+the day when it is not today); rows are as tall as a programme title and its time in the current type, with the focused
+cell's ring inside the row; the grid is exactly as many **whole rows** as fit above the safe area; scrolling keeps the
+cursor a row above the last one on screen and, moving up, a row below the first (`GuideLayout.firstVisibleRow`). The
+summary keeps one description line, and only when the guide has descriptions. A cell too narrow for its whole time
+range shows no time instead of "2:07 AM –" or "1:"; the compact summary (Simple Mode, Extra large, 640 × 360 dp) writes
+"time · title · channel", time first, on up to two lines under reduced motion, so the full title and time are always
+readable. Seen on the emulators (960 × 540 dp at 1080p and at 720p): 4 rows at Normal text and in Simple Mode (Large),
+3 at Extra large. *Trade-off:* the summary has one description line (the details dialog has the whole text), and at
+Extra large the guide shows one row fewer than before (that fourth row was in the overscan band).
+
+### D47 — Dialogs open on a harmless button; Exit is never one stray press away (2026-12-08, TV review 5)
+Channel info opened on its favourite toggle; it now opens on **Close**, the first button of its first row (it stays near
+the top when the dialog scrolls at Extra large text). The exit dialog stacks **Keep watching** above **Exit** (Right
+reaches nothing; Exit is one Down away) and ignores the arrows for 0.5 s after it opens (`ExitDialogKeyGuard`), so a
+press meant for the picture never lands on Exit. In high contrast the focused button is near-white, and a primary button
+filled in the accent at rest looked selected too: on TV an unfocused primary button is now outlined, so only the focused
+button is filled (phones keep filled primary buttons; they have no focus).

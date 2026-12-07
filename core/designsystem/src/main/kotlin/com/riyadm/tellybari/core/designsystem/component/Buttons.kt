@@ -1,6 +1,8 @@
 package com.riyadm.tellybari.core.designsystem.component
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -65,11 +69,18 @@ fun TellyButton(
     }
     val textStyle = if (large) Telly.type.title else Telly.type.bodyStrong
     val iconSize = if (large) 28.dp else 22.dp
+    // On TV, high contrast draws the focused button near-white: a primary button filled in the accent at rest then also
+    // looked selected, so two buttons seemed chosen at once. There an unfocused primary button is outlined instead (TV
+    // review 5 L). Touch screens have no focus, so their primary buttons stay filled.
+    val outlinedAtRest = tv && style == TellyButtonStyle.Primary && Telly.colors.isHighContrast && enabled
+    val source = interactionSource ?: remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
     val colors = when (style) {
-        TellyButtonStyle.Primary -> TellySurfaceDefaults.primaryButtonColors()
+        TellyButtonStyle.Primary -> if (outlinedAtRest) TellySurfaceDefaults.outlinedPrimaryButtonColors() else TellySurfaceDefaults.primaryButtonColors()
         TellyButtonStyle.Secondary -> TellySurfaceDefaults.secondaryButtonColors()
         TellyButtonStyle.Quiet -> TellySurfaceDefaults.quietButtonColors()
     }
+    val outline = if (outlinedAtRest && !focused) Modifier.border(OUTLINE_WIDTH, Telly.colors.accentBright, CircleShape) else Modifier
     TellySurface(
         onClick = onClick,
         onLongClick = onLongClick,
@@ -78,11 +89,12 @@ fun TellyButton(
         variant = TellyFocusVariant.Button,
         shape = CircleShape,
         colors = colors,
-        interactionSource = interactionSource,
+        interactionSource = source,
     ) {
         // Size the content, not the surface: tv-material's Surface does not pass minimum constraints to content.
         Row(
             modifier = Modifier
+                .then(outline)
                 .defaultMinSize(minWidth = height * 2)
                 .height(height)
                 .padding(horizontal = if (large) Telly.spacing.xxl else Telly.spacing.xl),
@@ -96,6 +108,8 @@ fun TellyButton(
         }
     }
 }
+
+private val OUTLINE_WIDTH = 2.dp
 
 /**
  * Circular icon-only button (player controls, toolbars). [contentDescription] is mandatory: icons are never the

@@ -71,9 +71,10 @@ class WholeRowsBringIntoViewSpec(private val state: LazyListState, private val b
 private const val CUT_TOLERANCE_PX = 1f
 
 /**
- * Edge fades for a [WholeRows] list: the bottom fades while rows are hidden below; the top only while a row is cut by
- * it (a whole first row is never dimmed, it would look disabled).
+ * Edges for a [WholeRows] list: the bottom fades while rows are hidden below; at the top a whole first row is never
+ * dimmed (it would look disabled), and a row still cut by the top edge — possible only at the very end of a list, where
+ * the list cannot scroll further — is not drawn at all, so no sliced row sits under a title (TV review 5, L3).
  */
 fun Modifier.wholeRowsEdgeFade(state: LazyListState, color: Color, length: Dp): Modifier =
     rowEdgeFade(state, color, length, top = false)
-        .rowEdgeFade(state, color, length, bottom = false, onlyCutRows = true)
+        .rowEdgeFade(state, color, length, bottom = false, onlyCutRows = true, hideCutTopRow = true)

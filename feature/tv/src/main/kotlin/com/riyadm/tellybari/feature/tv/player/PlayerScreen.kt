@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -61,6 +62,7 @@ import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.player.KeepScreenOnWhilePlaying
 import com.riyadm.tellybari.core.ui.player.VideoSurface
 import com.riyadm.tellybari.core.ui.player.WatchLifecycleEffect
+import com.riyadm.tellybari.core.ui.browse.CategoryLists
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.watch.StartupState
@@ -255,6 +257,11 @@ fun PlayerScreen(
 
     fun onBack() {
         val s = vm.state.value
+        // Back during the automatic skip's countdown is a press like any other: the viewer stays, the panel stays.
+        if (s.autoSkipAt != null && currentLayer == PlayerLayer.ERROR) {
+            vm.cancelAutoSkip()
+            return
+        }
         if (currentLayer == PlayerLayer.STARTUP && s.startup is StartupState.FindingChannel) {
             vm.cancelStartupSearch()
             return
@@ -294,9 +301,23 @@ fun PlayerScreen(
             .fillMaxSize()
             .background(androidx.compose.ui.graphics.Color.Black)
             .onPreviewKeyEvent { e ->
-                // Simple Mode's automatic skip: any key means "stay here". The key then does its normal job.
-                if (e.type == KeyEventType.KeyDown && vm.state.value.autoSkipAt != null) vm.cancelAutoSkip()
-                false
+                // The automatic skip's countdown: the first press of any button means "stay here" and does only that (the
+                // rest of the press is swallowed too), so the panel stays — what "Press any button to stay" promises (TV
+                // review 5 K). Android's own keys (volume, Home, power) are left alone.
+                // With an overlay open the countdown is not on screen: the press cancels it and still does its job there.
+                val code = e.key.nativeKeyCode
+                when {
+                    e.type != KeyEventType.KeyDown || vm.state.value.autoSkipAt == null || !AutoSkipKeys.stays(code) -> false
+                    currentLayer == PlayerLayer.ERROR -> {
+                        vm.cancelAutoSkip()
+                        gate.arm(code)
+                        true
+                    }
+                    else -> {
+                        vm.cancelAutoSkip()
+                        false
+                    }
+                }
             }
             .onKeyEvent { e ->
                 val key = e.toRemoteKey() ?: return@onKeyEvent false
@@ -465,9 +486,12 @@ fun PlayerScreen(
                 settings = settings,
                 playingFailed = failedNow != null,
                 screenWidth = screenWidth,
-                onTune = { picked ->
-                    vm.tune(picked, fromFilter = vm.state.value.lineupFilter)
+                gate = gate,
+                onTune = { picked, list ->
+                    // OK on a channel of the list on screen: Up/Down follow that list from now on (said once when it changed).
+                    val switchedTo = vm.tuneFromChosenList(picked, list)
                     closeOverlays()
+                    switchedTo?.let { showUpDownListToast(toast, resources, it, favoriteGroups) }
                 },
                 onSearch = { nav.push(TvRoute.Search) },
             )
@@ -532,11 +556,13 @@ private fun SidebarHost(
     settings: AppSettings,
     playingFailed: Boolean,
     screenWidth: androidx.compose.ui.unit.Dp,
-    onTune: (Channel) -> Unit,
+    gate: KeyGate,
+    /** OK on a channel of the list shown (the second argument). */
+    onTune: (Channel, ChannelFilter) -> Unit,
     onSearch: () -> Unit,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    val lineup by vm.lineup.collectAsStateWithLifecycle()
+    val upDownList by vm.lineup.collectAsStateWithLifecycle()
     val groups by vm.favoriteGroups.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val countries by vm.countries.collectAsStateWithLifecycle()
@@ -552,10 +578,29 @@ private fun SidebarHost(
     }
     val startInFilters = remember { player.sidebarStartInFilters.also { player.sidebarStartInFilters = false } }
     val returnFromSearch = remember { player.sidebarReturnFromSearch.also { player.sidebarReturnFromSearch = null } }
+    // The list on screen (TV review 5 E): it opens on the Up/Down list; a list chosen in the Lists column is only shown —
+    // Up/Down follow it once OK tunes one of its channels. Kept while Search opened from here is on top.
+    var shownChoice by remember { mutableStateOf(player.sidebarBrowseFilter ?: state.lineupFilter) }
+    LaunchedEffect(shownChoice) { player.sidebarBrowseFilter = shownChoice }
+    val shownFilter = CategoryLists.usable(shownChoice, settings.showCategories)
+    val browsed by produceState<Pair<ChannelFilter, List<Channel>>?>(null, shownFilter, state.lineupFilter) {
+        if (shownFilter == state.lineupFilter) return@produceState
+        vm.channelsIn(shownFilter).collect { value = shownFilter to it }
+    }
+    val shown = remember { ShownList() }
+    val ready = when {
+        shownFilter == state.lineupFilter -> upDownList
+        browsed?.first == shownFilter -> browsed?.second
+        else -> null
+    }
+    // Until a newly chosen list has arrived, the rows of the list shown before stay (as a loading state).
+    val loading = ready == null && shown.filter != shownFilter
+    val channels = ready ?: shown.channels
+    if (ready != null) shown.set(shownFilter, ready)
     ChannelSidebar(
         data = SidebarData(
-            lineup = lineup,
-            filter = state.lineupFilter,
+            lineup = channels,
+            filter = shownFilter,
             favoriteGroups = groups,
             categories = categories,
             countries = countries,
@@ -564,6 +609,7 @@ private fun SidebarHost(
             playingChannelId = playingId,
             playingFailed = playingFailed,
             showCategories = settings.showCategories,
+            loading = loading,
         ),
         screenWidth = screenWidth,
         // Simple Mode's and Extra large's larger type need a wider list to keep names readable.
@@ -571,11 +617,14 @@ private fun SidebarHost(
         compactRows = settings.density == UiDensity.COMPACT,
         initialFocusChannelId = initialFocus,
         startInFilters = startInFilters,
-        onSelectFilter = vm::setLineupFilter,
-        onTune = onTune,
+        onSelectFilter = { shownChoice = it },
+        onTune = { onTune(it, shownFilter) },
         onToggleFavorite = { ch, held ->
+            // One press, one action: the rest of the held OK (its repeats and release) must not reach the row that takes
+            // this one's place when it leaves the list, nor anything else.
+            if (held) gate.arm(AndroidKeyEvent.KEYCODE_DPAD_CENTER)
             // Removing inside the Favorites list takes the row away: the toast then says where to find it again.
-            val leavesList = ch.isFavorite && (state.lineupFilter as? ChannelFilter.Favorites)?.groupId == FavoriteGroup.DEFAULT_ID
+            val leavesList = ch.isFavorite && (shownFilter as? ChannelFilter.Favorites)?.groupId == FavoriteGroup.DEFAULT_ID
             player.favoriteUndo = when {
                 leavesList -> FavoriteUndo.FROM_LIST
                 held -> FavoriteUndo.HOLD_OK
@@ -695,6 +744,28 @@ private fun ChannelInfoHost(
     )
 }
 
+/** The list the channel list showed last, kept on screen while a newly chosen list is on its way. Not snapshot state. */
+private class ShownList {
+    var filter: ChannelFilter? = null
+        private set
+    var channels: List<Channel> = emptyList()
+        private set
+
+    fun set(filter: ChannelFilter, channels: List<Channel>) {
+        this.filter = filter
+        this.channels = channels
+    }
+}
+
+/** "Up/Down now goes through: News" — after OK on a channel made another list the Up/Down list. */
+internal fun showUpDownListToast(toast: TvToastState, resources: android.content.res.Resources, list: ChannelFilter, groups: List<FavoriteGroup>) {
+    val groupName = (list as? ChannelFilter.Favorites)?.let { f -> groups.firstOrNull { it.id == f.groupId }?.name }
+    toast.show(resources.getString(TvR.string.tv_updown_list_now, filterLabel(resources, list, groupName)), UPDOWN_LIST_TOAST_MS)
+}
+
+/** Long enough to read which list Up/Down now follow. */
+internal const val UPDOWN_LIST_TOAST_MS = 5_000L
+
 /** The controls' own keys: while the bar is open Left/Right move between its buttons, so that is what it says. */
 @Composable
 internal fun controlsLegend(): List<KeyHint> = listOf(
@@ -702,6 +773,11 @@ internal fun controlsLegend(): List<KeyHint> = listOf(
     KeyHint(listOf(KEY_OK), stringResource(TvR.string.tv_hint_select)),
     backCloseHint(),
 )
+
+/** Keys that answer "Press any button to stay" during the automatic skip's countdown: all but Android's own. */
+object AutoSkipKeys {
+    fun stays(keyCode: Int): Boolean = keyCode !in TvKeys.SYSTEM
+}
 
 /** How many launches show the Simple Mode tip (it never shows once Simple Mode has been used). */
 const val SIMPLE_MODE_TIP_LAUNCHES = 3

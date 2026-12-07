@@ -1,5 +1,6 @@
 package com.riyadm.tellybari.feature.tv.player
 
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -23,6 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,6 +49,7 @@ import com.riyadm.tellybari.core.ui.text.countryLabel
 import com.riyadm.tellybari.core.ui.text.languageLabel
 import com.riyadm.tellybari.feature.tv.components.DigitEntryDialog
 import com.riyadm.tellybari.feature.tv.components.TvDialog
+import com.riyadm.tellybari.feature.tv.input.TvKeys
 import com.riyadm.tellybari.feature.tv.R as TvR
 
 class ChannelInfoActions(
@@ -72,7 +77,8 @@ fun ChannelInfoDialog(
 ) {
     val c = Telly.colors
     var sub by remember { mutableStateOf(InfoSub.NONE) }
-    val favoriteButton = remember { FocusRequester() }
+    // Opens on Close: a stray OK right after opening changes nothing (TV review 5 F: it opened on the favourite toggle).
+    val closeButton = remember { FocusRequester() }
     val unavailable = stringResource(TvR.string.tv_unavailable)
 
     when (sub) {
@@ -113,7 +119,7 @@ fun ChannelInfoDialog(
         InfoSub.NONE -> Unit
     }
 
-    TvDialog(title = channel.name, onDismiss = onDismiss, maxWidth = 820.dp, initialFocus = favoriteButton) {
+    TvDialog(title = channel.name, onDismiss = onDismiss, maxWidth = 820.dp, initialFocus = closeButton) {
         Row(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl), verticalAlignment = Alignment.Top) {
             ChannelLogo(url = channel.logoUrl, name = channel.name, size = 112.dp, plate = ChannelLogoPlate.Light)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm)) {
@@ -146,17 +152,24 @@ fun ChannelInfoDialog(
                 }
             }
         }
-        // Button rows wrap (large text, Bengali) instead of cutting a label short.
+        // Button rows wrap (large text, Bengali) instead of cutting a label short. Close comes first, in the first row: the
+        // dialog opens on it, and it stays near the top when the dialog scrolls (Extra large text).
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
             verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
             modifier = Modifier.padding(top = Telly.spacing.md),
         ) {
             TellyButton(
+                text = stringResource(R.string.action_close),
+                onClick = onDismiss,
+                style = TellyButtonStyle.Secondary,
+                modifier = Modifier.focusRequester(closeButton),
+            )
+            TellyButton(
                 text = stringResource(if (channel.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite),
                 onClick = actions.onToggleFavorite,
+                style = TellyButtonStyle.Secondary,
                 icon = if (channel.isFavorite) TellyIcons.Star else TellyIcons.StarOutline,
-                modifier = Modifier.focusRequester(favoriteButton),
             )
             if (favoriteGroups.size > 1) {
                 TellyButton(
@@ -189,7 +202,6 @@ fun ChannelInfoDialog(
                 icon = TellyIcons.Block,
                 modifier = Modifier.onFocusChanged { if (it.isFocused) explained = R.string.block_channel_summary else if (explained == R.string.block_channel_summary) explained = null },
             )
-            TellyButton(text = stringResource(R.string.action_close), onClick = onDismiss, style = TellyButtonStyle.Quiet)
         }
         // What Hide / Block do, for the focused one. Space is kept so the dialog does not change size.
         Text(
@@ -245,17 +257,38 @@ private fun GroupsDialog(groups: List<FavoriteGroup>, memberOf: Set<Long>, onSet
     }
 }
 
-/** Simple yes/no exit confirmation (Back behaviour "Ask before exiting"). Focus starts on "Keep watching". */
+/**
+ * Exit confirmation (Back behaviour "Ask before exiting"). The buttons are stacked, "Keep watching" on top and focused,
+ * and for a moment after the dialog opens the arrows do nothing ([ExitDialogKeyGuard]): Exit is never one stray Right
+ * or Down away (TV review 5 M).
+ */
 @Composable
 fun ExitConfirmDialog(onExit: () -> Unit, onStay: () -> Unit) {
     val stay = remember { FocusRequester() }
-    TvDialog(title = stringResource(R.string.exit_confirm_title), onDismiss = onStay, initialFocus = stay) {
-        com.riyadm.tellybari.feature.tv.components.TvDialogButtons(
-            primaryLabel = stringResource(R.string.action_stay),
-            onPrimary = onStay,
-            secondaryLabel = stringResource(R.string.action_exit),
-            onSecondary = onExit,
-            primaryFocus = stay,
-        )
+    val openedAt = remember { SystemClock.uptimeMillis() }
+    TvDialog(
+        title = stringResource(R.string.exit_confirm_title),
+        onDismiss = onStay,
+        initialFocus = stay,
+        modifier = Modifier.onPreviewKeyEvent { e -> ExitDialogKeyGuard.ignores(e.key.nativeKeyCode, e.nativeKeyEvent.eventTime, openedAt) },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(Telly.spacing.md), modifier = Modifier.padding(top = Telly.spacing.sm)) {
+            TellyButton(
+                text = stringResource(R.string.action_stay),
+                onClick = onStay,
+                style = TellyButtonStyle.Primary,
+                icon = TellyIcons.Play,
+                modifier = Modifier.focusRequester(stay),
+            )
+            TellyButton(text = stringResource(R.string.action_exit), onClick = onExit, style = TellyButtonStyle.Secondary)
+        }
     }
+}
+
+/** The exit dialog ignores the arrows for [GUARD_MS] after it opened: a press meant for the picture never moves to Exit. */
+object ExitDialogKeyGuard {
+    const val GUARD_MS = 500L
+
+    fun ignores(keyCode: Int, eventTime: Long, openedAt: Long): Boolean =
+        keyCode in TvKeys.DPAD && eventTime - openedAt in 0 until GUARD_MS
 }

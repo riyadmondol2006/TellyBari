@@ -186,28 +186,33 @@ interface ChannelDao {
     @Query("SELECT DISTINCT unavailable_until FROM channels WHERE unavailable_until IS NOT NULL")
     fun observeUnavailableUntil(): Flow<List<Long>>
 
+    // Facet counts follow the lineup's visibility rules, including channels left out while they do not work
+    // ([hideUnavailableAt] non-null), so "News 1105 channels" never opens a list of 1103 (TV review 5, L6).
     @Query(
         """SELECT cc.category AS id, COUNT(*) AS count FROM channel_categories cc
            JOIN channels c ON c.id = cc.channel_id
            WHERE c.hidden = 0 AND c.blocked = 0 AND c.in_playlist = 1
+           AND (:hideUnavailableAt IS NULL OR c.unavailable_until IS NULL OR c.unavailable_until <= :hideUnavailableAt)
            GROUP BY cc.category ORDER BY count DESC, id""",
     )
-    fun observeCategoryFacets(): Flow<List<FacetRow>>
+    fun observeCategoryFacets(hideUnavailableAt: Long?): Flow<List<FacetRow>>
 
     @Query(
-        """SELECT country_code AS id, COUNT(*) AS count FROM channels
-           WHERE country_code IS NOT NULL AND hidden = 0 AND blocked = 0 AND in_playlist = 1
-           GROUP BY country_code ORDER BY count DESC, id""",
+        """SELECT c.country_code AS id, COUNT(*) AS count FROM channels c
+           WHERE c.country_code IS NOT NULL AND c.hidden = 0 AND c.blocked = 0 AND c.in_playlist = 1
+           AND (:hideUnavailableAt IS NULL OR c.unavailable_until IS NULL OR c.unavailable_until <= :hideUnavailableAt)
+           GROUP BY c.country_code ORDER BY count DESC, id""",
     )
-    fun observeCountryFacets(): Flow<List<FacetRow>>
+    fun observeCountryFacets(hideUnavailableAt: Long?): Flow<List<FacetRow>>
 
     @Query(
         """SELECT cl.language AS id, COUNT(*) AS count FROM channel_languages cl
            JOIN channels c ON c.id = cl.channel_id
            WHERE c.hidden = 0 AND c.blocked = 0 AND c.in_playlist = 1
+           AND (:hideUnavailableAt IS NULL OR c.unavailable_until IS NULL OR c.unavailable_until <= :hideUnavailableAt)
            GROUP BY cl.language ORDER BY count DESC, id""",
     )
-    fun observeLanguageFacets(): Flow<List<FacetRow>>
+    fun observeLanguageFacets(hideUnavailableAt: Long?): Flow<List<FacetRow>>
 
     @Query("SELECT $CHANNEL_COLUMNS FROM channels c WHERE c.hidden = 1 ORDER BY c.number")
     fun observeHidden(): Flow<List<ChannelRow>>

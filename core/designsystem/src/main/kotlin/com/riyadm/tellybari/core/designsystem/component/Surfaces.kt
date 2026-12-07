@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.CircleShape
@@ -15,9 +17,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
@@ -110,6 +115,13 @@ object TellySurfaceDefaults {
         )
     }
 
+    /** A primary button that is outlined at rest (high contrast) and filled only while focused. */
+    @Composable
+    fun outlinedPrimaryButtonColors(): TellySurfaceColors {
+        val c = Telly.colors
+        return primaryButtonColors().copy(container = Color.Transparent, content = c.accentBright, selectedContainer = Color.Transparent)
+    }
+
     @Composable
     fun secondaryButtonColors(): TellySurfaceColors {
         val c = Telly.colors
@@ -186,7 +198,19 @@ fun TellyTvSurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val interactions = interactionSource ?: remember { MutableInteractionSource() }
-    val indication = rememberTellyFocusIndication(interactions, variant, enabled, scaleOnFocus = true)
+    // Focus is read from the focus system itself as well as from the interactions: a surface that takes focus in the very
+    // frame it appears (a text field's row coming back after the keyboard closed) emits its focus interaction before
+    // anything collects it, and was then focused without a ring (TV review 5, L1).
+    var hasFocus by remember { mutableStateOf(false) }
+    val interactionFocused by interactions.collectIsFocusedAsState()
+    val pressed by interactions.collectIsPressedAsState()
+    val indication = rememberTellyFocusIndication(
+        focused = hasFocus || interactionFocused,
+        variant = variant,
+        enabled = enabled,
+        scaleOnFocus = true,
+        pressed = pressed,
+    )
     val isSelected = selected == true
     val motion = Telly.motion
     val container by animateColorAsState(
@@ -199,7 +223,7 @@ fun TellyTvSurface(
     TvSurface(
         onClick = onClick,
         onLongClick = onLongClick,
-        modifier = modifier.tellyFocusIndicator(indication, shape).then(semanticsModifier),
+        modifier = modifier.onFocusChanged { hasFocus = it.isFocused }.tellyFocusIndicator(indication, shape).then(semanticsModifier),
         enabled = enabled,
         shape = ClickableSurfaceDefaults.shape(shape = shape),
         colors = ClickableSurfaceDefaults.colors(

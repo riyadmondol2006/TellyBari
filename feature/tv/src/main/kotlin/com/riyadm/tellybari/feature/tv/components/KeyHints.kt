@@ -48,6 +48,8 @@ fun Keycap(key: String, style: TextStyle, modifier: Modifier = Modifier) {
     val edge = with(LocalDensity.current) { KEYCAP_EDGE.toPx() }
     // At least as wide as it is tall, so a single arrow reads as a key, not a sliver.
     val minWidth = with(LocalDensity.current) { (if (style.lineHeight.isSp) style.lineHeight else style.fontSize).toDp() }
+    // Screen readers say the key's name ("Right"), not its glyph.
+    val spoken = spokenKeyName(key)
     Text(
         text = key,
         style = style.copy(fontWeight = FontWeight.Bold),
@@ -56,6 +58,7 @@ fun Keycap(key: String, style: TextStyle, modifier: Modifier = Modifier) {
         maxLines = 1,
         softWrap = false,
         modifier = modifier
+            .clearAndSetSemantics { contentDescription = spoken }
             .widthIn(min = minWidth)
             .drawBehind {
                 // A key seen slightly from above: the cap, with a darker lower edge (depth), no outline ring.
@@ -67,10 +70,13 @@ fun Keycap(key: String, style: TextStyle, modifier: Modifier = Modifier) {
     )
 }
 
-/** Keycaps + plain text, read as one phrase by screen readers ("▲ ▼ Change channel"). */
+/**
+ * Keycaps + plain text, read as one phrase by screen readers in words, not glyphs: "Up or Down: Change channel"
+ * (TV review 5, L7: "▲ ▼ Change channel" was read as symbols).
+ */
 @Composable
 fun KeyHintItem(hint: KeyHint, modifier: Modifier = Modifier, style: TextStyle = Telly.type.bodyStrong) {
-    val description = (hint.keys + hint.label).joinToString(" ")
+    val description = keyHintDescription(hint)
     Row(
         modifier.clearAndSetSemantics { contentDescription = description },
         verticalAlignment = Alignment.CenterVertically,
@@ -85,6 +91,28 @@ fun KeyHintItem(hint: KeyHint, modifier: Modifier = Modifier, style: TextStyle =
             modifier = Modifier.padding(start = Telly.spacing.xs),
         )
     }
+}
+
+/** "Left or Right: Choose a button" — the keys named in words for screen readers. */
+@Composable
+internal fun keyHintDescription(hint: KeyHint): String {
+    val names = hint.keys.map { spokenKeyName(it) }
+    val keys = when (names.size) {
+        0 -> ""
+        1 -> names[0]
+        else -> names.dropLast(1).joinToString(", ").let { stringResource(TvR.string.tv_keys_or, it, names.last()) }
+    }
+    return if (keys.isEmpty()) hint.label else stringResource(TvR.string.tv_key_hint_spoken, keys, hint.label)
+}
+
+/** The word for a key drawn as a glyph; keys already written as words ("OK", "Back", "Menu") stay as they are. */
+@Composable
+internal fun spokenKeyName(key: String): String = when (key) {
+    "▲" -> stringResource(TvR.string.tv_key_name_up)
+    "▼" -> stringResource(TvR.string.tv_key_name_down)
+    "◀" -> stringResource(TvR.string.tv_key_name_left)
+    "▶" -> stringResource(TvR.string.tv_key_name_right)
+    else -> key
 }
 
 /** Hints that wrap onto a second line on narrow canvases (640 dp) or in longer languages instead of being cut. */

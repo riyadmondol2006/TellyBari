@@ -10,6 +10,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -96,21 +97,36 @@ fun Modifier.rowEdgeFade(
     bottom: Boolean = true,
     /** Fade an edge only while a row is cut by it, not while whole rows are hidden beyond it (lists that scroll by whole rows). */
     onlyCutRows: Boolean = false,
+    /**
+     * Do not draw a row cut by the top edge at all (instead of fading it): lists that scroll by whole rows can still end
+     * with one at the very end of the list, under a title (TV review 5, L3). What is behind the list shows there.
+     */
+    hideCutTopRow: Boolean = false,
 ): Modifier =
     drawWithContent {
-        drawContent()
-        val h = length.toPx().coerceAtMost(size.height / 3f)
-        if (h <= 0f) return@drawWithContent
         val info = state.layoutInfo
         val visible = info.visibleItemsInfo
-        if (visible.isEmpty()) return@drawWithContent
+        if (visible.isEmpty()) {
+            drawContent()
+            return@drawWithContent
+        }
         val first = visible.first()
         val last = visible.last()
         val cutAbove = first.offset < info.viewportStartOffset
         val cutBelow = last.offset + last.size > info.viewportEndOffset
+        val hideTop = top && hideCutTopRow && cutAbove
+        if (hideTop) {
+            // Item offsets are measured from the viewport start (which includes the top content padding).
+            val cutBottom = (first.offset + first.size - info.viewportStartOffset).toFloat().coerceIn(0f, size.height)
+            clipRect(top = cutBottom) { this@drawWithContent.drawContent() }
+        } else {
+            drawContent()
+        }
+        val h = length.toPx().coerceAtMost(size.height / 3f)
+        if (h <= 0f) return@drawWithContent
         val hiddenAbove = cutAbove || (!onlyCutRows && first.index > 0)
         val hiddenBelow = cutBelow || (!onlyCutRows && last.index < info.totalItemsCount - 1)
-        if (top && hiddenAbove) {
+        if (top && hiddenAbove && !hideTop) {
             drawRect(
                 Brush.verticalGradient(0f to color, 1f to color.copy(alpha = 0f), startY = 0f, endY = h),
                 size = Size(size.width, h),

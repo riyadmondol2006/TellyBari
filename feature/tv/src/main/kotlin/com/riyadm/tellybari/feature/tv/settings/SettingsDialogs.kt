@@ -137,7 +137,8 @@ private fun PinFlowDialog(flow: PinFlow, vm: SettingsViewModel, toast: TvToastSt
                 PinStep.CONFIRM -> R.string.pin_confirm
             },
         ),
-        message = stringResource(TvR.string.tv_pin_purpose),
+        // There is no way around a forgotten PIN (no account, no backdoor): say so where the PIN is set and asked for.
+        message = stringResource(TvR.string.tv_pin_purpose) + "\n" + stringResource(TvR.string.tv_pin_forgotten),
         maxDigits = 4,
         masked = true,
         error = error,

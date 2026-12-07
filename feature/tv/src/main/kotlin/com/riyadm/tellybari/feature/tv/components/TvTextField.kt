@@ -4,6 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -58,6 +61,7 @@ import kotlinx.coroutines.flow.drop
  * navigation passes over it without popping up the keyboard. OK opens the system keyboard (IME); the keyboard's
  * Done/Search key, Back, or moving away ends editing and returns focus to the row.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvTextField(
     value: String,
@@ -114,7 +118,20 @@ fun TvTextField(
 
     BackHandler(enabled = editing) { editing = false }
 
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs)) {
+    // Back on the system keyboard closes only the keyboard (the IME takes that press): editing then ends too, so focus is
+    // back on the field, visibly, and the next Back leaves the screen (TV review 5, L1: it took three presses).
+    val imeVisible = WindowInsets.isImeVisible
+    var imeShown by remember { mutableStateOf(false) }
+    LaunchedEffect(editing, imeVisible) {
+        when {
+            !editing -> imeShown = false
+            imeVisible -> imeShown = true
+            imeShown -> editing = false
+        }
+    }
+
+    // Room between the label and the field for the focused field's ring, so the ring never runs over the label.
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Telly.focus.outset + Telly.spacing.xxs)) {
         Text(text = label, style = labelStyle, color = c.textSecondary)
         if (!editing) {
             TellyTvSurface(
@@ -163,7 +180,8 @@ fun TvTextField(
                     state = textState,
                     lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = textStyle.copy(color = c.onSurfaceFocused),
-                    cursorBrush = SolidColor(c.focus),
+                    // The caret in the typed text's own colour: the focus colour vanished on the light field of high contrast.
+                    cursorBrush = SolidColor(c.onSurfaceFocused),
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false),
                     decorator = if (prefix == null) {
                         null
@@ -184,6 +202,8 @@ fun TvTextField(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        // While typing, screen readers still hear what the field is for (TV review 5 J).
+                        .semantics { contentDescription = label }
                         .focusRequester(inner)
                         .onFocusChanged { if (wasEditing && !it.hasFocus) editing = false },
                 )
@@ -202,8 +222,12 @@ fun TvTextField(
         } else if (wasEditing) {
             wasEditing = false
             keyboard?.hide()
-            awaitFrame()
-            outer.tryRequestFocus()
+            // The field row comes back in place of the text field (and the screen may relayout around it): retry for a few
+            // frames, so focus is visibly on the field again — never nowhere (TV review 5, L1).
+            for (attempt in 0 until FOCUS_ATTEMPTS) {
+                awaitFrame()
+                if (outer.tryRequestFocus()) break
+            }
             if (pendingSubmit) {
                 pendingSubmit = false
                 awaitFrame()
@@ -212,3 +236,5 @@ fun TvTextField(
         }
     }
 }
+
+private const val FOCUS_ATTEMPTS = 8

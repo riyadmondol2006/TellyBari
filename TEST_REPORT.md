@@ -169,6 +169,41 @@ issues in `:core:ui`, `:feature:tv`, `:feature:mobile`; the 5 warnings in `:core
 SharedPreferences) and 8 in `:app` (dependency versions, icon density folders) are in files this branch does not touch. Recompiling every
 touched module's main and unit-test sources (`--rerun`): no compiler warnings.
 
+### Google TV emulators — TV review 5 fixes (debug build `1.0.218-debug`, branch `feature/tv-review5-fixes`, 2026-12-08)
+Two emulators, remote keys only (`adb -s <serial> shell input keyevent`, `--longpress` for hold OK): `emulator-5554`
+(`TellyBari_GoogleTV_1080p`, 1920 × 1080 @ 320 dpi) and `emulator-5556` (`TellyBari_TV_LowEnd`, 1280 × 720 @ 213 dpi,
+1 GB, 2 cores); real IPTV-org list; screenshots and `uiautomator dump`. Full list: docs/tv-ui.md › Testing › "TV review
+5 fixes". In short, verified on the emulator: removing the top, bottom and last favourite inside Favorites keeps focus
+on the list (A); Simple Mode switches Up/Down to favourites at the second working favourite and says so once, Settings ›
+General then reads Favorites (B); Back in the guide's grid → "Now", Down → the same programme, Back again closes (C);
+the focused grid node is clickable and described with channel, programme and time (D, text from `uiautomator dump`);
+looking at Favorites does not change Up/Down, OK in Recently watched does, with the message and chip (E); Options opens
+on Program guide and Channel info on Close (F, both emulators); the Lists column at Extra large (1080p) and Simple Mode
+(720p) (G); guide rows 4 / 4 / 4 / 3 (1080p Normal, 720p Normal, 1080p Simple Mode, 1080p Extra large + Simple Mode),
+none in the overscan band (H); a narrow cell drops its time and the compact summary has "1:33 AM – 3:40 AM · You Call It
+Passion · 1192 NEW K.MOVIES" (I, 720p Simple Mode); dark caret while typing in Simple Mode (J); Right during the
+countdown on channel 17 only cancels it (K); exit dialog stacked, an immediate arrow ignored, Keep watching outlined when
+Exit is focused in high contrast (L, M); "11423 channels" at rest (N); Search left with two Back presses after typing
+(L1); the Simple-Mode-included switches explain themselves (L2); no sliced section row at the end of Settings' section
+list (L3); parental-control texts and "None" (L4); no quality badge in Simple Mode (L5); spoken key hints in words (L7);
+aligned search numbers (L8). Found and fixed during the run: Search's field was focused without a ring after the keyboard
+closed (TV surfaces now also follow the focus system's state); a cut section row remained under Settings' title at the
+end of the list. The 1080p emulator had the known arrow fault at the start (KNOWN_ISSUES); `adb reboot` fixed it. Not run
+on the emulator: the held-key row position (N), the facet counts (L6), TalkBack, Bengali, 640 × 360 dp, a release build.
+The phone was not used.
+
+Automated (JVM, this machine, same branch): `./gradlew testDebugUnitTest :core:parsing:test -Proborazzi.verify=true` —
+637 tests: :core:parsing 67 (1 skipped), :core:data 63 (1 skipped), :core:playback 73, :core:designsystem 29, :core:ui 85,
+:feature:tv 145, :feature:mobile 175 — all pass except the phone render `liveTv_simpleMode_phone_font15`, whose diff is
+only the clock-dependent programme time ("9:30 PM – 10:30 PM · 48 min left" wrapping one word more than the baseline's
+"5:30 PM", KNOWN_ISSUES). New: `WatchViewModelTest` +5, `ChannelSidebarFocusTest` +4 (the three A tests run in non-touch
+mode and fail without the fix), `GuideLayoutTest` +2, `OpeningFocusTest` 6, `ChannelRepositoryTest` +1. Roborazzi: 14 TV
+baselines re-recorded on purpose (Options ×5, Channel info ×3, Lists column ×4, exit dialog, Simple Mode banner); no other
+TV, design-system or phone baseline changed. `./gradlew :feature:tv:lintDebug :core:ui:lintDebug
+:core:designsystem:lintDebug :core:data:lintDebug`: no issues in `:feature:tv`, `:core:ui`, `:core:designsystem`; the 5
+warnings in `:core:data` are in the update repository, which this branch does not touch. Recompiling the touched
+modules (`--rerun-tasks`): no compiler warnings.
+
 ### Pixel 6 — release and debug builds
 - Mobile engineer's full pass (tabs, portrait/landscape/fullscreen without interruption, swipe zapping, slide-in panel,
   PiP auto-enter / next / close, search, filters, favorites incl. drag reorder persisted across restart, long-press
@@ -315,8 +350,8 @@ An independent reviewer (separate agent, code-only, no access to the lead's conc
 |---|---|---|---|---|
 | Fable 5.2, first review | pre-release develop | 7 | 6 | findings fixed in the TV/mobile UX passes (D16–D18) |
 | GPT, second opinion | pre-release develop | 8 | 7 | findings merged into the same passes |
-| Opus 5.5 (xhigh), review 5 on emulator-5554 (1080p) after a cleared-data first launch, remote keys only + renders + code | release 1.0.211 | 7.5 | 7.5 | power users 8, TV navigation 7, readability 8, phone 7, accessibility 7.5, Bengali 8 (limited); 2 high (removing a favourite inside Favorites sends focus to the search bar; Simple Mode ignores favourites added after it was turned on), 7 medium, 9 low — being fixed |
-| GPT-6.2 Sol (xhigh), review 5 on emulator-5556 (720p low-end AVD: 1 GB, 2 cores) after a cleared-data first launch, remote keys only + renders + code | release 1.0.211 | 8 | 8.5 | power users 8.5, TV navigation 7.5, readability 8, phone 8, accessibility 7, Bengali 8.5, low-end/720p 8; 2 high (guide: no route from deep rows back to the day/list controls; focused programme has no accessibility action), 3 medium, 2 low — being fixed |
+| Opus 5.5 (xhigh), review 5 on emulator-5554 (1080p) after a cleared-data first launch, remote keys only + renders + code | release 1.0.211 | 7.5 | 7.5 | power users 8, TV navigation 7, readability 8, phone 7, accessibility 7.5, Bengali 8 (limited); 2 high (removing a favourite inside Favorites sends focus to the search bar; Simple Mode ignores favourites added after it was turned on), 7 medium, 9 low — fixed on `feature/tv-review5-fixes` (D43–D47, D6 / D33 / D34 / D41 updated), not yet re-reviewed |
+| GPT-6.2 Sol (xhigh), review 5 on emulator-5556 (720p low-end AVD: 1 GB, 2 cores) after a cleared-data first launch, remote keys only + renders + code | release 1.0.211 | 8 | 8.5 | power users 8.5, TV navigation 7.5, readability 8, phone 8, accessibility 7, Bengali 8.5, low-end/720p 8; 2 high (guide: no route from deep rows back to the day/list controls; focused programme has no accessibility action), 3 medium, 2 low — fixed on `feature/tv-review5-fixes`, not yet re-reviewed |
 | Fable 5.2, review 4 on emulator-5554 after a cleared-data first launch (remote keys only) + screenshots + code + DECISIONS | release 1.0.176 | 8 | 8 | power users 8, TV navigation 8.5, readability 8.5, phone 7.5, accessibility 7.5, Bengali 8; no blocker or high; 5 medium (controls may open on the Favorite button, tuning from the guide narrows Up/Down, text tops out at 1.15× on TV, Bengali "up to date" reads as "update available", Back depth in the list — disagrees with D30), 9 low — fixed on `feature/tv-review4-fixes` (D33 updated, D38–D41; D30 kept with a "[Back] Search" footer), not yet re-reviewed. It also saw the emulator's arrows and OK stop in every app after a language switch; the lead could not reproduce it (switched to Bengali and back, arrows/OK/Back worked in Settings, live TV and the exit dialog; no IME shown) |
 | Fable 5.2, review 3 on emulator-5554 after a cleared-data first launch (remote keys only) + screenshots + code | release 1.0.142 | 8 | 7.5 | power users 8.5, TV navigation 8.5, readability 8, phone 7.5, accessibility 7.5, Bengali 8; 1 high (Simple Mode with one dead favourite leaves Up/Down doing nothing), 6 medium, 8 low — fixed on `feature/tv-review3-fixes` (D31–D36), not yet re-reviewed |
 | Fable 5.2, re-review on emulator-5554 (remote keys only) + screenshots + code | release 1.0.118 | 7.5 | 7 | power users 8, TV navigation 7.5, readability 8, phone 7, accessibility 8, Bengali 7.5 (limited judgement); 3 high, 7 medium, 5 low findings (focus lost after removing the last favourite, controls auto-hide changing what Right does, dead channels outside Simple Mode, clipping at the bottom edge, phone layout at font scale 2.0, …) — being fixed |
