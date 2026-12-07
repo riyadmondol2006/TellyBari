@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.LiveBadge
 import com.riyadm.tellybari.core.designsystem.component.ScrimEdge
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
 import com.riyadm.tellybari.core.designsystem.component.TellyIconButton
 import com.riyadm.tellybari.core.designsystem.component.VideoScrim
@@ -36,6 +35,7 @@ import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.QuickSheet
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
 
 /**
  * On-video controls (shown on tap, hidden after a few seconds). Every gesture has a button here:
@@ -52,6 +52,8 @@ fun PlayerControls(
     actions: PlayerActions,
     onInteraction: () -> Unit,
     onHide: () -> Unit,
+    /** The channel failed: the error panel in the middle has its own actions, so no transport row over it. */
+    failed: Boolean = false,
 ) {
     val c = Telly.colors
     val canPause = playback is PlaybackState.Playing
@@ -152,7 +154,7 @@ fun PlayerControls(
                     },
                 )
             }
-            Row(
+            if (!failed) Row(
                 modifier = Modifier.align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xxl),
@@ -170,7 +172,7 @@ fun PlayerControls(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
             ) {
-                TellyButton(
+                MobileButton(
                     text = stringResource(UiR.string.nav_channels),
                     icon = TellyIcons.ChannelList,
                     style = TellyButtonStyle.Secondary,
@@ -220,7 +222,7 @@ fun PlayerControls(
                     },
                 )
             }
-            Row(
+            if (!failed) Row(
                 modifier = Modifier.align(Alignment.Center),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl),

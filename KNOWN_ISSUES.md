@@ -82,10 +82,32 @@ shown in the app (AGENTS.md rule 6).
 - **After leaving fullscreen while the phone is sideways the screen stays portrait** until the phone is held upright
   or the user leaves Live TV (deliberate, so it does not jump straight back into fullscreen).
 - **Phone held sideways on Channels / Guide / Favorites**: rail + mini player leave about 2–3 rows of content.
-- **A message triggered from inside a sheet** (for example "Reminder set") appears under the sheet's scrim.
+- **Reminder set / cancelled** is confirmed inside the program sheet; the guide's snackbar for these two messages is
+  suppressed on phones (the sheet is the only place reminders are set on mobile).
+- **Previous / Next in the Live TV card never move up between channels** (the card keeps the room of a program block
+  even without guide data and never gets shorter while shown), but a channel with a longer name or a note can move them
+  down a little; the space kept for missing guide data shows as a gap under "Program information unavailable".
+- **Very large text on Live TV**: the card takes at most 55 % of the space under the video and its information scrolls
+  inside it (the buttons stay visible); at font scale 2.0 about one lineup row is visible below the quick actions.
+- **Navigation labels** follow the system font size only up to 1.5× (and shrink up to 30 % to fit); larger system
+  font sizes do not make them bigger.
+- **The Simple Mode tile** is the last quick action on Live TV (the row scrolls sideways); the switch at the top of More
+  is the easy place to find it.
+- **Guide layout choice (Grid / Agenda) lasts for the session only** — it is not a saved setting (that would need a
+  new `AppSettings` field). In the grid, the text-scaled 30-minute width means about 30–45 minutes per screen at very
+  large text; the Agenda is the default there.
+- **Phone held sideways with very large text, Guide**: the day chip, filter chips, time buttons and the Grid/Agenda
+  chips share one row; the filter chips scroll underneath the layout chips.
+- **Automatic skip in Simple Mode** is cancelled by any touch anywhere in the app (by design), including scrolling the
+  lineup.
 - **Guide clock labels**: the guide uses the device clock; screenshot tests therefore compare with a 2 % tolerance.
 
 ### Not tested on a real device (see docs/mobile-ui.md › Testing)
+- Large system font sizes (1.3 / 1.5 / 2.0): Robolectric screenshots only (1.3 and 2.0 for the main screens, 1.5 for
+  Live TV, Channels and Guide); the phone's font size was not changed. The app's own Extra large text size was not
+  rendered separately (it scales the same type tokens; Simple Mode at 2.0 was).
+- The built-in channel list turn-off confirmation, the delete-source confirmation, adding a channel list typed without
+  https:// (the address rule is unit-tested) and the Agenda channel picker: not exercised on a device or in screenshots.
 - TalkBack (labels/semantics were checked with `uiautomator dump` only).
 - The volume edge gesture (brightness was tested).
 - Writing and restoring an actual backup file (both file pickers were opened and cancelled).

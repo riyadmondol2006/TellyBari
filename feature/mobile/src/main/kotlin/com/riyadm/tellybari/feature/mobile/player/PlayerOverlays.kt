@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -36,6 +38,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -43,12 +46,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
-import com.riyadm.tellybari.core.designsystem.component.ErrorPanel
 import com.riyadm.tellybari.core.designsystem.component.LiveBadge
 import com.riyadm.tellybari.core.designsystem.component.ProgramProgressBar
 import com.riyadm.tellybari.core.designsystem.component.QualityBadge
 import com.riyadm.tellybari.core.designsystem.component.ScrimEdge
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
+import com.riyadm.tellybari.core.designsystem.component.TellyButtonSize
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
 import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
 import com.riyadm.tellybari.core.designsystem.component.fullScrim
@@ -65,15 +67,17 @@ import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.watch.ChannelBanner
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.guideZone
+import com.riyadm.tellybari.feature.mobile.common.isLargeText
 import com.riyadm.tellybari.feature.mobile.common.minutesLeft
 import com.riyadm.tellybari.feature.mobile.common.redactUrl
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /** Current time, refreshed every [periodMs] (program progress, minutes left). */
 @Composable
@@ -223,12 +227,51 @@ fun ChannelBannerOverlay(banner: ChannelBanner, nowNext: NowNext, settings: AppS
     }
 }
 
-/** Failure over the video: plain-language reason + large Try again / Next channel. */
+/** Whole seconds until [autoSkipAt] (epoch millis), refreshed every 250 ms; null when no skip is pending. */
 @Composable
-fun PlaybackErrorOverlay(kind: FailureKind, fullscreen: Boolean, onRetry: () -> Unit, onNext: () -> Unit) {
+fun rememberSecondsUntil(autoSkipAt: Long?): Int? {
+    if (autoSkipAt == null) return null
+    val seconds by produceState(AutoSkip.secondsLeft(autoSkipAt, System.currentTimeMillis()), autoSkipAt) {
+        while (true) {
+            value = AutoSkip.secondsLeft(autoSkipAt, System.currentTimeMillis())
+            if (value <= 0) break
+            delay(250)
+        }
+    }
+    return seconds
+}
+
+/** Pure countdown maths for the Simple Mode automatic skip. */
+object AutoSkip {
+    /** Seconds shown in "Going to the next channel in N…": rounded up, never below 0. */
+    fun secondsLeft(autoSkipAt: Long, now: Long): Int = ((autoSkipAt - now + 999) / 1000).toInt().coerceAtLeast(0)
+}
+
+/**
+ * Failure over the video: plain-language reason, the Simple Mode countdown ("Going to the next channel in 5…",
+ * "Tap to stay" — any touch cancels it, see MobileApp), and Try again / Next channel / Channel list.
+ * Fullscreen: a centred panel with stacked full-width buttons. Inline (small video): a compact, scrollable version.
+ */
+@Composable
+fun PlaybackErrorOverlay(
+    kind: FailureKind,
+    fullscreen: Boolean,
+    autoSkipAt: Long?,
+    onRetry: () -> Unit,
+    onNext: () -> Unit,
+    onChannelList: () -> Unit,
+) {
     val c = Telly.colors
-    val title = stringResource(Labels.failureMessage(kind))
+    // Large text on the small inline video: only the short message and the countdown fit; the actions are then in
+    // the channel card under the video (Try again, Channel list, and its Next button).
+    val compactInline = !fullscreen && isLargeText()
+    val title = stringResource(if (compactInline) UiR.string.channel_failed_short else Labels.failureMessage(kind))
     val icon = if (kind == FailureKind.NO_NETWORK) TellyIcons.WifiOff else TellyIcons.Warning
+    val seconds = rememberSecondsUntil(autoSkipAt)
+    val countdown = seconds?.let { stringResource(UiR.string.auto_skip_countdown, it.coerceAtLeast(1)) }
+    val retry = stringResource(UiR.string.action_retry)
+    val next = stringResource(UiR.string.action_next_channel)
+    val list = stringResource(R.string.mobile_channel_list_button)
     Box(
         Modifier
             .fillMaxSize()
@@ -236,41 +279,119 @@ fun PlaybackErrorOverlay(kind: FailureKind, fullscreen: Boolean, onRetry: () -> 
         contentAlignment = Alignment.Center,
     ) {
         if (fullscreen) {
-            ErrorPanel(
-                title = title,
-                message = stringResource(UiR.string.playback_error_hint),
-                primaryActionLabel = stringResource(UiR.string.action_retry),
-                onPrimaryAction = onRetry,
-                secondaryActionLabel = stringResource(UiR.string.action_next_channel),
-                onSecondaryAction = onNext,
-                icon = icon,
-                modifier = Modifier
+            Column(
+                Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .verticalScroll(rememberScrollState()),
-            )
+                    .verticalScroll(rememberScrollState())
+                    .widthIn(max = 480.dp)
+                    .padding(Telly.spacing.xl),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+            ) {
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .background(c.surfaceRaised, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, contentDescription = null, tint = c.warning, modifier = Modifier.size(36.dp))
+                }
+                Text(
+                    text = title,
+                    style = Telly.type.headline,
+                    color = c.textPrimary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics {
+                        heading()
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                )
+                Text(
+                    stringResource(UiR.string.playback_error_hint),
+                    style = Telly.type.body,
+                    color = c.textSecondary,
+                    textAlign = TextAlign.Center,
+                )
+                if (countdown != null) AutoSkipNotice(countdown, large = true)
+                MobileButton(
+                    text = retry,
+                    icon = TellyIcons.Refresh,
+                    onClick = onRetry,
+                    size = TellyButtonSize.Large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                MobileButton(
+                    text = next,
+                    icon = TellyIcons.NextChannel,
+                    onClick = onNext,
+                    style = TellyButtonStyle.Secondary,
+                    size = TellyButtonSize.Large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                MobileButton(
+                    text = list,
+                    icon = TellyIcons.ChannelList,
+                    onClick = onChannelList,
+                    style = TellyButtonStyle.Secondary,
+                    size = TellyButtonSize.Large,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         } else {
             Column(
                 Modifier
-                    .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.sm)
-                    .verticalScroll(rememberScrollState()),
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.sm),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
             ) {
-                Icon(icon, contentDescription = null, tint = c.warning, modifier = Modifier.size(28.dp))
-                Text(
-                    text = title,
-                    style = Telly.type.bodyStrong,
-                    color = c.textPrimary,
-                    textAlign = TextAlign.Center,
-                    maxLines = 3,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm)) {
-                    TellyButton(text = stringResource(UiR.string.action_retry), onClick = onRetry, style = TellyButtonStyle.Primary)
-                    TellyButton(text = stringResource(UiR.string.action_next_channel), onClick = onNext, style = TellyButtonStyle.Secondary)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm)) {
+                    Icon(icon, contentDescription = null, tint = c.warning, modifier = Modifier.size(28.dp))
+                    Text(
+                        text = title,
+                        style = Telly.type.bodyStrong,
+                        color = c.textPrimary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                if (countdown != null) AutoSkipNotice(countdown, large = false)
+                if (!compactInline) FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+                ) {
+                    MobileButton(text = retry, onClick = onRetry, size = TellyButtonSize.Regular)
+                    MobileButton(text = next, onClick = onNext, style = TellyButtonStyle.Secondary, size = TellyButtonSize.Regular)
+                    MobileButton(text = list, onClick = onChannelList, style = TellyButtonStyle.Secondary, size = TellyButtonSize.Regular)
                 }
             }
         }
+    }
+}
+
+/** "Going to the next channel in 5…" + "Tap to stay" (announced politely; any touch cancels the skip). */
+@Composable
+private fun AutoSkipNotice(countdown: String, large: Boolean) {
+    val c = Telly.colors
+    Column(
+        Modifier
+            .background(c.surfaceHigh, RoundedCornerShape(Telly.radius.md))
+            .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.sm)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = countdown,
+            style = if (large) Telly.type.title else Telly.type.bodyStrong,
+            color = c.accentBright,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = stringResource(R.string.mobile_tap_to_stay),
+            style = if (large) Telly.type.body else Telly.type.caption,
+            color = c.textPrimary,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

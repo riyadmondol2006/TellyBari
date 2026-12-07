@@ -22,6 +22,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -29,10 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
 import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
-import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.TellyMobileSurface
 import com.riyadm.tellybari.core.designsystem.component.contentAwareAccent
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
@@ -49,17 +49,23 @@ import com.riyadm.tellybari.core.ui.text.currentLocale
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.QuickSheet
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
 import com.riyadm.tellybari.feature.mobile.common.guideZone
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.sheetListMaxHeight
+import com.riyadm.tellybari.feature.mobile.common.textScale
 import com.riyadm.tellybari.feature.mobile.player.diagnosticsLines
 import com.riyadm.tellybari.feature.mobile.player.sleepMinutesLeft
 
 /** Sleep timer choices in minutes (0 = off). */
 val SleepChoices = listOf(0, 15, 30, 45, 60, 90, 120)
 
-/** One square tile in the quick-action row: icon over a two-line label. */
+/**
+ * One tile in the quick-action row: icon over a label (and an optional state line such as "On"). Tiles get wider
+ * with the text size, so labels wrap between words instead of breaking inside them.
+ */
 @Composable
 fun QuickActionTile(
     icon: ImageVector,
@@ -68,13 +74,15 @@ fun QuickActionTile(
     modifier: Modifier = Modifier,
     selected: Boolean? = null,
     state: String? = null,
+    stateText: String? = null,
 ) {
+    val width = 96.dp * textScale().coerceIn(1f, 2f)
     TellyMobileSurface(
         onClick = onClick,
         variant = TellyFocusVariant.Card,
         selected = selected,
         modifier = modifier
-            .width(96.dp)
+            .width(width)
             .then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier),
     ) {
         Column(
@@ -87,7 +95,11 @@ fun QuickActionTile(
             Icon(
                 icon,
                 contentDescription = null,
-                tint = if (selected == true) contentAwareAccent(Telly.colors.favorite) else LocalContentColor.current,
+                tint = if (selected == true && icon == TellyIcons.Star) {
+                    contentAwareAccent(Telly.colors.favorite)
+                } else {
+                    LocalContentColor.current
+                },
                 modifier = Modifier.size(26.dp),
             )
             Text(
@@ -95,14 +107,26 @@ fun QuickActionTile(
                 style = Telly.type.caption,
                 color = LocalContentColor.current,
                 textAlign = TextAlign.Center,
-                maxLines = 2,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
+            if (stateText != null) {
+                Text(
+                    text = stateText,
+                    style = Telly.type.label,
+                    color = LocalContentColor.current,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
 
-/** Favorite, guide, audio, subtitles, picture size, sleep timer, channel info, last channel. Fewer in Simple Mode. */
+/**
+ * Favorite, guide, audio, subtitles, picture size, sleep timer, channel info, last channel and the Simple Mode
+ * switch (so it can be found without opening Settings). Fewer in Simple Mode.
+ */
 @Composable
 fun QuickActionsRow(
     channel: Channel,
@@ -111,6 +135,8 @@ fun QuickActionsRow(
     onOpen: (QuickSheet) -> Unit,
     onPreviousChannel: () -> Unit,
     modifier: Modifier = Modifier,
+    simpleMode: Boolean = Telly.simpleMode,
+    onToggleSimpleMode: (() -> Unit)? = null,
 ) {
     val simple = Telly.simpleMode
     val sleepLeft = sleepMinutesLeft(sleepEndsAt)
@@ -142,6 +168,19 @@ fun QuickActionsRow(
         )
         QuickActionTile(TellyIcons.Info, stringResource(UiR.string.quick_channel_info), { onOpen(QuickSheet.INFO) })
         QuickActionTile(TellyIcons.History, stringResource(UiR.string.quick_previous_channel), onPreviousChannel)
+        if (onToggleSimpleMode != null) {
+            val on = stringResource(UiR.string.settings_on)
+            val off = stringResource(UiR.string.settings_off)
+            QuickActionTile(
+                icon = TellyIcons.Accessibility,
+                label = stringResource(UiR.string.simple_mode_quick_toggle),
+                selected = simpleMode,
+                state = if (simpleMode) on else off,
+                stateText = if (simpleMode) on else off,
+                onClick = onToggleSimpleMode,
+                modifier = Modifier.semantics { role = Role.Switch },
+            )
+        }
     }
 }
 
@@ -197,7 +236,7 @@ private fun OptionsSheet(vm: WatchViewModel, onDismiss: () -> Unit, onOpen: (Qui
 
 @Composable
 fun OptionRow(icon: ImageVector, label: String, supporting: String? = null, onClick: () -> Unit) {
-    TellyListItem(
+    MobileListItem(
         headline = label,
         supporting = supporting,
         onClick = onClick,
@@ -220,7 +259,7 @@ private fun GuideNowSheet(vm: WatchViewModel, onDismiss: () -> Unit, onOpenGuide
             verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
         ) {
             NowNextDetails(nowNext, settings.guideZone(), settings.epgEnabled)
-            TellyButton(
+            MobileButton(
                 text = stringResource(R.string.mobile_full_guide),
                 icon = TellyIcons.Guide,
                 onClick = onOpenGuideTab,
@@ -274,15 +313,33 @@ private fun TracksSheet(vm: WatchViewModel, audio: Boolean, onDismiss: () -> Uni
         ) {
             val empty = if (audio) list.size <= 1 else list.isEmpty()
             if (empty) {
-                Text(
-                    stringResource(if (audio) UiR.string.no_audio_options else UiR.string.no_subtitle_options),
-                    style = Telly.type.body,
-                    color = Telly.colors.textSecondary,
-                    modifier = Modifier.padding(Telly.spacing.lg),
-                )
+                // Nothing to choose: say so in two words ("One audio track" / "No subtitles"), plus the track's name.
+                val only = if (audio) list.firstOrNull() else null
+                Row(
+                    Modifier.padding(Telly.spacing.lg),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+                ) {
+                    Icon(
+                        if (audio) TellyIcons.AudioTrack else TellyIcons.Subtitles,
+                        contentDescription = null,
+                        tint = Telly.colors.textSecondary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Column {
+                        Text(
+                            stringResource(if (audio) UiR.string.track_single_audio else UiR.string.track_no_subtitles),
+                            style = Telly.type.title,
+                            color = Telly.colors.textPrimary,
+                        )
+                        if (only != null) {
+                            Text(trackLabel(only, 0, locale), style = Telly.type.body, color = Telly.colors.textSecondary)
+                        }
+                    }
+                }
             }
             if (audio && list.size > 1) {
-                TellyListItem(
+                MobileListItem(
                     headline = stringResource(UiR.string.track_auto),
                     selected = list.none { it.isSelected },
                     onClick = {
@@ -292,7 +349,7 @@ private fun TracksSheet(vm: WatchViewModel, audio: Boolean, onDismiss: () -> Uni
                 )
             }
             if (!audio && list.isNotEmpty()) {
-                TellyListItem(
+                MobileListItem(
                     headline = stringResource(UiR.string.track_off),
                     selected = tracks.subtitlesOff,
                     onClick = {
@@ -303,7 +360,7 @@ private fun TracksSheet(vm: WatchViewModel, audio: Boolean, onDismiss: () -> Uni
             }
             if (!empty) {
                 list.forEachIndexed { i, t ->
-                    TellyListItem(
+                    MobileListItem(
                         headline = trackLabel(t, i, locale),
                         selected = t.isSelected && !(!audio && tracks.subtitlesOff),
                         onClick = {
@@ -334,7 +391,7 @@ private fun PictureSheet(vm: WatchViewModel, onDismiss: () -> Unit) {
     TellySheet(onDismiss = onDismiss, title = stringResource(UiR.string.quick_aspect)) {
         Column(Modifier.padding(start = Telly.spacing.sm, end = Telly.spacing.sm, bottom = Telly.spacing.lg)) {
             for (mode in AspectMode.entries) {
-                TellyListItem(
+                MobileListItem(
                     headline = stringResource(Labels.aspectRes(mode)),
                     supporting = stringResource(aspectHint(mode)),
                     selected = settings.aspectMode == mode,
@@ -371,7 +428,7 @@ private fun SleepSheet(vm: WatchViewModel, onDismiss: () -> Unit) {
                 .padding(start = Telly.spacing.sm, end = Telly.spacing.sm, bottom = Telly.spacing.lg),
         ) {
             for (minutes in SleepChoices) {
-                TellyListItem(
+                MobileListItem(
                     headline = if (minutes == 0) {
                         stringResource(UiR.string.sleep_off)
                     } else {
@@ -447,7 +504,7 @@ private fun DiagnosticsSheet(vm: WatchViewModel, onDismiss: () -> Unit, onOpenPa
             verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
         ) {
             for ((label, value) in diagnosticsLines(d)) InfoLine(label, value)
-            TellyButton(
+            MobileButton(
                 text = stringResource(UiR.string.diag_log),
                 onClick = onOpenPage,
                 style = TellyButtonStyle.Secondary,

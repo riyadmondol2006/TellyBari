@@ -35,9 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
 import com.riyadm.tellybari.core.designsystem.component.ChannelNumberBadge
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
-import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
@@ -46,6 +44,8 @@ import com.riyadm.tellybari.core.ui.appGraph
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import com.riyadm.tellybari.feature.mobile.common.TellyAlertDialog
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
 import com.riyadm.tellybari.feature.mobile.common.TextInputDialog
@@ -111,14 +111,14 @@ fun ChannelActionsSheet(
                 OptionRow(TellyIcons.Dialpad, stringResource(UiR.string.settings_custom_number), supporting = ch.number.toString()) {
                     numberDialog = true
                 }
-                val hideHint = stringResource(R.string.mobile_hide_hint)
+                val hideHint = stringResource(UiR.string.hide_channel_summary)
                 OptionRow(TellyIcons.EyeOff, stringResource(UiR.string.action_hide_channel), supporting = hideHint) {
                     if (state.channel?.id == ch.id) vm.zapNext()
                     settingsVm.setHidden(ch.id, true)
                     showMessage(resources.getString(R.string.mobile_channel_hidden))
                     onDismiss()
                 }
-                val blockHint = stringResource(R.string.mobile_block_hint)
+                val blockHint = stringResource(UiR.string.block_channel_summary)
                 OptionRow(TellyIcons.Block, stringResource(UiR.string.action_block_channel), supporting = blockHint) {
                     if (state.channel?.id == ch.id) vm.zapNext()
                     settingsVm.setBlocked(ch.id, true)
@@ -168,7 +168,7 @@ fun CustomNumberDialog(current: Int, onSave: (Int?) -> Unit, onDismiss: () -> Un
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(Telly.spacing.md))
-                TellyButton(
+                MobileButton(
                     text = stringResource(UiR.string.settings_custom_number_reset),
                     style = TellyButtonStyle.Secondary,
                     onClick = {
@@ -197,7 +197,7 @@ private fun GroupsSheet(channel: Channel, favVm: MobileFavoritesViewModel, onDis
         ) {
             for (g in groups.sortedBy { it.position }) {
                 val checked = g.id in member
-                TellyListItem(
+                MobileListItem(
                     headline = g.name,
                     onClick = {
                         member = if (checked) member - g.id else member + g.id
@@ -212,7 +212,7 @@ private fun GroupsSheet(channel: Channel, favVm: MobileFavoritesViewModel, onDis
                     },
                 )
             }
-            TellyListItem(
+            MobileListItem(
                 headline = stringResource(UiR.string.settings_new_group),
                 onClick = { newGroup = true },
                 leading = { Icon(TellyIcons.Plus, contentDescription = null, modifier = Modifier.size(24.dp)) },

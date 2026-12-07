@@ -31,19 +31,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
 import com.riyadm.tellybari.core.designsystem.component.ChannelNumberBadge
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
-import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.PlaylistSource
+import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.channels.channelCountText
 import com.riyadm.tellybari.feature.mobile.common.ConfirmDialog
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import com.riyadm.tellybari.feature.mobile.common.PinDialog
 import com.riyadm.tellybari.feature.mobile.common.TextInputDialog
 import com.riyadm.tellybari.feature.mobile.common.redactUrl
@@ -95,7 +96,7 @@ fun BlockedChannelsPage(s: SettingsContext) {
 
 @Composable
 private fun ManagedChannelRow(channel: Channel, action: String, icon: ImageVector, onAction: () -> Unit) {
-    TellyListItem(
+    MobileListItem(
         headline = channel.name,
         onClick = onAction,
         leading = {
@@ -116,25 +117,41 @@ fun FavoriteGroupsPage(s: SettingsContext) {
     }
 }
 
+/**
+ * Channel lists: the built-in IPTV-org list and the viewer's own. Each row shows its status (Loading… / N channels /
+ * Could not be loaded). Turning off the built-in list and deleting a list both ask first, with Cancel as the
+ * emphasised choice. Addresses typed without http(s):// get https:// added.
+ */
 @Composable
 fun PlaylistsPage(s: SettingsContext) {
     val sources by s.vm.playlistSources.collectAsStateWithLifecycle()
+    val refresh by s.vm.playlistRefresh.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<Long?>(null) }
+    var turningOff by rememberSaveable { mutableStateOf<Long?>(null) }
     val resources = LocalResources.current
     val invalid = stringResource(UiR.string.settings_invalid_url)
     SettingsPage(stringResource(UiR.string.settings_playlists), s.padding, onBack = { s.nav.pop() }) {
+        SettingsNote(stringResource(UiR.string.settings_playlists_summary))
         for (src in sources) {
+            val builtIn = src.isBuiltIn || src.id == PlaylistSource.DEFAULT_ID
+            val st = Sources.status(src, refresh is RefreshState.Running)
+            val status = when (st) {
+                Sources.Status.Loading -> stringResource(UiR.string.source_status_loading)
+                Sources.Status.Failed -> stringResource(UiR.string.source_status_failed)
+                is Sources.Status.Channels -> channelCountText(resources, st.count)
+            }
             SourceRow(
                 title = playlistName(src),
                 url = src.url,
-                detail = channelCountText(resources, src.channelCount),
+                detail = status,
+                failed = st == Sources.Status.Failed,
                 enabled = src.enabled,
-                onToggle = { s.vm.setPlaylistEnabled(src.id, it) },
-                onRemove = if (src.isBuiltIn || src.id == PlaylistSource.DEFAULT_ID) null else { { removing = src.id } },
+                onToggle = { on -> if (builtIn && !on) turningOff = src.id else s.vm.setPlaylistEnabled(src.id, on) },
+                onRemove = if (builtIn) null else { { removing = src.id } },
             )
         }
-        TellyButton(
+        MobileButton(
             text = stringResource(UiR.string.settings_add_playlist),
             icon = TellyIcons.Plus,
             style = TellyButtonStyle.Secondary,
@@ -153,17 +170,28 @@ fun PlaylistsPage(s: SettingsContext) {
             confirmLabel = stringResource(R.string.mobile_add),
             onConfirm = { },
             onConfirmTwo = { name, url ->
-                s.vm.addPlaylist(name, url) { err -> if (err != null) s.showMessage(resources.getString(err)) }
+                s.vm.addPlaylist(name, Sources.normalizeUrl(url)) { err -> if (err != null) s.showMessage(resources.getString(err)) }
             },
-            validateSecond = { if (SettingsViewModel.isHttpUrl(it)) null else invalid },
+            validateSecond = { if (SettingsViewModel.isHttpUrl(Sources.normalizeUrl(it))) null else invalid },
             onDismiss = { adding = false },
+        )
+    }
+    turningOff?.let { id ->
+        ConfirmDialog(
+            title = stringResource(UiR.string.settings_playlist_builtin),
+            message = stringResource(UiR.string.confirm_turn_off_builtin),
+            confirmLabel = stringResource(R.string.mobile_turn_off),
+            cancelIsDefault = true,
+            onConfirm = { s.vm.setPlaylistEnabled(id, false) },
+            onDismiss = { turningOff = null },
         )
     }
     removing?.let { id ->
         ConfirmDialog(
-            title = stringResource(UiR.string.action_delete),
-            message = stringResource(R.string.mobile_remove_source_confirm),
+            title = stringResource(UiR.string.confirm_delete_source),
+            message = stringResource(R.string.mobile_delete_source_detail),
             confirmLabel = stringResource(UiR.string.action_delete),
+            cancelIsDefault = true,
             onConfirm = { s.vm.removePlaylist(id) },
             onDismiss = { removing = null },
         )
@@ -190,7 +218,7 @@ fun EpgSourcesPage(s: SettingsContext) {
                 onRemove = { removing = src.id },
             )
         }
-        TellyButton(
+        MobileButton(
             text = stringResource(UiR.string.settings_add_epg),
             icon = TellyIcons.Plus,
             style = TellyButtonStyle.Secondary,
@@ -206,16 +234,19 @@ fun EpgSourcesPage(s: SettingsContext) {
             label = stringResource(UiR.string.settings_playlist_url),
             keyboardType = KeyboardType.Uri,
             confirmLabel = stringResource(R.string.mobile_add),
-            validate = { if (SettingsViewModel.isHttpUrl(it)) null else invalid },
-            onConfirm = { url -> s.vm.addEpgSource(url) { err -> if (err != null) s.showMessage(resources.getString(err)) } },
+            validate = { if (SettingsViewModel.isHttpUrl(Sources.normalizeUrl(it))) null else invalid },
+            onConfirm = { url ->
+                s.vm.addEpgSource(Sources.normalizeUrl(url)) { err -> if (err != null) s.showMessage(resources.getString(err)) }
+            },
             onDismiss = { adding = false },
         )
     }
     removing?.let { id ->
         ConfirmDialog(
-            title = stringResource(UiR.string.action_delete),
-            message = stringResource(R.string.mobile_remove_source_confirm),
+            title = stringResource(UiR.string.confirm_delete_source),
+            message = stringResource(R.string.mobile_delete_source_detail),
             confirmLabel = stringResource(UiR.string.action_delete),
+            cancelIsDefault = true,
             onConfirm = { s.vm.removeEpgSource(id) },
             onDismiss = { removing = null },
         )
@@ -230,12 +261,15 @@ private fun SourceRow(
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
     onRemove: (() -> Unit)?,
+    failed: Boolean = false,
 ) {
     val on = stringResource(UiR.string.settings_on)
     val off = stringResource(UiR.string.settings_off)
-    TellyListItem(
+    MobileListItem(
         headline = title,
-        supporting = listOfNotNull(url?.let { redactUrl(it) }, detail).joinToString(" · ").ifEmpty { null },
+        supporting = url?.let { redactUrl(it) },
+        meta = detail,
+        metaIcon = if (failed) TellyIcons.Warning else null,
         onClick = { onToggle(!enabled) },
         modifier = Modifier.semantics { stateDescription = if (enabled) on else off },
         trailing = {

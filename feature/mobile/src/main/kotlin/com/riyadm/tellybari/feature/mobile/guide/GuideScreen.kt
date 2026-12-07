@@ -1,10 +1,5 @@
 package com.riyadm.tellybari.feature.mobile.guide
 
-import android.Manifest
-import android.content.pm.PackageManager
-import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
@@ -26,11 +21,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -39,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -50,7 +48,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -58,16 +55,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
-import com.riyadm.tellybari.core.designsystem.component.ChannelNumberBadge
 import com.riyadm.tellybari.core.designsystem.component.LiveBadge
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
+import com.riyadm.tellybari.core.designsystem.component.TellyButtonSize
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
 import com.riyadm.tellybari.core.designsystem.component.TellyFilterChip
 import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
@@ -75,8 +70,10 @@ import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
+import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.ui.R as UiR
+import com.riyadm.tellybari.core.ui.appGraph
 import com.riyadm.tellybari.core.ui.guide.GuideViewModel
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
@@ -87,21 +84,29 @@ import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
 import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
 import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
-import com.riyadm.tellybari.feature.mobile.common.TellySheet
+import com.riyadm.tellybari.feature.mobile.common.KeepItemVisible
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.TimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
+import com.riyadm.tellybari.feature.mobile.common.textScale
 import com.riyadm.tellybari.feature.mobile.common.windowHeightDp
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import com.riyadm.tellybari.feature.mobile.player.rememberNow
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 
 private const val HOUR_MS = 60 * 60_000L
 
 /**
- * Touch program guide: channel column + horizontally scrolling timeline (30-minute slots), program blocks sized by
- * duration, a now line, day picker and Earlier / Now / Later buttons (accessible alternatives to dragging).
- * Only the rows on screen load programs, so it stays smooth with thousands of channels.
+ * Touch program guide, two layouts (toggle in the header, choice kept for the session):
+ * - **Grid**: channel column + horizontally scrolling timeline (30-minute slots), program blocks sized by duration,
+ *   a now line, day picker and Earlier / Now / Later buttons (accessible alternatives to dragging). Rows and the
+ *   channel column grow with the text size. Only the rows on screen load programs.
+ * - **Agenda** ([GuideAgenda]): one channel's programs for one day, top to bottom, with wrapping titles. Default in
+ *   Simple Mode and with large text.
+ * The guide opens on the viewer's favorites (else recently watched, else the Live TV list) and scrolled to the
+ * playing channel.
  */
 @Composable
 fun GuideScreen(
@@ -119,17 +124,27 @@ fun GuideScreen(
     val groups by vm.favoriteGroups.collectAsStateWithLifecycle()
     val c = Telly.colors
     val simple = Telly.simpleMode
+    val scale = textScale()
     val fmt = rememberTimeFormatter(g.zone)
     var details by remember { mutableStateOf<Pair<Program, Channel>?>(null) }
+    val graph = LocalContext.current.appGraph
 
-    // Start in the same list as Live TV the first time the guide opens.
+    // The viewer's own choice of layout wins; until then it follows Simple Mode and the text size.
+    var layoutChoice by rememberSaveable { mutableStateOf<GuideLayout?>(null) }
+    val layout = layoutChoice ?: GuideDefaults.defaultLayout(simple, scale)
+    var agendaDay by rememberSaveable { mutableIntStateOf(0) }
+    var agendaChannelId by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    // First open in this session: favorites, else recently watched, else the Live TV list; timeline at now.
     var synced by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         guideVm.setWindowSpan(GuideMath.WINDOW_SPAN_MS)
         if (!synced) {
-            synced = true
-            guideVm.setFilter(watch.lineupFilter)
+            val hasFavorites = graph.favorites.observeFavorites(FavoriteGroup.DEFAULT_ID).first().isNotEmpty()
+            val hasRecent = graph.history.observeRecent(1).first().isNotEmpty()
+            guideVm.setFilter(GuideDefaults.initialFilter(hasFavorites, hasRecent, watch.lineupFilter))
             guideVm.jumpToNow()
+            synced = true
         }
     }
 
@@ -138,6 +153,7 @@ fun GuideScreen(
             Modifier
                 .fillMaxSize()
                 .padding(start = padding.left.dp, top = padding.top.dp, end = padding.right.dp)
+                .verticalScroll(rememberScrollState())
                 .padding(Telly.spacing.xl),
             verticalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
         ) {
@@ -148,16 +164,19 @@ fun GuideScreen(
                 modifier = Modifier.semantics { heading() },
             )
             Text(stringResource(R.string.mobile_guide_off), style = Telly.type.body, color = c.textSecondary)
-            TellyButton(text = stringResource(R.string.mobile_turn_on), onClick = { settingsVm.update { it.copy(epgEnabled = true) } })
+            MobileButton(text = stringResource(R.string.mobile_turn_on), onClick = { settingsVm.update { it.copy(epgEnabled = true) } })
         }
         return
     }
 
     val density = LocalDensity.current
-    val slotWidth = if (simple) 190.dp else 150.dp
+    // Grid sizes grow with the text (system font size × app text size), so names and titles are not clipped.
+    val gridScale = scale.coerceIn(1f, 1.6f)
+    val slotWidth = (if (simple) 190.dp else 150.dp) * scale.coerceIn(1f, 1.4f)
     val pxPerMs = with(density) { slotWidth.toPx() } / GuideMath.SLOT_MS.toDouble()
-    val rowHeight = if (simple) 88.dp else 72.dp
-    val channelColumn = if (simple) 120.dp else 104.dp
+    val textRows = with(density) { Telly.type.label.lineHeight.toDp() + Telly.type.caption.lineHeight.toDp() * 2 }
+    val rowHeight = maxOf(if (simple) 88.dp else 72.dp, textRows + Telly.spacing.sm * 2 + 4.dp)
+    val channelColumn = (if (simple) 120.dp else 104.dp) * gridScale
     val now = rememberNow(30_000L)
 
     // Absolute time at the left edge of the timeline viewport.
@@ -169,9 +188,10 @@ fun GuideScreen(
             .padding(start = padding.left.dp, top = padding.top.dp, end = padding.right.dp),
     ) {
         // --- header ---------------------------------------------------------------------------------------------
-        val currentDay by remember(g.zone) {
+        val gridDay by remember(g.zone) {
             derivedStateOf { GuideMath.dayOffset(viewStart.toLong() + HOUR_MS / 2, System.currentTimeMillis(), g.zone) }
         }
+        val currentDay = if (layout == GuideLayout.AGENDA) agendaDay else gridDay
         val dayLabel: @Composable (Int) -> String = { day ->
             when (day) {
                 0 -> stringResource(UiR.string.guide_today)
@@ -180,16 +200,21 @@ fun GuideScreen(
             }
         }
         val pickDay: (Int) -> Unit = { day ->
-            guideVm.jumpToDay(day, g.zone)
-            viewStart = GuideMath.dayStart(day, System.currentTimeMillis(), g.zone).toDouble()
+            if (layout == GuideLayout.AGENDA) {
+                agendaDay = day
+            } else {
+                guideVm.jumpToDay(day, g.zone)
+                viewStart = GuideMath.dayStart(day, System.currentTimeMillis(), g.zone).toDouble()
+            }
         }
         val timeButtons: @Composable () -> Unit = {
             IconButton(onClick = { viewStart = (viewStart - HOUR_MS) }) {
                 Icon(TellyIcons.ChevronLeft, contentDescription = stringResource(UiR.string.guide_earlier))
             }
-            TellyButton(
+            MobileButton(
                 text = stringResource(UiR.string.guide_now),
                 style = TellyButtonStyle.Quiet,
+                size = TellyButtonSize.Regular,
                 onClick = {
                     guideVm.jumpToNow()
                     viewStart = GuideMath.dayStart(0, System.currentTimeMillis(), g.zone).toDouble()
@@ -207,7 +232,10 @@ fun GuideScreen(
                 modifier = m,
             )
         }
-        // Phone held sideways: day, filters and time buttons share one row so more channels fit.
+        val layoutToggle: @Composable () -> Unit = {
+            GuideLayoutToggle(layout = layout, onLayout = { layoutChoice = it })
+        }
+        // Phone held sideways: day, filters, time buttons and the layout toggle share one row so more rows fit.
         val compact = windowHeightDp() < COMPACT_HEIGHT_DP
         if (compact) {
             var dayPicker by rememberSaveable { mutableStateOf(false) }
@@ -224,7 +252,8 @@ fun GuideScreen(
                     onClick = { dayPicker = true },
                 )
                 filters(Modifier.weight(1f))
-                timeButtons()
+                if (layout == GuideLayout.GRID) timeButtons()
+                layoutToggle()
             }
             if (dayPicker) {
                 ChoiceSheet(
@@ -236,31 +265,50 @@ fun GuideScreen(
                 )
             }
         } else {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = Telly.spacing.lg, end = Telly.spacing.xs, top = Telly.spacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            val title: @Composable (Modifier) -> Unit = { m ->
                 Text(
                     stringResource(UiR.string.guide_title),
                     style = Telly.type.headline,
                     color = c.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { heading() },
+                    modifier = m.semantics { heading() },
                 )
-                if (g.refreshing) TellyLoadingIndicator(size = 24.dp, modifier = Modifier.padding(end = Telly.spacing.sm))
-                timeButtons()
+            }
+            if (scale >= GuideDefaults.LARGE_TEXT_SCALE) {
+                // Large text: the title gets its own line (never broken inside a word), the toggle the next one.
+                Row(
+                    Modifier.padding(start = Telly.spacing.lg, end = Telly.spacing.md, top = Telly.spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+                ) {
+                    title(Modifier.weight(1f))
+                    if (g.refreshing) TellyLoadingIndicator(size = 24.dp)
+                }
+                Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.xs)) {
+                    layoutToggle()
+                }
+            } else {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = Telly.spacing.lg, end = Telly.spacing.md, top = Telly.spacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+                ) {
+                    title(Modifier.weight(1f))
+                    if (g.refreshing) TellyLoadingIndicator(size = 24.dp)
+                    layoutToggle()
+                }
             }
             Row(
                 Modifier
                     .horizontalScroll(rememberScrollState())
                     .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.xs),
                 horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (layout == GuideLayout.GRID) timeButtons()
                 for (day in 0..3) {
                     TellyFilterChip(
                         label = dayLabel(day),
@@ -273,6 +321,38 @@ fun GuideScreen(
             filters(Modifier.padding(vertical = Telly.spacing.xs))
         }
 
+        if (g.channels.isEmpty()) {
+            Text(
+                stringResource(
+                    when (g.filter) {
+                        is ChannelFilter.Favorites -> UiR.string.favorites_empty
+                        ChannelFilter.Recent -> UiR.string.recent_empty
+                        else -> UiR.string.list_empty
+                    },
+                ),
+                style = Telly.type.body,
+                color = c.textSecondary,
+                modifier = Modifier.padding(Telly.spacing.xl),
+            )
+            return@Column
+        }
+
+        if (layout == GuideLayout.AGENDA) {
+            GuideAgenda(
+                channels = g.channels,
+                selectedChannelId = agendaChannelId,
+                playingChannelId = watch.channel?.id,
+                day = agendaDay,
+                zone = g.zone,
+                reminders = g.reminderProgramIds,
+                fmt = fmt,
+                bottomPadding = padding.bottom.dp + Telly.spacing.lg,
+                onSelectChannel = { agendaChannelId = it.id },
+                onDetails = { p, ch -> details = p to ch },
+            )
+            return@Column
+        }
+
         val loadedEmpty = g.loadedChannelIds.isNotEmpty() && g.loadedChannelIds.all { g.programs[it].isNullOrEmpty() }
         if (loadedEmpty) {
             Text(
@@ -281,15 +361,6 @@ fun GuideScreen(
                 color = c.textSecondary,
                 modifier = Modifier.padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.xs),
             )
-        }
-        if (g.channels.isEmpty()) {
-            Text(
-                stringResource(if (g.filter is ChannelFilter.Favorites) UiR.string.favorites_empty else UiR.string.list_empty),
-                style = Telly.type.body,
-                color = c.textSecondary,
-                modifier = Modifier.padding(Telly.spacing.xl),
-            )
-            return@Column
         }
 
         // --- grid ------------------------------------------------------------------------------------------------
@@ -317,6 +388,10 @@ fun GuideScreen(
                 ((before - target) * pxPerMs).toFloat()
             }
             val listState = rememberLazyListState()
+            // Open on (and keep showing) the playing channel's row.
+            KeepItemVisible(listState, trigger = g.filter to watch.channel?.id) {
+                g.channels.indexOfFirst { it.id == watch.channel?.id }.takeIf { it >= 0 }
+            }
             LaunchedEffect(listState) {
                 snapshotFlow {
                     val info = listState.layoutInfo.visibleItemsInfo
@@ -411,7 +486,7 @@ private fun TimeRuler(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(32.dp)
+            .height(maxOf(32.dp, with(LocalDensity.current) { Telly.type.label.lineHeight.toDp() } + Telly.spacing.sm))
             .background(c.surface),
     ) {
         Box(Modifier.width(channelColumn))
@@ -478,13 +553,14 @@ private fun GuideRow(
             horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xs),
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                ChannelLogo(url = channel.logoUrl, name = channel.name, size = 36.dp)
+                ChannelLogo(url = channel.logoUrl, name = channel.name, size = 32.dp)
                 Text(
                     "${channel.number} ${channel.name}",
                     style = Telly.type.label,
                     color = if (playing) c.onSelected else c.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
                 )
             }
         }
@@ -519,6 +595,9 @@ private fun GuideRow(
                         fmt = fmt,
                         modifier = Modifier
                             .offset { IntOffset(GuideMath.x(p.startMillis, viewStart(), pxPerMs).roundToInt(), 0) }
+                            // A long program can be wider than the lane: keep its real width (start-aligned) instead of
+                            // letting the lane squeeze it, or one that started before the viewport would vanish.
+                            .wrapContentWidth(Alignment.Start, unbounded = true)
                             .width(widthDp)
                             .fillMaxHeight(),
                         textShift = { GuideMath.stickyShift(GuideMath.x(p.startMillis, viewStart(), pxPerMs), widthPx, minVisiblePx) },
@@ -589,91 +668,6 @@ private fun ProgramBlock(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { contentDescription = description },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ProgramSheet(
-    program: Program,
-    channel: Channel,
-    hasReminder: Boolean,
-    fmt: TimeFormatter,
-    zone: java.time.ZoneId,
-    onWatch: () -> Unit,
-    onToggleReminder: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val c = Telly.colors
-    val context = LocalContext.current
-    val now = System.currentTimeMillis()
-    val live = program.isLiveAt(now)
-    val future = program.startMillis > now
-    val needsPermission = stringResource(R.string.mobile_reminder_needs_permission)
-    var permissionNote by remember { mutableStateOf<String?>(null) }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) onToggleReminder() else permissionNote = needsPermission
-    }
-    val day = when (GuideMath.dayOffset(program.startMillis, now, zone)) {
-        0 -> stringResource(UiR.string.guide_today)
-        1 -> stringResource(UiR.string.guide_tomorrow)
-        else -> fmt.day(program.startMillis)
-    }
-    TellySheet(onDismiss = onDismiss, title = program.title) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = Telly.spacing.xl, end = Telly.spacing.xl, bottom = Telly.spacing.xl),
-            verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
-                ChannelLogo(url = channel.logoUrl, name = channel.name, size = 40.dp)
-                ChannelNumberBadge(channel.number, emphasized = true)
-                Text(channel.name, style = Telly.type.bodyStrong, color = c.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm)) {
-                if (live) LiveBadge()
-                Text(
-                    day + "  " + stringResource(UiR.string.program_time_range, fmt.time(program.startMillis), fmt.time(program.endMillis)),
-                    style = Telly.type.body,
-                    color = c.textSecondary,
-                )
-            }
-            program.subtitle?.let { Text(it, style = Telly.type.bodyStrong, color = c.textPrimary) }
-            program.category?.let { Text(it, style = Telly.type.caption, color = c.textSecondary) }
-            program.description?.let { Text(it, style = Telly.type.body, color = c.textSecondary) }
-            if (!live && !future) Text(stringResource(R.string.mobile_program_ended), style = Telly.type.body, color = c.textSecondary)
-            permissionNote?.let { Text(it, style = Telly.type.bodyStrong, color = c.warning) }
-            if (future) {
-                TellyButton(
-                    text = stringResource(if (hasReminder) UiR.string.action_cancel_reminder else UiR.string.action_set_reminder),
-                    icon = TellyIcons.Bell,
-                    style = TellyButtonStyle.Primary,
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                            PackageManager.PERMISSION_GRANTED
-                        when {
-                            hasReminder -> onToggleReminder()
-                            // Only reachable on Android 13+ (granted is always true below).
-                            !granted -> launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            !NotificationManagerCompat.from(context).areNotificationsEnabled() -> {
-                                onToggleReminder()
-                                permissionNote = needsPermission
-                            }
-                            else -> onToggleReminder()
-                        }
-                    },
-                )
-            }
-            TellyButton(
-                text = stringResource(UiR.string.action_watch) + " · " + channel.name,
-                icon = TellyIcons.Play,
-                style = if (live) TellyButtonStyle.Primary else TellyButtonStyle.Secondary,
-                modifier = Modifier.fillMaxWidth(),
-                onClick = onWatch,
             )
         }
     }

@@ -3,40 +3,44 @@ package com.riyadm.tellybari.feature.mobile.app
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.getValue
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
@@ -46,6 +50,7 @@ import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import com.riyadm.tellybari.feature.mobile.layout.MobileTab
+import com.riyadm.tellybari.feature.mobile.player.rememberSecondsUntil
 
 val MobileTab.icon: ImageVector
     get() = when (this) {
@@ -96,15 +101,35 @@ private fun NavItem(tab: MobileTab, selected: Boolean, onClick: () -> Unit, modi
         ) {
             Icon(tab.icon, contentDescription = null, tint = content, modifier = Modifier.size(24.dp))
         }
+        val label = tab.label()
+        val style = navLabelStyle(if (selected) Telly.type.label else Telly.type.label.copy(fontWeight = FontWeight.Medium))
+        // One-word labels shrink a little to fit on one line rather than breaking inside the word; two-word
+        // labels ("Live TV", Bengali) may use a second line at large text sizes (the bar is sized for it).
         Text(
-            tab.label(),
-            style = if (selected) Telly.type.label else Telly.type.label.copy(fontWeight = FontWeight.Medium),
+            label,
+            style = style,
             color = if (selected) c.textPrimary else c.textSecondary,
-            maxLines = 2,
+            maxLines = if (label.trim().any { it.isWhitespace() }) 2 else 1,
             textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis,
+            autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize * 0.7f, maxFontSize = style.fontSize, stepSize = 0.5.sp),
+            modifier = Modifier.padding(horizontal = Telly.spacing.xxs),
         )
     }
+}
+
+/**
+ * Navigation labels follow the system font size up to [NAV_LABEL_MAX_FONT_SCALE] (a five-item bar has about 80 dp per
+ * label); beyond that they stay at that size, which is still larger than the default and readable.
+ */
+const val NAV_LABEL_MAX_FONT_SCALE = 1.5f
+
+@Composable
+private fun navLabelStyle(base: TextStyle): TextStyle {
+    val fontScale = LocalDensity.current.fontScale
+    if (fontScale <= NAV_LABEL_MAX_FONT_SCALE) return base
+    val f = NAV_LABEL_MAX_FONT_SCALE / fontScale
+    return base.copy(fontSize = base.fontSize * f, lineHeight = base.lineHeight * f)
 }
 
 /** Phone portrait navigation. */
@@ -154,14 +179,20 @@ fun MiniPlayerBar(
     onOpen: () -> Unit,
     onTogglePause: () -> Unit,
     modifier: Modifier = Modifier,
+    autoSkipAt: Long? = null,
 ) {
     val c = Telly.colors
     val openLabel = stringResource(R.string.mobile_open_live_tv)
+    val skipSeconds = rememberSecondsUntil(autoSkipAt)
     val paused = (playback as? PlaybackState.Playing)?.isPaused == true
     val status = when (playback) {
         is PlaybackState.Connecting -> stringResource(UiR.string.playback_connecting)
         is PlaybackState.Buffering -> stringResource(UiR.string.playback_buffering)
-        is PlaybackState.Failed -> stringResource(UiR.string.playback_error_generic)
+        is PlaybackState.Failed -> if (skipSeconds != null) {
+            stringResource(UiR.string.auto_skip_countdown, skipSeconds.coerceAtLeast(1))
+        } else {
+            stringResource(UiR.string.channel_not_working_now)
+        }
         is PlaybackState.Playing -> if (paused) stringResource(UiR.string.playback_paused) else nowTitle
         PlaybackState.Idle -> nowTitle
     }

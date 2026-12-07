@@ -20,9 +20,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -33,12 +33,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.ui.ParentalPin
 import com.riyadm.tellybari.core.ui.R as UiR
 
+/**
+ * @param cancelIsDefault for actions that are hard to undo: the dismiss button (Cancel) is the emphasised, primary
+ * one and the confirm button is quiet, so the safe choice is the obvious one.
+ */
 @Composable
 fun TellyAlertDialog(
     title: String,
@@ -47,6 +50,7 @@ fun TellyAlertDialog(
     onConfirm: () -> Unit,
     dismissLabel: String? = stringResource(UiR.string.action_cancel),
     confirmEnabled: Boolean = true,
+    cancelIsDefault: Boolean = false,
     text: (@Composable () -> Unit)? = null,
 ) {
     val c = Telly.colors
@@ -58,10 +62,21 @@ fun TellyAlertDialog(
         title = { Text(title, style = Telly.type.title) },
         text = text,
         confirmButton = {
-            TellyButton(text = confirmLabel, onClick = onConfirm, enabled = confirmEnabled, style = TellyButtonStyle.Primary)
+            MobileButton(
+                text = confirmLabel,
+                onClick = onConfirm,
+                enabled = confirmEnabled,
+                style = if (cancelIsDefault) TellyButtonStyle.Quiet else TellyButtonStyle.Primary,
+            )
         },
         dismissButton = dismissLabel?.let { label ->
-            { TellyButton(text = label, onClick = onDismiss, style = TellyButtonStyle.Quiet) }
+            {
+                MobileButton(
+                    text = label,
+                    onClick = onDismiss,
+                    style = if (cancelIsDefault) TellyButtonStyle.Primary else TellyButtonStyle.Quiet,
+                )
+            }
         },
     )
 }
@@ -74,11 +89,13 @@ fun ConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     dismissLabel: String = stringResource(UiR.string.action_cancel),
+    cancelIsDefault: Boolean = false,
 ) {
     TellyAlertDialog(
         title = title,
         onDismiss = onDismiss,
         confirmLabel = confirmLabel,
+        cancelIsDefault = cancelIsDefault,
         onConfirm = {
             onConfirm()
             onDismiss()

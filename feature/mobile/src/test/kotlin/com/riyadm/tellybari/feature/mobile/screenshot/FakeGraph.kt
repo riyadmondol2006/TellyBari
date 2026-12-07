@@ -11,6 +11,7 @@ import com.riyadm.tellybari.core.model.ChannelRepository
 import com.riyadm.tellybari.core.model.EpgRepository
 import com.riyadm.tellybari.core.model.EpgSource
 import com.riyadm.tellybari.core.model.Facet
+import com.riyadm.tellybari.core.model.FailureKind
 import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.FavoritesRepository
 import com.riyadm.tellybari.core.model.HistoryRepository
@@ -99,6 +100,12 @@ class FakeGraph(
     val hangOnRefresh: Boolean = false,
     val candidates: List<Channel> = emptyList(),
     val now: () -> Long = System::currentTimeMillis,
+    /** Channels whose playback fails (timeout), to show the error overlay and the Simple Mode countdown. */
+    val failingChannelIds: Set<Long> = emptySet(),
+    /** Channel lists shown in Settings › Advanced › Extra channel lists (default: only the built-in one). */
+    val playlistSources: List<PlaylistSource> = listOf(
+        PlaylistSource(PlaylistSource.DEFAULT_ID, PlaylistSource.DEFAULT_NAME, PlaylistSource.DEFAULT_URL, isBuiltIn = true),
+    ),
 ) : AppGraph {
     private val favIds = MutableStateFlow(favoriteIds)
     private val hist = MutableStateFlow(historyIds)
@@ -154,12 +161,7 @@ class FakeGraph(
             return RefreshResult.NotModified
         }
 
-        override fun observeSources(): Flow<List<PlaylistSource>> =
-            flowOf(
-                listOf(
-                    PlaylistSource(PlaylistSource.DEFAULT_ID, PlaylistSource.DEFAULT_NAME, PlaylistSource.DEFAULT_URL, isBuiltIn = true),
-                ),
-            )
+        override fun observeSources(): Flow<List<PlaylistSource>> = flowOf(playlistSources)
 
         override suspend fun addSource(name: String, url: String) = Result.failure<PlaylistSource>(UnsupportedOperationException())
         override suspend fun removeSource(id: Long) = Unit
@@ -268,7 +270,11 @@ class FakeGraph(
         override val tracks: StateFlow<TrackOptions> = MutableStateFlow(TrackOptions())
         override val diagnostics: StateFlow<PlaybackDiagnostics> = MutableStateFlow(PlaybackDiagnostics())
         override fun play(request: PlayRequest) {
-            state.value = PlaybackState.Playing(request.channel, video = VideoInfo(1920, 1080, 25f, "avc1"))
+            state.value = if (request.channel.id in failingChannelIds) {
+                PlaybackState.Failed(request.channel, FailureKind.TIMEOUT, "test")
+            } else {
+                PlaybackState.Playing(request.channel, video = VideoInfo(1920, 1080, 25f, "avc1"))
+            }
         }
 
         override fun retry() = Unit

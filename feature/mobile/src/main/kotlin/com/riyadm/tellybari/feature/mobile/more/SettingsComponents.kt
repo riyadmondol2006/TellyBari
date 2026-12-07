@@ -149,6 +149,7 @@ fun SwitchRow(
     onChange: (Boolean) -> Unit,
     summary: String? = null,
     enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val on = stringResource(UiR.string.settings_on)
     val off = stringResource(UiR.string.settings_off)
@@ -156,6 +157,7 @@ fun SwitchRow(
         title = title,
         summary = summary,
         enabled = enabled,
+        leading = leading,
         onClick = { onChange(!checked) },
         modifier = Modifier.semantics {
             role = Role.Switch
@@ -172,6 +174,11 @@ fun SwitchRow(
                     uncheckedThumbColor = Telly.colors.textSecondary,
                     uncheckedTrackColor = Telly.colors.surfaceHigh,
                     uncheckedBorderColor = Telly.colors.outlineStrong,
+                    // On but locked (e.g. "Included in Simple Mode"): still clearly on, just dimmer.
+                    disabledCheckedThumbColor = Telly.colors.onAccent,
+                    disabledCheckedTrackColor = Telly.colors.accent.copy(alpha = 0.55f),
+                    disabledUncheckedThumbColor = Telly.colors.textTertiary,
+                    disabledUncheckedTrackColor = Telly.colors.surfaceHigh,
                 ),
             )
         },

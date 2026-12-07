@@ -15,9 +15,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
-import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.FavoriteGroup
@@ -25,6 +23,8 @@ import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.channels.channelCountText
 import com.riyadm.tellybari.feature.mobile.common.ConfirmDialog
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import com.riyadm.tellybari.feature.mobile.common.TextInputDialog
 
 /** Create, rename and delete favorite groups. The built-in "Favorites" group can be renamed but not deleted. */
@@ -37,7 +37,7 @@ fun FavoriteGroupsEditor(favVm: MobileFavoritesViewModel, modifier: Modifier = M
     val resources = LocalResources.current
     Column(modifier.padding(horizontal = Telly.spacing.sm)) {
         for (g in groups.sortedBy { it.position }) {
-            TellyListItem(
+            MobileListItem(
                 headline = g.name,
                 supporting = channelCountText(resources, g.channelCount),
                 onClick = { renaming = g.id },
@@ -53,7 +53,7 @@ fun FavoriteGroupsEditor(favVm: MobileFavoritesViewModel, modifier: Modifier = M
                 },
             )
         }
-        TellyButton(
+        MobileButton(
             text = stringResource(UiR.string.settings_new_group),
             icon = TellyIcons.Plus,
             onClick = { creating = true },

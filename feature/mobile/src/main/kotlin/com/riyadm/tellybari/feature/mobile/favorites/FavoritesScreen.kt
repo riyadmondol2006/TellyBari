@@ -52,7 +52,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
 import com.riyadm.tellybari.core.designsystem.component.TellyFilterChip
 import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
@@ -67,6 +66,7 @@ import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.channels.ChannelRow
 import com.riyadm.tellybari.feature.mobile.channels.rememberNowPlaying
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import kotlinx.coroutines.delay
@@ -186,7 +186,7 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
                     .semantics { heading() },
             )
             if (channels.size > 1) {
-                TellyButton(
+                MobileButton(
                     text = stringResource(if (editMode) R.string.mobile_done else R.string.mobile_edit_order),
                     onClick = { editMode = !editMode },
                     style = TellyButtonStyle.Quiet,

@@ -12,13 +12,15 @@ app/                          MobileAppState (tabs, More stack, fullscreen flags
                               mini player bar, start-up screens
 player/                       PlayerHost (the one video surface + overlays), controls, banner, error/status overlays,
                               channel panel, gestures (GestureMath is pure + tested), window effects (PiP, bars, orientation)
-live/                         Live TV tab, current-channel card, quick actions + their sheets
+live/                         Live TV tab, current-channel card (Previous / Next), quick actions + their sheets
 home/                         Home sections (HomeViewModel)
-channels/                     Channels tab, channel row, filter chips + pickers, long-press actions sheet
+channels/                     Channels tab, channel row (not-working state), filter chips + pickers, actions sheet
 favorites/                    Favorites tab, MobileFavoritesViewModel, Reorder (pure + tested), group editor
-guide/                        touch program guide, GuideMath (pure + tested)
-more/                         More tab, every settings section, sources, diagnostics, About, licences, backup/restore
-common/                       sheets, dialogs (PIN, text input, confirm), time formatting, URL redaction, modifiers
+guide/                        touch program guide (Grid), GuideAgenda, ProgramSheet, GuideMath + GuideDefaults (tested)
+more/                         More tab, every settings section, sources (Sources: pure + tested), diagnostics, About,
+                              licences, backup/restore
+common/                       MobileButton / MobileListItem / MobileErrorPanel (grow and wrap with large text),
+                              ListScroll + KeepItemVisible (tested), sheets, dialogs, time formatting, URL redaction
 ```
 
 ## Layout: one video surface, never recreated
@@ -38,7 +40,9 @@ switching tabs, rotating, going fullscreen or into picture-in-picture only moves
 | Nothing tuned (start-up "home screen") | Bar or rail | `HIDDEN` (zero size); Live TV shows the Home sections |
 
 Rail when the window is >= 600 dp wide or a phone is sideways (height < 480 dp). Chrome heights grow with the font
-scale (labels never clip). Content padding comes from the geometry (status bar, cutouts, gesture handle); the keyboard
+scale (labels never clip): navigation labels follow the system font size up to 1.5× (`NAV_LABEL_MAX_FONT_SCALE`; about
+80 dp per label in a five-item bar), shrink by at most 30 % to stay on one line (`TextAutoSize`), and two-word labels
+("Live TV", Bengali) may use a second line at large text, for which the bar is sized. Content padding comes from the geometry (status bar, cutouts, gesture handle); the keyboard
 is handled in the layout phase (`imeOverlapPadding`) so the IME animation never recomposes the screen.
 
 ## Navigation
@@ -56,13 +60,27 @@ is handled in the layout phase (`imeOverlapPadding`) so the IME animation never 
 
 ## Live TV
 
-Portrait: player, then the current channel card (number, logo, name, LIVE, quality — measured decoded size while
-playing, otherwise what the playlist declares — now/next with time range, minutes left and progress, or "Program
-information unavailable"; playlist notes such as "Not on air all day"), a row of quick actions and the lineup with its
-filter chips. Quick actions (Simple Mode hides Audio and Picture size): Favorite, Program guide (now/next sheet with an
-"Open the full program guide" button), Audio, Subtitles (from the engine's `TrackOptions`; "only one audio track" /
-"no subtitles" when that is the truth), Picture size (Fit / Fill / Stretch / Zoom with plain explanations), Sleep timer
-(Off, 15–120 min; the tile shows the minutes left), Channel info, Last channel.
+Portrait: player, then the **current channel card** (pinned: it does not scroll with the list), then one list with the
+quick actions, the filter chips and the lineup.
+
+- **Card**: number, logo, name (up to 3 lines), LIVE, quality (measured decoded size while playing, otherwise what the
+  playlist declares), now/next with time range, minutes left and progress, or "Program information unavailable";
+  playlist notes ("Not on air all day", "Not working right now" for a channel that failed); **"Showing: <filter>"**
+  (`lineup_chip_label` + `filterLabel`) when the lineup is not All channels; and large labelled **◀ Previous / Next ▶**
+  buttons (TalkBack: "Previous channel" / "Next channel") that go through the lineup.
+- The buttons never scroll away: the card takes at most 55 % of the space under the player and its information scrolls
+  inside it at very large text sizes. They also do not jump between channels: the card keeps the space of a program
+  block even when a channel has no guide data, and it never gets shorter while shown (found on the Pixel 6: a shorter
+  card moved Next up, and a second tap landed on the list). A longer name or a note can still move them down a little.
+- **Lineup position**: the list opens scrolled to the playing channel (one row of context above it) and keeps that row
+  visible after every channel change or filter change (`KeepItemVisible` / pure `ListScroll.keepVisible`, smallest
+  scroll for a partly visible row, a jump for a far one; it also follows the list resizing for 1.5 s afterwards, e.g.
+  when the card fills in program information). Rows the viewer scrolled to are left alone otherwise.
+- **Quick actions** (Simple Mode hides Audio and Picture size): Favorite, Program guide (now/next sheet with "Open the
+  full program guide"), Audio, Subtitles (one-line status when there is nothing to choose: "One audio track" /
+  "No subtitles"), Picture size, Sleep timer, Channel info, Last channel, and a **Simple Mode** switch tile (On/Off as
+  text and as a switch state). Tiles get wider with the text so labels wrap between words.
+- Wide windows (tablet / large landscape): player + card + quick actions on the left, lineup on the right.
 
 ### Player overlays
 
@@ -72,8 +90,16 @@ filter chips. Quick actions (Simple Mode hides Audio and Picture size): Favorite
   "Channels" (slide-in panel), exit full screen.
 - **Channel banner** on every channel change (number, logo, name, LIVE, now/next; the first-run touch hint).
 - **Status**: "Connecting…" / "Trying another source…" / "Loading…" pill; "Paused" pill.
-- **Failure**: plain-language `Labels.failureMessage` + large **Try again** / **Next channel** (`ErrorPanel` in
-  fullscreen, a compact version inline). Network loss recovers automatically (WatchViewModel).
+- **Failure**: plain-language `Labels.failureMessage` + **Try again** / **Next channel** / **Channel list** (fullscreen:
+  stacked large buttons, Channel list opens the slide-in panel; inline: a compact version, Channel list opens the
+  Channels tab). With large text the small inline video only shows "Channel not available" and the countdown; Try again
+  and Channel list then appear in the channel card above Previous / Next. While a channel has failed, tapping the video
+  shows the top/bottom controls but not the previous/pause/next row (it would cover the panel's buttons).
+  Network loss recovers automatically (WatchViewModel).
+- **Simple Mode automatic skip** (WatchViewModel `autoSkipAt`, 6 s, at most 5 in a row): "Going to the next channel in
+  N…" + "Tap to stay" on the video (and the countdown in the mini player on other tabs). **Any touch anywhere in the
+  app** cancels it (`vm.cancelAutoSkip()`, observed at the root in the Initial pointer pass, so the touch still does
+  what it touched).
 - Optional **diagnostics overlay** ("Show playback details on screen"): stream host/path without credentials or query.
 
 ### Fullscreen and orientation (phones)
@@ -124,25 +150,42 @@ LoadFailed (Try again), NoWorkingChannel (Try again / Browse channels → Channe
   All, Favorites (group picker when there are several groups), Recently watched, Categories / Countries / Languages
   pickers with channel counts and search; choosing a filter is also what next/previous goes through (DECISIONS D6).
   `LazyColumn` keyed by channel id; now-playing titles are queried only for the rows on screen. Row: number, logo,
-  name, now playing, favorite star toggle, now-playing bars. Tap = watch (and go to Live TV), long-press (or the
+  name (wraps to 2 lines, 3 at very large text), now playing, favorite star toggle, now-playing bars. A channel that is
+  not working (`isTemporarilyUnavailable`, or the tuned channel whose playback just failed — `LocalFailedChannelId`) is
+  dimmed, labelled "Not working right now" with a warning icon, and never shows the now-playing bars. Tap = watch (and go to Live TV), long-press (or the
   TalkBack action "Channel options") = actions sheet: Watch, favorite, add to favorite groups, channel number (custom
   or automatic), hide, block, channel info. Phone held sideways: search and filters share one row.
 - **Favorites**: groups as chips (+ New group), the selected group in the user's order. Reorder by pressing and
   holding the drag handle, or "Edit order" (Move up / Move down / Remove buttons). Every row also exposes Move up /
   Move down / Remove as TalkBack custom actions, and a spoken "Moved to position n". Optimistic local order, persisted
   through `FavoritesRepository.reorder`. Group management: create, rename, delete (the built-in group cannot be deleted).
-- **Guide**: channel column + horizontally scrolling 30-minute timeline (drag/fling), blocks sized by duration, now
-  line, LIVE marker, reminder bell, sticky titles, "Program information unavailable" rows. Day chips (Today, Tomorrow,
-  two more days), Earlier / Now / Later buttons (accessible alternatives to dragging), the same filter chips. Only
-  visible rows load programmes (`GuideViewModel.setVisibleRows`); the ViewModel's 6-hour window is recentred as you
-  scroll. Tap a live programme = watch; tap a future/past one (or long-press any) = details sheet with Remind me /
-  Cancel reminder. `POST_NOTIFICATIONS` is requested on Android 13+ only at that moment; if refused, a plain
-  explanation is shown and no reminder is set. Programme guide off → a message with "Turn on".
+- **Guide**, two layouts with a **Grid / Agenda** toggle in the header (the choice is kept for the session):
+  - **Grid**: channel column + horizontally scrolling 30-minute timeline (drag/fling), blocks sized by duration, now
+    line, LIVE marker, reminder bell, sticky titles, "Program information unavailable" rows; Earlier / Now / Later
+    buttons (accessible alternatives to dragging). Rows, the channel column (two-line names) and the 30-minute width
+    grow with the text size. Only visible rows load programmes (`GuideViewModel.setVisibleRows`); the ViewModel's 6-hour
+    window is recentred as you scroll. Fixed on the Pixel 6: a long programme that started before the visible time
+    (e.g. 16:00–18:00 at 17:24) was squeezed to the lane width and pushed out of view; blocks now keep their width.
+  - **Agenda** (`GuideAgenda`): one channel's programmes for one day, top to bottom — time range, LIVE / "Ended" /
+    reminder as text, wrapping title and subtitle, and a visible "Details" action (the row opens the details sheet).
+    ◀ / ▶ change the channel, tapping the channel opens a searchable picker. Starts on the playing channel and scrolls
+    to the programme on air. Reads `EpgRepository.observePrograms` for that one channel and day.
+  - **Default layout** (`GuideDefaults.defaultLayout`): Agenda in Simple Mode and when the text scale (system font size ×
+    app text size) is at least 1.3, else Grid.
+  - **Opens** (first time per session, `GuideDefaults.initialFilter`): on Favorites when there are favourites, else on
+    Recently watched when it is not empty, else on the Live TV list; scrolled to the playing channel.
+  - Day chips (Today, Tomorrow, two more days) and the same filter chips. Tap a live programme in the grid = watch; tap
+    a future/past one (or long-press any) = **details sheet** with Remind me / Cancel reminder and Watch. Setting or
+    cancelling a reminder is confirmed **inside the sheet** ("Reminder set for <title>"), not in a snackbar under its
+    scrim. On Android 13+ without the notification permission the sheet first says why it is needed
+    (`reminder_permission_lead_in`) with **Continue** (then the system prompt) / **Not now**; if refused, a plain
+    explanation is shown and no reminder is set. Programme guide off → a message with "Turn on".
 
 ## More / Settings
 
-More: Home, then General, Playback, Channels, Appearance, Accessibility, Touch gestures, Program guide, Parental
-controls, Advanced, About. In Simple Mode with "Hide technical settings", Playback and Advanced are hidden (a note says
+More: a **Simple Mode** switch first ("On — bigger text, fewer menus" / "Off — make TellyBari easier to use"), Home,
+then General, Playback, Channels, Appearance, Accessibility, Touch gestures, Program guide, Parental controls, Advanced,
+About. In Simple Mode with "Hide technical settings", Playback and Advanced are hidden (a note says
 how to show them). Rows wrap their text (Bengali and large fonts never truncate).
 
 | Section | Settings / actions |
@@ -151,11 +194,11 @@ how to show them). Rows wrap their text (Bengali and large fonts never truncate)
 | Playback | Buffering, give-up timeout, automatic retries, picture size, preferred audio language, subtitles on/off + language, video decoding, channel-info duration |
 | Channels | Update now (+ status: updating / last updated / failed), update interval, sort order, hide not-working channels, hidden channels (show again), blocked channels (unblock; needs the PIN when one is set), favorite groups |
 | Appearance | Theme, text size, channel list width (used by the fullscreen panel), animations |
-| Accessibility | Simple Mode, high contrast, reduce motion, large text (replaced by a note in Simple Mode, which includes them), show channel info longer, ask before exiting, hide technical settings (Simple Mode) |
+| Accessibility | Simple Mode, high contrast, reduce motion, large text (in Simple Mode shown on, locked and marked "Included in Simple Mode"), show channel info longer, ask before exiting, hide technical settings (Simple Mode) |
 | Touch gestures | All gestures above; picture-in-picture when leaving the app (only if the device supports PiP) |
 | Program guide | Guide on/off, update now, interval, guide sources, time zone (device or any zone, searchable) |
 | Parental controls | Set PIN (twice), change PIN (current, new, confirm), turn off (current PIN); locked categories (PIN first) |
-| Advanced | Channel lists (M3U) add / enable / remove (built-in IPTV-org cannot be removed), guide sources add / enable / remove, playback details overlay, playback details page (log), back up / restore (Storage Access Framework, user-picked file, 5 MB read limit, nothing uploaded), clear image cache, restore defaults (confirmation) |
+| Advanced | Extra channel lists ("Add your own channel lists (M3U web addresses)"): status per list (Loading… / N channels / Could not be loaded, `Sources.status`), add (an address typed without http(s):// gets https://), enable, delete (asks "Delete this source?", Cancel is the default); turning the built-in IPTV-org list off asks first (Cancel default); guide sources add / enable / delete (same rules), playback details overlay, playback details page (log), back up / restore (Storage Access Framework, user-picked file, 5 MB read limit, nothing uploaded), clear image cache, restore defaults (confirmation) |
 | About | Lockup, tagline, version (from the package), developer riyadm, GPL-3.0, IPTV-org attribution, privacy text, open-source libraries |
 
 Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), layout density, background channel check.
@@ -164,7 +207,11 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
 
 - Every interactive element has text or a content description; toggles expose On/Off, chips and tabs expose
   selection; the zap banner name, errors and search counts are polite live regions; PIN errors are assertive.
-- Touch targets >= 48 dp (chips, icon buttons, rows 56 dp+, quick-action tiles 96 × 80 dp).
+- Touch targets >= 48 dp (chips, icon buttons, rows 56 dp+, quick-action tiles 96 × 80 dp and wider with large text).
+- Large text (system font size 1.3–2.0 and the app's Extra large): buttons (`MobileButton`) and rows (`MobileListItem`)
+  have a minimum height instead of a fixed one and wrap; one-word button labels shrink by at most 30 % rather than break
+  inside the word; sheet titles wrap to 4 lines; dialogs and start-up errors use the same buttons (`MobileErrorPanel`).
+- Long-press actions explain Hide and Block in plain words (`hide_channel_summary`, `block_channel_summary`).
 - Simple Mode: theme gives bigger text / high contrast / reduced motion; the UI shows fewer quick actions, keeps
   controls visible longer and hides technical settings; the lineup starts in Favorites (WatchViewModel).
 - All strings are in `strings.xml` (shared in `:core:ui`, mobile-only in `feature/mobile/src/main/res`) with Bengali
@@ -172,14 +219,35 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
 
 ## Testing (what actually ran)
 
-**JVM unit tests** — `./gradlew :feature:mobile:testDebugUnitTest` (37 tests, all pass): `MobileGeometryTest` (12),
-`GestureMathTest` (11), `GuideMathTest` (8), `ReorderTest` (4), `FormatTest` (2).
+**JVM unit tests** — `./gradlew :feature:mobile:testDebugUnitTest` (53 JVM tests, all pass): `MobileGeometryTest` (12),
+`GestureMathTest` (11), `GuideMathTest` (8), `ListScrollTest` (5), `GuideDefaultsTest` (5), `SourcesTest` (5),
+`ReorderTest` (4), `FormatTest` (2), `AutoSkipTest` (1).
 
-**Robolectric + Roborazzi screenshot tests** — `MobileScreenshotTest` (11, pass, also with `-Proborazzi.verify=true`):
+**Robolectric + Roborazzi screenshot tests** — `MobileScreenshotTest` (38, pass, also with `-Proborazzi.verify=true`):
 the real `MobileApp` (real ViewModels and layout) against a fake `AppGraph` with synthetic "Demo …" channels, at
-411 × 914 dp: Live TV (normal, Simple Mode, Bengali, 1280 × 800 dp tablet landscape), Channels, Favorites, Guide,
-More, Home, start-up loading, no working channel. Baselines in `feature/mobile/src/test/screenshots/`. The video area
-is black (no Media3 in tests); guide data is generated around the real time, so comparisons allow 2 % changed pixels.
+411 × 914 dp: Live TV (normal, Simple Mode, Bengali, 1280 × 800 dp tablet landscape), Channels, Favorites, Guide, More,
+Home, start-up loading, no working channel; **at system font scale 1.3 and 2.0** (`RuntimeEnvironment.setFontScale`):
+Live TV, Live TV Simple Mode, Channels, Favorites, Guide (Agenda by default), Guide grid, More, no working channel,
+Bengali Live TV, tablet landscape, phone landscape Channels and Guide; **at 1.5**: Live TV, Channels, Guide; plus a failed channel in Simple Mode with the
+countdown (1.0 and 2.0), the Agenda at 1.0, Accessibility in Simple Mode, Extra channel lists with the three statuses
+(1.3), and the reminder lead-in and in-sheet confirmation (whole-screen captures, sheets are separate windows).
+Baselines in `feature/mobile/src/test/screenshots/`. The video area is black (no Media3 in tests); guide data is
+generated around the real time, so comparisons allow 2 % changed pixels. Every PNG was looked at.
+
+**Pixel 6, elderly-friendliness pass (debug build `com.riyadm.tellybari.debug`, live IPTV-org data, system font size
+left at 1.0)**: fresh install → first channel 1180 played with the lineup already scrolled to 1180 (1179 above);
+Previous / Next repeatedly (the playing row stays visible; the card no longer shrinks so Next stays put — fixed after
+the first run); a dead channel (1187) → Try again / Next channel / Channel list, card note and dimmed list row without
+bars; Simple Mode switched on from the new switch in More; Try again on the dead channel → "Going to the next channel
+in 4…" / "Tap to stay" → automatic skips 1187 → 1188 → 1189 (both dead), a tap on the video cancelled the countdown on
+1189; relaunch resumed the last channel that played (1184), not the dead one; favourites added → Guide opened on
+Favorites, Agenda (Simple Mode) on the playing channel at the live programme; Grid toggle (found and fixed the vanishing
+long programme); Remind me → lead-in sentence → Continue → system prompt → Allow → "Reminder set for Morning News NOW"
+in the sheet → Cancel reminder → "Reminder cancelled"; Accessibility shows the three "Included in Simple Mode" switches;
+the Simple Mode tile in the quick actions switched Simple Mode off; "Showing: Favorites" on the card; with a failed
+channel a tap on the video shows the controls without the transport row. The debug build was uninstalled afterwards
+(the release build on the phone was not touched). Large system fonts were tested only with Robolectric (the phone's
+font size was not changed).
 
 **Pixel 6 (Android 17 / API 37, gesture navigation), debug build `com.riyadm.tellybari.debug`, live IPTV-org data**:
 first launch (download 11 423 channels → first channel "NBC News NOW" played, first frame 2.4 s); inline controls;
@@ -201,4 +269,8 @@ restored). Every device setting changed for a test was restored afterwards.
 avoid changing the owner's volume); writing/reading an actual backup file; tablets (Robolectric only); Android 8–11
 (the `onUserLeaveHint` PiP path); multi-window; hardware keyboard / D-pad on a phone.
 
-Screenshots from the Pixel 6 (status bar cropped): `docs/screenshots/mobile/`.
+Screenshots from the Pixel 6 (status bar cropped): `docs/screenshots/mobile/`. Taken in the elderly-friendliness pass:
+`02_live_tv` (lineup opened at the playing channel, Previous / Next), `13_guide` (grid on Favorites), `14_guide_program_details`
+(reminder confirmed in the sheet), `18_more` (Simple Mode switch first), `19_settings_accessibility` ("Included in Simple
+Mode"), `25_simple_mode`, `28_live_tv_showing_favorites`, `29_failed_channel`, `30_simple_mode_auto_skip`,
+`31_guide_agenda`, `32_reminder_permission_lead_in`. The others are from the first pass.

@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
 import com.riyadm.tellybari.core.designsystem.theme.Telly
@@ -31,7 +32,6 @@ import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.app.QuickSheet
 import com.riyadm.tellybari.feature.mobile.layout.PlayerMode
 import kotlinx.coroutines.delay
-import androidx.compose.ui.unit.dp
 
 /** False in screenshot tests (no real Media3 player); the video area is then drawn black. */
 val LocalVideoEnabled = staticCompositionLocalOf { true }
@@ -46,6 +46,8 @@ class PlayerActions(
     val openLive: () -> Unit,
     val setPanelOpen: (Boolean) -> Unit,
     val openChannelActions: (Channel) -> Unit,
+    /** Leave the player for the full channel list (Channels tab). */
+    val openChannelList: () -> Unit = {},
 )
 
 /**
@@ -187,8 +189,10 @@ private fun PlayerOverlay(
             PlaybackErrorOverlay(
                 kind = failed.kind,
                 fullscreen = fullscreen,
+                autoSkipAt = state.autoSkipAt,
                 onRetry = { vm.retry() },
                 onNext = { vm.zapNext() },
+                onChannelList = { if (fullscreen) actions.setPanelOpen(true) else actions.openChannelList() },
             )
         }
         AnimatedVisibility(
@@ -207,6 +211,7 @@ private fun PlayerOverlay(
                     actions = actions,
                     onInteraction = touch,
                     onHide = { controlsVisible = false },
+                    failed = failed != null,
                 )
             }
         }

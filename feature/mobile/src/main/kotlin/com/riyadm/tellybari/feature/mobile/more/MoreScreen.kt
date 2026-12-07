@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -97,6 +99,14 @@ private fun MoreRoot(s: SettingsContext) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.lg),
+        )
+        // Simple Mode first, so it can be found without knowing which settings section it is in.
+        SwitchRow(
+            title = stringResource(UiR.string.simple_mode_quick_toggle),
+            summary = stringResource(if (st.simpleMode) UiR.string.simple_mode_quick_on else UiR.string.simple_mode_quick_off),
+            checked = st.simpleMode,
+            onChange = { v -> s.update { it.copy(simpleMode = v) } },
+            leading = { Icon(TellyIcons.Accessibility, contentDescription = null, modifier = Modifier.size(24.dp)) },
         )
         ActionRow(
             stringResource(UiR.string.home_title),
