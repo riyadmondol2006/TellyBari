@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -160,21 +161,33 @@ fun ChannelInfoDialog(
                 icon = TellyIcons.Dialpad,
             )
         }
+        var explained by remember { mutableStateOf<Int?>(null) }
         Row(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
             TellyButton(
                 text = stringResource(R.string.action_hide_channel),
                 onClick = actions.onHide,
                 style = TellyButtonStyle.Secondary,
                 icon = TellyIcons.EyeOff,
+                modifier = Modifier.onFocusChanged { if (it.isFocused) explained = R.string.hide_channel_summary else if (explained == R.string.hide_channel_summary) explained = null },
             )
             TellyButton(
                 text = stringResource(R.string.action_block_channel),
                 onClick = actions.onBlock,
                 style = TellyButtonStyle.Secondary,
                 icon = TellyIcons.Block,
+                modifier = Modifier.onFocusChanged { if (it.isFocused) explained = R.string.block_channel_summary else if (explained == R.string.block_channel_summary) explained = null },
             )
             TellyButton(text = stringResource(R.string.action_close), onClick = onDismiss, style = TellyButtonStyle.Quiet)
         }
+        // What Hide / Block do, for the focused one. Space is kept so the dialog does not change size.
+        Text(
+            text = explained?.let { stringResource(it) }.orEmpty(),
+            style = Telly.type.caption,
+            color = c.textSecondary,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

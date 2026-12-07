@@ -206,7 +206,7 @@ fun TvApp() {
 
         if (goodnight) GoodnightScreen(onDone = exit)
 
-        TvToastHost(toast, Modifier.align(Alignment.TopCenter))
+        TvToastHost(toast, Modifier.align(Alignment.BottomCenter))
     }
 }
 

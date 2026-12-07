@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
@@ -67,6 +68,8 @@ fun TvTextField(
     onSubmit: () -> Unit = {},
     focusRequester: FocusRequester? = null,
     startEditing: Boolean = false,
+    /** Where D-pad Down goes from the field (e.g. a dialog's Save button), instead of the nearest thing below. */
+    downTarget: FocusRequester? = null,
 ) {
     val c = Telly.colors
     val outer = focusRequester ?: remember { FocusRequester() }
@@ -102,7 +105,10 @@ fun TvTextField(
         if (!editing) {
             TellyTvSurface(
                 onClick = { editing = true },
-                modifier = Modifier.fillMaxWidth().focusRequester(outer),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(outer)
+                    .then(if (downTarget != null) Modifier.focusProperties { down = downTarget } else Modifier),
                 variant = TellyFocusVariant.Row,
                 shape = shape,
                 colors = TellySurfaceDefaults.cardColors(),

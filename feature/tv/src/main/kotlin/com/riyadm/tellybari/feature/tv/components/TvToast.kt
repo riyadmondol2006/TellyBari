@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -58,7 +59,10 @@ class TvToastState {
 @Composable
 fun rememberTvToastState(): TvToastState = remember { TvToastState() }
 
-/** Top-centre toast inside the TV safe area. Never takes focus. Announced politely to screen readers. */
+/**
+ * Bottom-centre toast inside the TV safe area, in large type on a solid outlined panel: never over a screen's title,
+ * readable over any video. Never takes focus. Announced politely to screen readers.
+ */
 @Composable
 fun TvToastHost(state: TvToastState, modifier: Modifier = Modifier) {
     val motion = Telly.motion
@@ -74,24 +78,26 @@ fun TvToastHost(state: TvToastState, modifier: Modifier = Modifier) {
     Box(
         modifier
             .fillMaxWidth()
-            .padding(top = Telly.spacing.tvSafeVertical, start = Telly.spacing.tvSafeHorizontal, end = Telly.spacing.tvSafeHorizontal),
-        contentAlignment = Alignment.TopCenter,
+            .padding(bottom = Telly.spacing.tvSafeVertical, start = Telly.spacing.tvSafeHorizontal, end = Telly.spacing.tvSafeHorizontal),
+        contentAlignment = Alignment.BottomCenter,
     ) {
         AnimatedVisibility(
             visible = state.text != null,
-            enter = fadeIn(tween(motion.duration(motion.fast))) + slideInVertically(tween(motion.duration(motion.medium))) { -it / 2 },
-            exit = fadeOut(tween(motion.duration(motion.fast))) + slideOutVertically(tween(motion.duration(motion.fast))) { -it / 2 },
+            enter = fadeIn(tween(motion.duration(motion.fast))) + slideInVertically(tween(motion.duration(motion.medium))) { it / 2 },
+            exit = fadeOut(tween(motion.duration(motion.fast))) + slideOutVertically(tween(motion.duration(motion.fast))) { it / 2 },
         ) {
+            val shape = RoundedCornerShape(Telly.radius.lg)
             Text(
                 text = state.text ?: shown.orEmpty(),
-                style = Telly.type.bodyStrong,
+                style = Telly.type.title,
                 color = c.textPrimary,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .semantics { liveRegion = LiveRegionMode.Polite }
-                    .widthIn(max = 640.dp)
-                    .background(c.surfaceHigh, RoundedCornerShape(Telly.radius.pill))
-                    .padding(horizontal = Telly.spacing.xl, vertical = Telly.spacing.md),
+                    .widthIn(max = 760.dp)
+                    .background(c.surface, shape)
+                    .border(1.dp, c.outlineStrong, shape)
+                    .padding(horizontal = Telly.spacing.xxl, vertical = Telly.spacing.lg),
             )
         }
     }

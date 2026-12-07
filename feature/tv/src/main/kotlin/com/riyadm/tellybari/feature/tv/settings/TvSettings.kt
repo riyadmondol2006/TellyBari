@@ -60,6 +60,7 @@ import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.FavoriteGroup
+import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
@@ -70,6 +71,7 @@ import com.riyadm.tellybari.feature.tv.components.TvToastState
 import com.riyadm.tellybari.feature.tv.components.displayZone
 import com.riyadm.tellybari.feature.tv.components.rememberTimeFormat
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
+import com.riyadm.tellybari.feature.tv.player.diagnosticsRows
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.launch
 import com.riyadm.tellybari.feature.tv.R as TvR
@@ -114,16 +116,23 @@ fun TvSettings(
     val sectionFocus = remember { SettingsSection.entries.associateWith { FocusRequester() } }
     val rightEntry = remember { FocusRequester() }
     val rightGroup = remember { FocusRequester() }
+    // Focus guardian: true while anything on this screen (outside dialogs) has focus.
+    var screenHasFocus by remember { mutableStateOf(false) }
+    var screenHadFocus by remember { mutableStateOf(false) }
+    var rightWasFocused by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { backup.refreshDownloadsBackups() }
 
     val sectionsState = androidx.compose.foundation.lazy.rememberLazyListState()
 
-    /** Back/Left to the section list: bring the selected section into view first (its row may be scrolled away). */
+    /**
+     * Back/Left to the section list: bring the selected section into view first (its row may be scrolled away), keeping
+     * it in the middle rather than jumping it to the top, so the list does not seem to move under the viewer.
+     */
     fun focusSections() {
         if (sectionFocus[section]?.tryRequestFocus() == true) return
         scope.launch {
-            sectionsState.scrollToItem(sections.indexOf(section).coerceAtLeast(0))
+            sectionsState.scrollToItem((sections.indexOf(section) - 2).coerceAtLeast(0))
             repeat(8) {
                 awaitFrame()
                 if (sectionFocus[section]?.tryRequestFocus() == true) return@launch
@@ -166,7 +175,15 @@ fun TvSettings(
     )
 
     TvScreen(title = stringResource(R.string.settings_title), onBack = ::handleBack) {
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl)) {
+        Row(
+            Modifier
+                .fillMaxSize()
+                .onFocusChanged {
+                    screenHasFocus = it.hasFocus
+                    if (it.hasFocus) screenHadFocus = true
+                },
+            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl),
+        ) {
             // Left: sections.
             LazyColumn(
                 state = sectionsState,
@@ -174,6 +191,7 @@ fun TvSettings(
                 modifier = Modifier
                     .width(320.dp)
                     .fillMaxHeight()
+                    .onFocusChanged { if (it.hasFocus) rightWasFocused = false }
                     .onPreviewKeyEvent { e ->
                         val code = e.key.nativeKeyCode
                         if (e.type == KeyEventType.KeyDown && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
@@ -206,7 +224,10 @@ fun TvSettings(
                 Modifier
                     .weight(1f)
                     .fillMaxHeight()
-                    .onFocusChanged { rightHasFocus = it.hasFocus }
+                    .onFocusChanged {
+                        rightHasFocus = it.hasFocus
+                        if (it.hasFocus) rightWasFocused = true
+                    }
                     .focusRequester(rightGroup)
                     .focusRestorer()
                     .onPreviewKeyEvent { e ->
@@ -248,6 +269,7 @@ fun TvSettings(
                         title = stringResource(R.string.settings_hidden_channels),
                         channelsFlow = vm.hiddenChannels,
                         emptyText = stringResource(R.string.settings_none_hidden),
+                        explanation = stringResource(R.string.hide_channel_summary),
                         actionLabel = stringResource(R.string.action_unhide_channel),
                         entry = rightEntry,
                         onAction = { vm.setHidden(it, false) },
@@ -256,6 +278,7 @@ fun TvSettings(
                         title = stringResource(R.string.settings_blocked_channels),
                         channelsFlow = vm.blockedChannels,
                         emptyText = stringResource(R.string.settings_none_blocked),
+                        explanation = stringResource(R.string.block_channel_summary),
                         actionLabel = stringResource(R.string.action_unblock_channel),
                         entry = rightEntry,
                         onAction = { id ->
@@ -320,6 +343,7 @@ fun TvSettings(
                     is SettingsPage.ReorderGroup -> ReorderPage(page.id, browseVm, rightEntry)
                     SettingsPage.Playlists -> {
                         val sources by vm.playlistSources.collectAsStateWithLifecycle()
+                        val refresh by vm.playlistRefresh.collectAsStateWithLifecycle()
                         val on = stringResource(R.string.settings_on)
                         val off = stringResource(R.string.settings_off)
                         val items = listOf<SettingItem>(
@@ -330,7 +354,7 @@ fun TvSettings(
                             SettingItem.Action(
                                 "p${p.id}",
                                 playlistLabel(p),
-                                summary = (if (p.enabled) on else off) + " · " + pluralStringResource(R.plurals.channel_count, p.channelCount, p.channelCount),
+                                summary = listOfNotNull(if (p.enabled) on else off, playlistStatus(p, refresh is RefreshState.Running)).joinToString(" · "),
                                 icon = TellyIcons.Playlist,
                             ) { dialog = SettingsDialogState.Playlist(p) }
                         }
@@ -338,6 +362,7 @@ fun TvSettings(
                     }
                     SettingsPage.EpgSources -> {
                         val sources by vm.epgSources.collectAsStateWithLifecycle()
+                        val epgRefresh by vm.epgRefresh.collectAsStateWithLifecycle()
                         val on = stringResource(R.string.settings_on)
                         val off = stringResource(R.string.settings_off)
                         val fromPlaylist = stringResource(R.string.settings_epg_source_playlist)
@@ -349,7 +374,11 @@ fun TvSettings(
                             SettingItem.Action(
                                 "e${e.id}",
                                 e.url.substringAfter("://").substringBefore('?'),
-                                summary = listOfNotNull(if (e.enabled) on else off, fromPlaylist.takeIf { e.fromPlaylist }).joinToString(" · "),
+                                summary = listOfNotNull(
+                                    if (e.enabled) on else off,
+                                    epgStatus(e, epgRefresh, times),
+                                    fromPlaylist.takeIf { e.fromPlaylist },
+                                ).joinToString(" · "),
                                 icon = TellyIcons.Guide,
                             ) { dialog = SettingsDialogState.Epg(e) }
                         }
@@ -363,6 +392,19 @@ fun TvSettings(
                             }
                         }
                         ItemsPage(stringResource(R.string.settings_parental_categories), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {}, onItemFocused = { lastRightKey = it })
+                    }
+                    SettingsPage.PlaybackDetails -> {
+                        val details by watchVm.diagnostics.collectAsStateWithLifecycle()
+                        val none = stringResource(R.string.diag_none)
+                        ItemsPage(
+                            stringResource(R.string.quick_diagnostics),
+                            diagnosticsRows(details, none).mapIndexed { i, (label, value) -> SettingItem.Info("diag$i", label, value) },
+                            rightEntry,
+                            restoreKey,
+                            onOpen = { _, _ -> },
+                            onOpenChoice = {},
+                            onItemFocused = { lastRightKey = it },
+                        )
                     }
                     SettingsPage.Libraries -> {
                         val license = stringResource(TvR.string.tv_apache_license)
@@ -394,6 +436,23 @@ fun TvSettings(
         repeat(8) {
             awaitFrame()
             if (rightEntry.tryRequestFocus()) return@LaunchedEffect
+        }
+    }
+
+    // Focus guardian: when the focused row disappears (a source was deleted, the PIN rows changed, a list refreshed)
+    // focus must not drop out of the screen — the next key press would then land on an unrelated section. Put it back
+    // in the pane the viewer was using.
+    LaunchedEffect(screenHasFocus, dialog == null) {
+        if (screenHasFocus || !screenHadFocus || dialog != null) return@LaunchedEffect
+        repeat(8) {
+            awaitFrame()
+            if (screenHasFocus) return@LaunchedEffect
+            val ok = if (rightWasFocused) {
+                rightEntry.tryRequestFocus() || sectionFocus.getValue(section).tryRequestFocus()
+            } else {
+                sectionFocus.getValue(section).tryRequestFocus() || rightEntry.tryRequestFocus()
+            }
+            if (ok) return@LaunchedEffect
         }
     }
 
@@ -480,14 +539,16 @@ private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsP
     when (item) {
         is SettingItem.Toggle -> TellyListItem(
             headline = item.title,
-            supporting = item.summary,
-            onClick = { item.onToggle(!item.checked) },
+            supporting = listOfNotNull(item.includedBy, item.summary).joinToString(" · ").ifEmpty { null },
+            supportingMaxLines = SUMMARY_LINES,
+            onClick = { if (item.includedBy == null) item.onToggle(!item.checked) },
             trailing = { OnOffPill(item.checked) },
             modifier = modifier,
         )
         is SettingItem.Choice -> TellyListItem(
             headline = item.title,
             supporting = listOfNotNull(item.value, item.summary).joinToString(" · "),
+            supportingMaxLines = SUMMARY_LINES,
             onClick = onOpenChoice,
             trailing = { Icon(TellyIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(22.dp)) },
             modifier = modifier,
@@ -495,6 +556,7 @@ private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsP
         is SettingItem.Action -> TellyListItem(
             headline = item.title,
             supporting = item.summary,
+            supportingMaxLines = SUMMARY_LINES,
             onClick = item.onClick,
             enabled = item.enabled,
             leading = item.icon?.let { icon -> { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) } },
@@ -503,6 +565,7 @@ private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsP
         is SettingItem.Link -> TellyListItem(
             headline = item.title,
             supporting = item.summary,
+            supportingMaxLines = SUMMARY_LINES,
             onClick = { onOpen(item.page) },
             leading = item.icon?.let { icon -> { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) } },
             trailing = { Icon(TellyIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(22.dp)) },
@@ -567,12 +630,19 @@ private fun ChannelUndoPage(
     title: String,
     channelsFlow: kotlinx.coroutines.flow.StateFlow<List<com.riyadm.tellybari.core.model.Channel>>,
     emptyText: String,
+    explanation: String,
     actionLabel: String,
     entry: FocusRequester,
     onAction: (Long) -> Unit,
 ) {
     val channels by channelsFlow.collectAsStateWithLifecycle()
     PageTitle(title)
+    Text(
+        text = explanation,
+        style = Telly.type.caption,
+        color = Telly.colors.textSecondary,
+        modifier = Modifier.padding(start = Telly.spacing.lg, bottom = Telly.spacing.sm),
+    )
     if (channels.isEmpty()) {
         // Keep a focus target so Back/Left behave and the viewer is not stranded.
         InfoRow(SettingItem.Info("empty", emptyText), Modifier.focusRequester(entry))
@@ -641,3 +711,33 @@ private fun ReorderPage(groupId: Long, browseVm: TvBrowseViewModel, entry: Focus
 }
 
 private const val SECTION_FOLLOW_WINDOW_MS = 700L
+
+/** Setting summaries wrap rather than being cut short at the larger TV caption size. */
+private const val SUMMARY_LINES = 3
+
+/** "Loading…", "1,234 channels" or "Could not be loaded", from what the source itself records. */
+@Composable
+private fun playlistStatus(p: com.riyadm.tellybari.core.model.PlaylistSource, refreshing: Boolean): String? {
+    if (!p.enabled) return null
+    val attempt = p.lastAttemptAt
+    val success = p.lastSuccessAt
+    val failedLast = attempt != null && (success == null || attempt > success)
+    return when {
+        attempt == null || (refreshing && failedLast) -> stringResource(R.string.source_status_loading)
+        failedLast -> stringResource(R.string.source_status_failed)
+        else -> pluralStringResource(R.plurals.channel_count, p.channelCount, p.channelCount)
+    }
+}
+
+/** Guide sources record only their last success: "Last updated …", "Loading…", "Could not be loaded" or "Not updated yet". */
+@Composable
+private fun epgStatus(e: com.riyadm.tellybari.core.model.EpgSource, refresh: RefreshState, times: com.riyadm.tellybari.feature.tv.components.TvTimeFormat): String? {
+    if (!e.enabled) return null
+    val success = e.lastSuccessAt
+    return when {
+        success != null -> stringResource(R.string.settings_refresh_last, times.date(success) + " " + times.time(success))
+        refresh is RefreshState.Running -> stringResource(R.string.source_status_loading)
+        refresh is RefreshState.Done -> stringResource(R.string.source_status_failed)
+        else -> stringResource(R.string.settings_refresh_never)
+    }
+}

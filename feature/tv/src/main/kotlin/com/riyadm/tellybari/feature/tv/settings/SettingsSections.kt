@@ -23,7 +23,6 @@ import com.riyadm.tellybari.core.model.MotionPreference
 import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.RefreshResult
 import com.riyadm.tellybari.core.model.RefreshState
-import com.riyadm.tellybari.core.model.RemoteAction
 import com.riyadm.tellybari.core.model.SidebarWidth
 import com.riyadm.tellybari.core.model.SortMode
 import com.riyadm.tellybari.core.model.StartupBehavior
@@ -38,6 +37,7 @@ import com.riyadm.tellybari.core.ui.text.countryLabel
 import com.riyadm.tellybari.core.ui.text.languageLabel
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
+import com.riyadm.tellybari.feature.tv.components.remoteActionLabel
 import com.riyadm.tellybari.feature.tv.components.TvToastState
 import com.riyadm.tellybari.feature.tv.R as TvR
 
@@ -349,14 +349,14 @@ private fun channelItems(env: SettingsEnv): List<SettingItem> {
             "hidden",
             stringResource(R.string.settings_hidden_channels),
             SettingsPage.HiddenChannels,
-            summary = pluralStringResource(R.plurals.channel_count, hidden.size, hidden.size),
+            summary = pluralStringResource(R.plurals.channel_count, hidden.size, hidden.size) + " · " + stringResource(R.string.hide_channel_summary),
             icon = TellyIcons.EyeOff,
         ),
         SettingItem.Link(
             "blocked",
             stringResource(R.string.settings_blocked_channels),
             SettingsPage.BlockedChannels,
-            summary = pluralStringResource(R.plurals.channel_count, blocked.size, blocked.size),
+            summary = pluralStringResource(R.plurals.channel_count, blocked.size, blocked.size) + " · " + stringResource(R.string.block_channel_summary),
             icon = TellyIcons.Block,
         ),
         SettingItem.Link(
@@ -439,14 +439,23 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
                 vm.update { it.copy(simpleMode = on) }
             },
         )
-        add(SettingItem.Toggle("contrast", stringResource(R.string.settings_high_contrast), s.highContrast) { on -> vm.update { it.copy(highContrast = on) } })
+        // Simple Mode already gives high contrast, reduced motion and larger text: say so instead of a misleading "Off".
+        val included = if (s.simpleMode) stringResource(R.string.included_in_simple_mode) else null
         add(
-            SettingItem.Toggle("reduceMotion", stringResource(R.string.settings_reduced_motion), s.motion == MotionPreference.REDUCED) { on ->
-                vm.update { it.copy(motion = if (on) MotionPreference.REDUCED else MotionPreference.SYSTEM) }
+            SettingItem.Toggle("contrast", stringResource(R.string.settings_high_contrast), s.highContrast || s.simpleMode, includedBy = included) { on ->
+                vm.update { it.copy(highContrast = on) }
             },
         )
         add(
-            SettingItem.Toggle("largeText", stringResource(R.string.settings_large_text), s.textSize != TextSize.DEFAULT) { on ->
+            SettingItem.Toggle(
+                "reduceMotion",
+                stringResource(R.string.settings_reduced_motion),
+                s.motion == MotionPreference.REDUCED || s.simpleMode,
+                includedBy = included,
+            ) { on -> vm.update { it.copy(motion = if (on) MotionPreference.REDUCED else MotionPreference.SYSTEM) } },
+        )
+        add(
+            SettingItem.Toggle("largeText", stringResource(R.string.settings_large_text), s.textSize != TextSize.DEFAULT || s.simpleMode, includedBy = included) { on ->
                 vm.update { it.copy(textSize = if (on) TextSize.LARGE else TextSize.DEFAULT) }
             },
         )
@@ -467,20 +476,6 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
 }
 
 private const val LONG_INFO_SECONDS = 10
-
-@Composable
-private fun remoteActionLabel(a: RemoteAction): String = stringResource(
-    when (a) {
-        RemoteAction.NONE -> R.string.remote_action_none
-        RemoteAction.OPEN_CHANNEL_LIST -> R.string.remote_action_channel_list
-        RemoteAction.OPEN_QUICK_ACTIONS -> R.string.remote_action_quick_actions
-        RemoteAction.TOGGLE_CONTROLS -> R.string.remote_action_controls
-        RemoteAction.OPEN_GUIDE -> R.string.remote_action_guide
-        RemoteAction.OPEN_SETTINGS -> R.string.remote_action_settings
-        RemoteAction.TOGGLE_FAVORITE -> R.string.remote_action_favorite
-        RemoteAction.PREVIOUS_CHANNEL -> R.string.remote_action_previous
-    },
-)
 
 @Composable
 private fun remoteItems(env: SettingsEnv): List<SettingItem> {
@@ -606,8 +601,18 @@ private fun advancedItems(env: SettingsEnv): List<SettingItem> {
     val epg by vm.epgSources.collectAsStateWithLifecycle()
     val backup = env.backup
     return buildList {
-        add(SettingItem.Link("playlists", stringResource(R.string.settings_playlists), SettingsPage.Playlists, summary = playlists.size.toString(), icon = TellyIcons.Playlist))
+        add(
+            SettingItem.Link(
+                "playlists",
+                stringResource(R.string.settings_playlists),
+                SettingsPage.Playlists,
+                summary = stringResource(R.string.settings_playlists_summary) + " · " + playlists.size,
+                icon = TellyIcons.Playlist,
+            ),
+        )
         add(SettingItem.Link("epgSources", stringResource(R.string.settings_epg_sources), SettingsPage.EpgSources, summary = epg.size.toString(), icon = TellyIcons.Guide))
+        // Playback details (moved here from Options) and, separately, whether to keep them on screen.
+        add(SettingItem.Link("playbackDetails", stringResource(R.string.quick_diagnostics), SettingsPage.PlaybackDetails, icon = TellyIcons.Tune))
         add(
             SettingItem.Toggle("diagnostics", stringResource(R.string.settings_diagnostics_overlay), s.showDiagnosticsOverlay) { on ->
                 vm.update { it.copy(showDiagnosticsOverlay = on) }
@@ -618,7 +623,9 @@ private fun advancedItems(env: SettingsEnv): List<SettingItem> {
                 SettingItem.Action(
                     "backup",
                     stringResource(R.string.settings_backup),
-                    summary = if (backup.hasPicker) null else stringResource(TvR.string.tv_backup_to_downloads),
+                    // After a backup, where it went stays written on the row (not only in a toast).
+                    summary = backup.lastSavedTo?.let { stringResource(TvR.string.tv_backup_saved_to, it) }
+                        ?: if (backup.hasPicker) null else stringResource(TvR.string.tv_backup_to_downloads),
                     icon = TellyIcons.Download,
                     onClick = backup::startBackup,
                 ),
