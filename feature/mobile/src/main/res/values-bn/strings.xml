@@ -76,4 +76,19 @@
     <string name="mobile_playlists_note">শুধু বিশ্বাসযোগ্য চ্যানেল তালিকা যোগ করুন। TellyBari কোনো চ্যানেল রাখে না বা যাচাই করে না।</string>
     <string name="mobile_technical_hidden">সহজ মোডে কিছু কারিগরি সেটিংস লুকানো আছে। দেখতে চাইলে সহজ ব্যবহার থেকে \"কারিগরি সেটিংস লুকান\" বন্ধ করুন।</string>
     <string name="mobile_licenses_note">প্রতিটি লাইব্রেরি তার নিজের লাইসেন্সে বিতরণ করা হয়; পূর্ণ লেখা লাইব্রেরিগুলোর সোর্স কোডের সঙ্গে আছে।</string>
+    <!-- Elderly-friendliness review (phone) -->
+    <string name="mobile_previous_short">আগের</string>
+    <string name="mobile_next_short">পরের</string>
+    <string name="mobile_channel_list_button">চ্যানেল তালিকা</string>
+    <string name="mobile_tap_to_stay">থাকতে চাইলে স্ক্রিনে ছুঁয়ে দিন</string>
+    <string name="mobile_guide_view_grid">গ্রিড</string>
+    <string name="mobile_guide_view_agenda">তালিকা</string>
+    <string name="mobile_guide_details">বিস্তারিত</string>
+    <string name="mobile_guide_choose_channel">একটি চ্যানেল বেছে নিন</string>
+    <string name="mobile_guide_ended">শেষ হয়েছে</string>
+    <string name="mobile_guide_no_programs_day">এই দিনের অনুষ্ঠানের তথ্য নেই।</string>
+    <string name="mobile_continue">চালিয়ে যান</string>
+    <string name="mobile_not_now">এখন নয়</string>
+    <string name="mobile_turn_off">বন্ধ করুন</string>
+    <string name="mobile_delete_source_detail">পরের আপডেটের পরে এর চ্যানেল বা অনুষ্ঠানের তথ্য আর থাকবে না।</string>
 </resources>

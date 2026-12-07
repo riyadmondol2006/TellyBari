@@ -84,4 +84,22 @@
     <string name="mobile_playlists_note">Only add channel lists you trust. TellyBari does not host or check any channel.</string>
     <string name="mobile_technical_hidden">Some technical settings are hidden in Simple Mode. Turn off \"Hide technical settings\" in Accessibility to see them.</string>
     <string name="mobile_licenses_note">Each library is distributed under its own licence; the full texts come with the libraries\' source code.</string>
+    <!-- Elderly-friendliness review (phone): Previous/Next, failed channels, guide agenda, plain-language settings -->
+    <!-- Short labels of the large buttons under the player; TalkBack reads "Previous channel" / "Next channel". -->
+    <string name="mobile_previous_short">Previous</string>
+    <string name="mobile_next_short">Next</string>
+    <string name="mobile_channel_list_button">Channel list</string>
+    <!-- Under "Going to the next channel in 5…" on a phone: touching the screen cancels the automatic skip. -->
+    <string name="mobile_tap_to_stay">Tap to stay</string>
+    <string name="mobile_guide_view_grid">Grid</string>
+    <!-- A simple top-to-bottom list of one channel's programmes for one day. -->
+    <string name="mobile_guide_view_agenda">Agenda</string>
+    <string name="mobile_guide_details">Details</string>
+    <string name="mobile_guide_choose_channel">Choose a channel</string>
+    <string name="mobile_guide_ended">Ended</string>
+    <string name="mobile_guide_no_programs_day">No program information for this day.</string>
+    <string name="mobile_continue">Continue</string>
+    <string name="mobile_not_now">Not now</string>
+    <string name="mobile_turn_off">Turn off</string>
+    <string name="mobile_delete_source_detail">Its channels or guide information disappear after the next update.</string>
 </resources>
