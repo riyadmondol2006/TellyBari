@@ -56,13 +56,21 @@ class DefaultChannelRepository(
      * query observes the channels table.
      */
     private fun unavailabilityExpiries(): Flow<Long> = channelFlow {
-        send(clock.nowMillis())
+        var evaluatedAt = clock.nowMillis()
+        send(evaluatedAt)
         dao.observeUnavailableUntil().distinctUntilChanged().collectLatest { untils ->
             while (true) {
                 val now = clock.nowMillis()
+                // An unavailability that ended after the lineup was last evaluated (for example while this list was
+                // on its way, or while the device was busy) must bring the channel back now, not never.
+                if (untils.any { it in (evaluatedAt + 1)..now }) {
+                    evaluatedAt = now
+                    send(now)
+                }
                 val next = untils.filter { it > now }.minOrNull() ?: break
                 delay((next - now + EXPIRY_SLACK_MILLIS).coerceAtMost(MAX_EXPIRY_WAIT_MILLIS))
-                send(clock.nowMillis())
+                evaluatedAt = clock.nowMillis()
+                send(evaluatedAt)
             }
         }
     }
