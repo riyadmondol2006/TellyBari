@@ -55,14 +55,15 @@ class PlaylistRefreshTest {
         assertEquals("Arirang TV", arirang.name)
         assertEquals(2, arirang.streamCount)
         assertEquals("KR", arirang.countryCode)
-        assertEquals(listOf("general", "news"), arirang.categories)
+        // The built-in list's categories are curated (D42): "General;News" folds to News.
+        assertEquals(listOf("news"), arirang.categories)
         assertEquals("1080p", arirang.qualityLabel)
         val somoy = lineup[2]
         assertEquals("সময় টিভি", somoy.name)
         assertTrue(somoy.isGeoBlocked)
         assertTrue(lineup[3].isNot24x7)
         val mystery = lineup[4]
-        assertEquals(emptyList<String>(), mystery.categories)
+        assertEquals(listOf("general"), mystery.categories)
         assertNull(mystery.countryCode)
 
         val streams = env.channels.getStreams(arirang.id)

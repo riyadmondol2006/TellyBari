@@ -6,6 +6,7 @@
     <string name="mobile_channel_list_close">চ্যানেল তালিকা বন্ধ করুন</string>
     <string name="mobile_choose_channel">দেখা শুরু করতে একটি চ্যানেল বেছে নিন</string>
     <string name="mobile_pip_unavailable">ফোনের সেটিংসে TellyBari-এর জন্য ছবির ভেতরে ছবি বন্ধ করা আছে।</string>
+    <string name="mobile_zap_list_now">এখন থেকে চ্যানেল বদলাবে এই তালিকায়: %1$s</string>
     <string name="mobile_brightness">উজ্জ্বলতা %1$d%%</string>
     <string name="mobile_volume">শব্দ %1$d%%</string>
     <string name="mobile_full_guide">পুরো অনুষ্ঠানসূচি খুলুন</string>

@@ -10,6 +10,7 @@ import com.riyadm.tellybari.core.data.epg.DefaultEpgRepository
 import com.riyadm.tellybari.core.data.net.DownloadLimits
 import com.riyadm.tellybari.core.data.net.HttpClients
 import com.riyadm.tellybari.core.data.net.MetadataDownloader
+import com.riyadm.tellybari.core.data.playlist.CuratedCategories
 import com.riyadm.tellybari.core.data.playlist.DefaultPlaylistRepository
 import com.riyadm.tellybari.core.data.playlist.LanguageEnricher
 import com.riyadm.tellybari.core.data.playlist.PlaylistConfig
@@ -128,10 +129,13 @@ class TestEnv(
     startMillis: Long = Instant.parse("2026-12-06T01:00:00Z").toEpochMilli(),
     playlistConfig: PlaylistConfig = PlaylistConfig(),
     withLanguages: Boolean = false,
+    curatedCategories: CuratedCategories = CuratedCategories.foldOnly(),
+    /** Reuse another environment's database (an app upgrade over existing data). */
+    existingDb: TellyBariDatabase? = null,
 ) : Closeable {
     val context: Context = ApplicationProvider.getApplicationContext()
     val clock = FakeClock(startMillis)
-    val db: TellyBariDatabase = TellyBariDatabase.inMemory(context)
+    val db: TellyBariDatabase = existingDb ?: TellyBariDatabase.inMemory(context)
     val settings = FakeSettingsRepository()
     val scheduler = FakeScheduler()
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -150,6 +154,7 @@ class TestEnv(
         // Tests call the enricher directly; an automatic run would race for queued mock responses.
         languageEnricher = null,
         deviceCountry = { numberingCountry },
+        curatedCategories = curatedCategories,
     )
     val channels = DefaultChannelRepository(db, settings, clock, deviceCountry = { deviceCountry })
     var deviceCountry: String? = "US"

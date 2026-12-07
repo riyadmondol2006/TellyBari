@@ -551,6 +551,7 @@ private fun SidebarHost(
         if (restore) player.sidebarFocusedChannelId ?: playingId else playingId
     }
     val startInFilters = remember { player.sidebarStartInFilters.also { player.sidebarStartInFilters = false } }
+    val returnFromSearch = remember { player.sidebarReturnFromSearch.also { player.sidebarReturnFromSearch = null } }
     ChannelSidebar(
         data = SidebarData(
             lineup = lineup,
@@ -562,6 +563,7 @@ private fun SidebarHost(
             nowPlaying = nowPlaying,
             playingChannelId = playingId,
             playingFailed = playingFailed,
+            showCategories = settings.showCategories,
         ),
         screenWidth = screenWidth,
         // Simple Mode's and Extra large's larger type need a wider list to keep names readable.
@@ -581,9 +583,13 @@ private fun SidebarHost(
             }
             vm.toggleFavorite(ch)
         },
-        onSearch = onSearch,
+        onSearch = { origin ->
+            player.sidebarReturnFromSearch = origin
+            onSearch()
+        },
         onFocusedChannel = { player.sidebarFocusedChannelId = it },
         onVisibleChannelsChanged = { visibleIds = it },
+        returnFromSearch = returnFromSearch,
     )
 }
 
@@ -652,6 +658,7 @@ private fun ChannelInfoHost(
     val resources = LocalResources.current
     val state by vm.state.collectAsStateWithLifecycle()
     val groups by vm.favoriteGroups.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val channel = state.channel?.takeIf { it.id == channelId }
     if (channel == null) {
         LaunchedEffect(Unit) { onDismiss() }
@@ -664,6 +671,7 @@ private fun ChannelInfoHost(
         favoriteGroups = groups,
         memberOf = memberOf,
         onDismiss = onDismiss,
+        showCategories = settings.showCategories,
         actions = ChannelInfoActions(
             onToggleFavorite = {
                 player.favoriteUndo = FavoriteUndo.PRESS_OK

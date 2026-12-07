@@ -3,6 +3,7 @@ package com.riyadm.tellybari.core.data.playlist
 import androidx.room.withTransaction
 import com.riyadm.tellybari.core.data.Clock
 import com.riyadm.tellybari.core.data.DataLog
+import com.riyadm.tellybari.core.data.db.MetaEntity
 import com.riyadm.tellybari.core.data.db.PlaylistSourceEntity
 import com.riyadm.tellybari.core.data.db.TellyBariDatabase
 import com.riyadm.tellybari.core.data.net.DownloadLimits
@@ -17,6 +18,7 @@ import com.riyadm.tellybari.core.model.RefreshResult
 import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.model.SettingsRepository
 import com.riyadm.tellybari.core.parsing.AssembledPlaylist
+import com.riyadm.tellybari.core.parsing.CategoryTaxonomy
 import com.riyadm.tellybari.core.parsing.Countries
 import com.riyadm.tellybari.core.parsing.M3uLimits
 import com.riyadm.tellybari.core.parsing.M3uParseResult
@@ -57,6 +59,8 @@ class DefaultPlaylistRepository(
     /** Called (in [appScope]) after a refresh stored new data, e.g. to refresh the guide. */
     private val onPlaylistsUpdated: suspend () -> Unit = {},
     private val deviceCountry: () -> String? = { java.util.Locale.getDefault().country },
+    /** Curated categories for the built-in IPTV-org list (D42); user-added lists keep their own group titles. */
+    private val curatedCategories: CuratedCategories = CuratedCategories.foldOnly(),
 ) : PlaylistRepository {
 
     private val merger = PlaylistMerger(
@@ -115,10 +119,15 @@ class DefaultPlaylistRepository(
     private suspend fun refreshSource(source: PlaylistSourceEntity, force: Boolean, progress: (Float) -> Unit): RefreshResult {
         val started = clock.nowMillis()
         progress(0f)
+        val curated = if (source.isBuiltIn) curatedCategories.load() else null
+        // Imported with other curated categories (or before there were any): download and merge again in full, even
+        // when IPTV-org's file did not change, so existing installs get the new categories with the next refresh.
+        val categoriesOutdated = curated != null && db.metaDao().get(KEY_CATEGORIES_VERSION) != curated.version
+        val revalidate = force || categoriesOutdated || source.channelCount == 0
         val outcome = downloader.download(
             url = source.url,
-            etag = source.etag.takeUnless { force || source.channelCount == 0 },
-            lastModified = source.lastModified.takeUnless { force || source.channelCount == 0 },
+            etag = source.etag.takeUnless { revalidate },
+            lastModified = source.lastModified.takeUnless { revalidate },
             limits = config.download,
             onProgress = { read, total -> if (total > 0) progress((read.toFloat() / total * 0.7f).coerceAtMost(0.7f)) },
         ) { input ->
@@ -158,10 +167,19 @@ class DefaultPlaylistRepository(
                     sourceDao.markPlaylistAttempt(source.id, started, RefreshFailure.INVALID_CONTENT.name)
                     return RefreshResult.Failed(RefreshFailure.INVALID_CONTENT, failure)
                 }
-                val unchanged = !force && outcome.sha256 == source.contentSha256 && previous > 0
+                val unchanged = !force && !categoriesOutdated && outcome.sha256 == source.contentSha256 && previous > 0
                 if (!unchanged) {
                     progress(0.8f)
-                    merger.merge(source.id, parsed.playlist.channels, parsed.result.header.epgUrls, clock.nowMillis())
+                    val channels = if (curated == null) {
+                        parsed.playlist.channels
+                    } else {
+                        if (categoriesOutdated) keepParentalLocksOnFoldedCategories()
+                        parsed.playlist.channels.map { it.copy(categories = curated.overrides.categoriesFor(it.key, it.categories)) }
+                    }
+                    db.withTransaction {
+                        merger.merge(source.id, channels, parsed.result.header.epgUrls, clock.nowMillis())
+                        if (curated != null) db.metaDao().put(MetaEntity(KEY_CATEGORIES_VERSION, curated.version))
+                    }
                 }
                 val current = sourceDao.playlist(source.id) ?: source
                 sourceDao.updatePlaylist(
@@ -240,13 +258,33 @@ class DefaultPlaylistRepository(
         scheduler.schedulePlaylistRefresh(settings.settings.value.playlistRefreshHours)
     }
 
-    /** True when the built-in (or every enabled) playlist was never imported or is older than the refresh interval. */
+    /**
+     * True when an enabled playlist was never imported or is older than the refresh interval, or when the built-in list
+     * was imported with other curated categories than this version of the app has (it is then imported again in full).
+     */
     suspend fun isStale(): Boolean {
         val intervalMs = settings.settings.value.playlistRefreshHours * 3_600_000L
         val now = clock.nowMillis()
-        return db.sourceDao().playlists().filter { it.enabled }.any { s ->
+        val enabled = db.sourceDao().playlists().filter { it.enabled }
+        val old = enabled.any { s ->
             val last = s.lastSuccessAt
             last == null || s.channelCount == 0 || now - last >= intervalMs || last > now
+        }
+        return old || (enabled.any { it.isBuiltIn } && categoriesOutdated())
+    }
+
+    /** The built-in list's stored categories were made with another version of the curated categories. */
+    suspend fun categoriesOutdated(): Boolean = db.metaDao().get(KEY_CATEGORIES_VERSION) != curatedCategories.load().version
+
+    /**
+     * Parental controls lock categories by id. Ids that the curated categories fold away (e.g. "animation" -> "kids")
+     * would stop matching the built-in channels, silently unlocking them, so their curated id is locked as well. A lock
+     * is never removed: a parent who locked "comedy" now also locks "entertainment", which contains those channels.
+     */
+    private suspend fun keepParentalLocksOnFoldedCategories() {
+        settings.update { s ->
+            val added = s.restrictedCategories.mapNotNull { CategoryTaxonomy.foldOne(it) }.toSet() - s.restrictedCategories
+            if (added.isEmpty()) s else s.copy(restrictedCategories = s.restrictedCategories + added)
         }
     }
 
@@ -263,5 +301,6 @@ class DefaultPlaylistRepository(
 
     private companion object {
         const val MAX_NAME_LENGTH = 100
+        const val KEY_CATEGORIES_VERSION = "categories.version"
     }
 }

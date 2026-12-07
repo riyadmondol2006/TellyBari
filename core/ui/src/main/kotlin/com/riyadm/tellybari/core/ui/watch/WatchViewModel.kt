@@ -34,6 +34,7 @@ import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.core.ui.AppGraph
 import com.riyadm.tellybari.core.ui.ParentalPin
 import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.browse.CategoryLists
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel as EventChannel
 import kotlinx.coroutines.delay
@@ -112,7 +113,10 @@ class WatchViewModel(
             .flatMapLatest { (needed, sort) -> if (needed) channels.observeLineup(ChannelFilter.All, sort) else flowOf(null) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val categories: StateFlow<List<Facet>> = channels.observeCategories().stateInLazily(emptyList())
+    /** Category lists in display order; empty while categories are off (D42), so no UI offers one. */
+    val categories: StateFlow<List<Facet>> = settings.map { it.showCategories }.distinctUntilChanged()
+        .flatMapLatest { on -> if (on) channels.observeCategories().map(CategoryLists::order) else flowOf(emptyList()) }
+        .stateInLazily(emptyList())
     val countries: StateFlow<List<Facet>> = channels.observeCountries().stateInLazily(emptyList())
     val languages: StateFlow<List<Facet>> = channels.observeLanguages().stateInLazily(emptyList())
     val favoriteGroups: StateFlow<List<FavoriteGroup>> = favorites.observeGroups().stateInLazily(emptyList())
@@ -174,6 +178,7 @@ class WatchViewModel(
         observeNetworkFailures()
         observeAutoSkip()
         observeSimpleModeToggle()
+        observeCategoriesSetting()
         observeZapList()
         startupJob = viewModelScope.launch { runStartup() }
     }
@@ -526,7 +531,9 @@ class WatchViewModel(
         applyLineupFilter(filter)
     }
 
-    private fun applyLineupFilter(filter: ChannelFilter) {
+    private fun applyLineupFilter(wanted: ChannelFilter) {
+        // A category list (from a restored screen, say) is never used while categories are off (D42).
+        val filter = CategoryLists.usable(wanted, settings.value.showCategories)
         if (filter != lineupFilter.value) allChannelsNoticeFor = null
         lineupFilter.value = filter
         _state.update { it.copy(lineupFilter = filter) }
@@ -779,6 +786,23 @@ class WatchViewModel(
                     val before = filterBeforeSimpleMode
                     filterBeforeSimpleMode = null
                     if (before != null && lineupFilter.value == myFavorites) applyLineupFilter(before)
+                }
+            }
+        }
+    }
+
+    /**
+     * Turning "Channel categories" off while Up/Down go through a category list puts them on all channels and says so
+     * once (D42); a category list remembered for when Simple Mode is turned off becomes all channels too.
+     */
+    private fun observeCategoriesSetting() {
+        viewModelScope.launch {
+            settings.map { it.showCategories }.distinctUntilChanged().collect { on ->
+                if (on) return@collect
+                if (filterBeforeSimpleMode is ChannelFilter.Category) filterBeforeSimpleMode = ChannelFilter.All
+                if (lineupFilter.value is ChannelFilter.Category) {
+                    applyLineupFilter(ChannelFilter.All)
+                    _events.trySend(WatchEvent.Message(R.string.categories_off_all_channels))
                 }
             }
         }

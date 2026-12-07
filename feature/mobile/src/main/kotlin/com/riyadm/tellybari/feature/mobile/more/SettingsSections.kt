@@ -371,6 +371,13 @@ fun ChannelsSettings(s: SettingsContext) {
             selected = st.sortMode,
             onSelect = { v -> s.update { it.copy(sortMode = v) } },
         )
+        // Off by default (D42): category chips, Home's "Browse by category" and channel info's categories only when on.
+        SwitchRow(
+            title = stringResource(UiR.string.settings_show_categories),
+            summary = stringResource(UiR.string.settings_show_categories_summary),
+            checked = st.showCategories,
+            onChange = { v -> s.update { it.copy(showCategories = v) } },
+        )
         SwitchRow(
             title = stringResource(UiR.string.settings_hide_unavailable),
             summary = stringResource(UiR.string.settings_hide_unavailable_summary),

@@ -50,6 +50,24 @@ shown in the app (AGENTS.md rule 6).
   open on the playing channel; on TV they now step ~6 times a second (not re-measured on the emulator yet).
 - **Physical Android TV hardware, Android 8–12 and TalkBack** have not been tested at all (TEST_REPORT.md §7).
 
+## Channel categories (D42)
+- **Off by default.** Settings › Channels › "Channel categories" turns on the category lists (TV and phone).
+- **The curated categories are an informed best effort** made with Claude Haiku agents from each channel's name, country
+  and IPTV-org's hint — not data from the broadcasters. Some channels will be in a debatable category (a general
+  broadcaster's news-heavy schedule, a "Black Family Sitcoms" FAST channel …). Corrections need a new
+  `channel_categories.tsv` (tools/categories/README.md).
+- **Channels IPTV-org adds after 2026-12-07** get only the folded IPTV-org categories (most often "General") until the
+  file is regenerated.
+- **Unknown IPTV-org ids are dropped** by the fold, exactly as in merge.py. `index.m3u` has none today (the import on the
+  emulator on 2026-12-08 had 29 ids, all of them among the 16 or in the fold table), so a parental lock on an id outside
+  the 16 matches only user-added playlists. A new IPTV-org id would turn into "General" until the fold learns it.
+- **Parental controls › Locked categories** lists every category of every list, whether "Channel categories" is on or
+  off. A lock on an IPTV-org id that the fold replaces also locks its curated id after the update (e.g. "animation" adds
+  "kids"; "public" adds "general", which is a large list) — nothing is ever unlocked by the change.
+- **First start after an update with new categories** downloads and imports the built-in list again (~10 s after start,
+  in the background; seen on the emulator going from 1.0.181 to this build).
+- Search finds channels by their curated category words ("news") whether or not the lists are shown.
+
 ## TV interface (`:feature:tv`)
 
 ### Not shown on TV
@@ -115,8 +133,10 @@ shown in the app (AGENTS.md rule 6).
   the last row (Settings) focused, the first row stays partly hidden under the title (faded): showing it in full would
   put the focused row into the screen's safe area. On Home the "Continue watching" card grows with the text and is taller
   than the tiles beside it.
-- **Back from Search** opened from the channel list's search bar returns to the list on the channel that was focused
-  (seen on the emulator in the TV review 4 run); Back again reaches the search bar, and Back there closes the list.
+- **Back from Search** opened from the channel list returns to the control that opened it: the search bar, or the Lists
+  column's "Search channels" (fixed 2026-12-08, seen on the emulator; before, it returned to a channel row). While the
+  keyboard is open, leaving Search takes three Back presses: the first closes the keyboard (Android), the second leaves
+  the text field, the third closes Search (seen on the emulator; TvSearch was not changed).
 - **Up/Down through all channels (D31):** while the Up/Down list cannot be used (fewer than two channels, or none
   known to work) Up/Down and the automatic skip go through all channels and say so once per list. Whether a favourite
   works again is known from the database's "not working right now" mark; the Favorites list re-reads it whenever the
@@ -132,8 +152,7 @@ shown in the app (AGENTS.md rule 6).
   keyboard; real remotes repeat at different rates (not tested on hardware).
 - **Phone (owned by the phone UI), TV review 4:** the shared `text_default` now reads "Normal"; the clearer Bengali
   update wording ("নতুন কোনো হালনাগাদ নেই", "আপনার TellyBari সর্বশেষ সংস্করণ") is shared and shows on phones too. The
-  phone does not use `WatchViewModel.tuneFromList` yet (its guide still makes the picked list the lineup) and its
-  text-size controls are unchanged.
+  phone's text-size controls are unchanged. (Since 2026-12-08 the phone guide uses `WatchViewModel.tuneFromList`.)
 - **Phone (owned by the phone UI):** the shared `settings_simple_mode_summary` ("… and favorites first") no longer
   describes Simple Mode exactly; TV uses the new shared `settings_simple_mode_summary_zapping`, which the phone can
   adopt. The phone's section is still called "Accessibility" (`settings_section_accessibility`); the plain name is the

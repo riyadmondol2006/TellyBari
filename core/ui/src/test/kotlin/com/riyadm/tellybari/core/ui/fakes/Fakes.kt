@@ -18,8 +18,10 @@ import com.riyadm.tellybari.core.model.NowNext
 import com.riyadm.tellybari.core.model.PlaylistRepository
 import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.Program
+import com.riyadm.tellybari.core.model.ProgramReminder
 import com.riyadm.tellybari.core.model.RefreshResult
 import com.riyadm.tellybari.core.model.RefreshState
+import com.riyadm.tellybari.core.model.ReminderRepository
 import com.riyadm.tellybari.core.model.SettingsRepository
 import com.riyadm.tellybari.core.model.SortMode
 import com.riyadm.tellybari.core.model.StreamSource
@@ -76,7 +78,9 @@ class FakeChannels(private val store: FakeStore) : ChannelRepository {
     override suspend fun getStreams(channelId: Long) =
         listOf(StreamSource(id = channelId * 10, channelId = channelId, url = "https://example.invalid/$channelId.m3u8"))
 
-    override fun observeCategories(): Flow<List<Facet>> = flowOf(emptyList())
+    override fun observeCategories(): Flow<List<Facet>> = store.channels.map { list ->
+        list.flatMap { it.categories }.groupingBy { it }.eachCount().map { (id, n) -> Facet(id, n) }.sortedByDescending { it.count }
+    }
     override fun observeCountries(): Flow<List<Facet>> = flowOf(emptyList())
     override fun observeLanguages(): Flow<List<Facet>> = flowOf(emptyList())
     override fun observeHiddenChannels(): Flow<List<Channel>> = flowOf(emptyList())
@@ -216,3 +220,8 @@ class FakePlayback : PlaybackController {
     override fun release() = Unit
 }
 
+class FakeReminders : ReminderRepository {
+    override fun observeReminders(): Flow<List<ProgramReminder>> = flowOf(emptyList())
+    override suspend fun setReminder(program: Program, channel: Channel) = Unit
+    override suspend fun cancelReminder(programId: Long) = Unit
+}

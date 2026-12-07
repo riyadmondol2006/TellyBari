@@ -8,6 +8,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
 import com.riyadm.tellybari.core.playback.PlaybackState
+import com.riyadm.tellybari.feature.tv.sidebar.SidebarSearchOrigin
 
 /** Panels that can be open over live video. At most one at a time. */
 enum class PlayerOverlay { NONE, CONTROLS, SIDEBAR, QUICK_ACTIONS }
@@ -64,6 +65,9 @@ class TvPlayerState {
     /** Open the sidebar straight into the filter column (e.g. from "Browse channels"). */
     var sidebarStartInFilters by mutableStateOf(false)
 
+    /** Search was opened from the channel list: when it closes with Back, the list focuses the control that opened it. */
+    var sidebarReturnFromSearch: SidebarSearchOrigin? = null
+
     // Focus memory (restored when an overlay is shown again).
     var sidebarFocusedChannelId: Long? = null
     var sidebarLastChannelSeen: Long? = null
@@ -98,6 +102,7 @@ class TvPlayerState {
 
     fun closeOverlays() {
         overlay = PlayerOverlay.NONE
+        sidebarReturnFromSearch = null
     }
 
     companion object {

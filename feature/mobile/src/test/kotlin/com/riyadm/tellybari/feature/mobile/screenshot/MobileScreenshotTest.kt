@@ -299,7 +299,7 @@ class MobileScreenshotTest : ScreenshotHarness() {
         // Not vacuous: Android itself writes %d in Bengali digits here (the cause of the problem).
         val resources = RuntimeEnvironment.getApplication().resources
         assertTrue(resources.getString(UiR.string.program_minutes_left, 36).contains('৩'))
-        launch(graph())
+        launch(graph(settings = Deterministic.copy(showCategories = true))) // the category picker's counts
         assertNoBengaliDigits()
         clickRow("স্লিপ টাইমার")
         assertNoBengaliDigits()

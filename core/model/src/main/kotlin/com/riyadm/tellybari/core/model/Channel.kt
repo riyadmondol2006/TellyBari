@@ -106,7 +106,22 @@ object KnownCategories {
     const val DOCUMENTARY = "documentary"
     const val EDUCATION = "education"
     const val RELIGIOUS = "religious"
+    const val SERIES = "series"
+    const val LIFESTYLE = "lifestyle"
+    const val BUSINESS = "business"
+    const val SHOP = "shop"
+    const val LEGISLATIVE = "legislative"
+    const val WEATHER = "weather"
 
-    /** Display order for the browse screens. */
+    /** Display order for the browse screens. Superseded by [displayOrder] (no longer used by the app). */
     val featured = listOf(GENERAL, NEWS, SPORTS, MOVIES, ENTERTAINMENT, MUSIC, KIDS, DOCUMENTARY, EDUCATION, RELIGIOUS)
+
+    /**
+     * TellyBari's 16 curated categories (DECISIONS D42) in the order lists show them, "General" last. The built-in
+     * IPTV-org channels carry only these ids; user-added playlists may carry any id after them.
+     */
+    val displayOrder = listOf(
+        NEWS, SPORTS, MOVIES, SERIES, ENTERTAINMENT, KIDS, MUSIC, DOCUMENTARY, LIFESTYLE, EDUCATION, RELIGIOUS, BUSINESS,
+        SHOP, LEGISLATIVE, WEATHER, GENERAL,
+    )
 }

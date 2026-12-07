@@ -480,10 +480,10 @@ fun GuideScreen(
                                 rowHeight = rowHeight,
                                 channelColumn = channelColumn,
                                 fmt = fmt,
-                                onChannel = { nav.watch(channel, g.filter) },
+                                onChannel = { nav.watchFromGuide(channel, g.filter) },
                                 onChannelLong = { nav.openChannelActions(channel) },
                                 onProgram = { p ->
-                                    if (p.isLiveAt(System.currentTimeMillis())) nav.watch(channel, g.filter) else details = p to channel
+                                    if (p.isLiveAt(System.currentTimeMillis())) nav.watchFromGuide(channel, g.filter) else details = p to channel
                                 },
                                 onProgramLong = { p -> details = p to channel },
                             )
@@ -503,7 +503,7 @@ fun GuideScreen(
             zone = g.zone,
             onWatch = {
                 details = null
-                nav.watch(channel, g.filter)
+                nav.watchFromGuide(channel, g.filter)
             },
             onToggleReminder = { guideVm.toggleReminder(program, channel) },
             onDismiss = { details = null },

@@ -208,7 +208,9 @@ LoadFailed (Try again), NoWorkingChannel (Try again / Browse channels → Channe
 - **Channels**: search as you type (`SearchViewModel`, debounced; at most 200 results), the lineup filter chips —
   All channels, Favorites (group picker when there are several groups), Recently watched, Categories / Countries /
   Languages pickers with channel counts and search; choosing a filter is also what next/previous goes through
-  (DECISIONS D6). Every chip row (Live TV, Channels, Guide, the fullscreen panel) fades out at an edge while more can be
+  (DECISIONS D6). The Categories chip and picker exist only while Settings › Channels › *Channel categories* is on (off
+  by default, D42; the 16 curated categories in display order, General last, then any other id of a user's list); the
+  same goes for Home's "Browse by category" and the categories line of channel info. Every chip row (Live TV, Channels, Guide, the fullscreen panel) fades out at an edge while more can be
   scrolled to that side and is cut through a chip: the first chip says **"All"** instead of "All channels" when the long
   label would leave only a sliver of the next chip (or a whole chip ending at the edge) and the short one cuts more
   clearly (`RowPeek.cutScore` / `preferShortFirst`, from the measured chip widths; at 2.0 on the 411 dp phone it is
@@ -246,6 +248,10 @@ LoadFailed (Try again), NoWorkingChannel (Try again / Browse channels → Channe
     app text size) is at least 1.3, else Grid.
   - **Opens** (first time per session, `GuideDefaults.initialFilter`): on Favorites when there are favourites, else on
     Recently watched when it is not empty, else on the Live TV list; scrolled to the playing channel.
+  - **Watching from the guide** keeps the list that swipes and Previous / Next go through when that list has the
+    channel (or is All channels); otherwise it follows the guide's list and a snackbar says "Changing channels now goes
+    through: …" (`WatchViewModel.tuneFromList` via `MobileNav.watchFromGuide`, the TV rule of D39; before 2026-12-08
+    the guide's list always became that list).
   - Day chips (Today, Tomorrow, two more days with the full weekday name) and the same filter chips. The days (in the
     grid preceded by Earlier / Now / Later) **wrap onto a second line** instead of scrolling off the screen (review 4:
     "Wec" for Wednesday at 2.0, and "Tomor" beside the time buttons even at 1.0); they have no calendar icon, so more fit
@@ -268,7 +274,7 @@ how to show them). Rows wrap their text (Bengali and large fonts never truncate)
 | --- | --- |
 | General | App language (System / English / বাংলা, applied by MainActivity), preferred country, preferred channel language, when TellyBari opens (+ channel picker for "chosen channel" / "chosen favorite"), which list next/previous goes through |
 | Playback | Buffering, give-up timeout, automatic retries, picture size, preferred audio language, subtitles on/off + language, video decoding, channel-info duration |
-| Channels | Update now (+ status: updating / last updated / failed), update interval, sort order, hide not-working channels, hidden channels (show again), blocked channels (unblock; needs the PIN when one is set), favorite groups |
+| Channels | Update now (+ status: updating / last updated / failed), update interval, sort order, **Channel categories** ("Show lists such as News, Sports and Movies", off by default, D42), hide not-working channels, hidden channels (show again), blocked channels (unblock; needs the PIN when one is set), favorite groups |
 | Appearance | Theme, text size, channel list width (used by the fullscreen panel), animations |
 | Accessibility | Simple Mode, high contrast, reduce motion, large text (in Simple Mode shown on, locked and marked "Included in Simple Mode"), show channel info longer, ask before exiting, hide technical settings (Simple Mode) |
 | Touch gestures | All gestures above; picture-in-picture when leaving the app (only if the device supports PiP) |
@@ -318,6 +324,15 @@ Not shown on mobile (see KNOWN_ISSUES.md): Remote control section (TV only), lay
   "Channel n" / "n percent watched" (`:core:designsystem`).
 
 ## Testing (what actually ran)
+
+**Channel categories and the guide rule (2026-12-08, Robolectric only — not run on a phone):** `CategoriesPhoneTest`
+(5): with the switch off (default) Home has "Browse by country" but no "Browse by category", Channels and Live TV have no
+Categories chip and channel info no Categories line; with it on, all three are there and the picker
+(`category_picker_phone`) lists News, Sports, Movies, Entertainment, Kids, Music, Documentary, Parliament & government,
+Weather, then the demo list's own "Cooking"; picking channel 4 in the guide (opened on Favorites) keeps All channels as
+the list (Live TV then lists 3, 4, 5 …; the test fails with the old `nav.watch`). Re-recorded on purpose:
+`channel_info_sheet_phone_font20` (no categories line), `settings_channels_phone_font20` (the new switch), `home_phone`
+(no category row). `bengali_numbersUseLatinDigits` now turns the switch on to open the category picker.
 
 **JVM unit tests** — `./gradlew :feature:mobile:testDebugUnitTest` (72 JVM tests, all pass): `MobileGeometryTest` (12),
 `GestureMathTest` (11), `GuideMathTest` (8), `CardFitTest` (7), `ListScrollTest` (7), `RowPeekTest` (7),

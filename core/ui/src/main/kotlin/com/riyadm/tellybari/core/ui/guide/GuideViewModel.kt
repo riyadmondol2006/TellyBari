@@ -17,6 +17,7 @@ import com.riyadm.tellybari.core.model.ReminderRepository
 import com.riyadm.tellybari.core.model.SettingsRepository
 import com.riyadm.tellybari.core.ui.AppGraph
 import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.browse.CategoryLists
 import kotlinx.coroutines.channels.Channel as EventChannel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -80,7 +81,7 @@ class GuideViewModel(
     private val history: HistoryRepository,
     private val epg: EpgRepository,
     private val reminders: ReminderRepository,
-    settings: SettingsRepository,
+    private val settings: SettingsRepository,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
@@ -153,8 +154,17 @@ class GuideViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GuideUiState(windowStart = windowStart.value))
 
+    init {
+        // Categories turned off while the guide shows a category list: all channels instead (D42).
+        viewModelScope.launch {
+            settings.settings.map { it.showCategories }.distinctUntilChanged().collect { on ->
+                filter.value = CategoryLists.usable(filter.value, on)
+            }
+        }
+    }
+
     fun setFilter(f: ChannelFilter) {
-        filter.value = f
+        filter.value = CategoryLists.usable(f, settings.settings.value.showCategories)
     }
 
     /** The UI reports which row indices are on screen; programs are loaded around them. */

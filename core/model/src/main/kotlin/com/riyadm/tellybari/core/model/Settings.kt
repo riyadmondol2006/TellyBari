@@ -48,6 +48,12 @@ data class AppSettings(
     val sortMode: SortMode = SortMode.NUMBER,
     /** Hide channels whose every stream failed recently. They come back automatically. */
     val hideUnavailableChannels: Boolean = false,
+    /**
+     * Offer category lists (News, Sports, Movies …) for browsing and Up/Down. Off by default (DECISIONS D42): the UIs
+     * then show no category entry points and a category list in use falls back to all channels. Search and parental
+     * locks by category work either way.
+     */
+    val showCategories: Boolean = false,
 
     // --- Appearance ----------------------------------------------------------------------------------------------
     val theme: ThemeMode = ThemeMode.DARK,

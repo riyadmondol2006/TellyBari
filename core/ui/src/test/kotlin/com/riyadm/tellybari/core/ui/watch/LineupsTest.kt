@@ -101,11 +101,11 @@ class LineupsTest {
     }
 
     @Test
-    fun homeCategories_featuredFirstThenBySize() {
+    fun homeCategories_curatedDisplayOrderGeneralLast() {
         val ordered = HomeViewModel.orderCategories(
             listOf(Facet("series", 300), Facet("news", 900), Facet("shop", 70), Facet("general", 2700)),
         )
-        assertEquals(listOf("general", "news", "series", "shop"), ordered.map { it.id })
+        assertEquals(listOf("news", "series", "shop", "general"), ordered.map { it.id })
     }
 
     @Test
