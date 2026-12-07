@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -370,20 +369,22 @@ private fun RootPage(
     }
 }
 
-/** A row with nothing to choose ("One audio track"): same layout as a list row, secondary text, not focusable. */
+/**
+ * A line with nothing to choose ("One audio track"): information, not a row. Smaller, dimmer text and icon, no row
+ * height or container, indented to the rows' text, never focusable (TV review 4, L9).
+ */
 @Composable
 private fun StatusLine(icon: ImageVector, text: String) {
     val c = Telly.colors
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.sm),
+            .padding(start = Telly.spacing.lg, end = Telly.spacing.lg, top = Telly.spacing.xs, bottom = Telly.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
+        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
     ) {
-        Icon(icon, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(26.dp))
-        Text(text = text, style = Telly.type.rowTitle, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Icon(icon, contentDescription = null, tint = c.textTertiary, modifier = Modifier.size(20.dp))
+        Text(text = text, style = Telly.type.caption, color = c.textTertiary, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
