@@ -7,10 +7,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -38,6 +44,7 @@ import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.FailureKind
 import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.feature.tv.components.KeyHint
@@ -62,8 +69,11 @@ fun FailedChannelPanel(
 ) {
     val c = Telly.colors
     BoxWithConstraints(modifier.fillMaxSize().fullScrim(c.scrimStrong), contentAlignment = Alignment.Center) {
-        // 1280 x 720 at xhdpi is a 640 x 360 dp canvas: drop the icon and the explanatory line there.
+        // 1280 x 720 at xhdpi is a 640 x 360 dp canvas: smaller type, no icon and no explanatory line there.
         val compact = maxHeight < COMPACT_HEIGHT
+        // Extra large text takes as much room as a shorter screen: leave out the icon and the explanatory line (the key
+        // hints say the same), keeping the large type (TV review 4, M3).
+        val dropExtras = compact || maxHeight / Telly.textScale < COMPACT_HEIGHT
         Column(
             Modifier
                 .widthIn(max = 820.dp)
@@ -79,7 +89,7 @@ fun FailedChannelPanel(
                 textAlign = TextAlign.Center,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!compact) {
+            if (!dropExtras) {
                 Box(Modifier.size(72.dp).background(c.surfaceRaised, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = if (kind == FailureKind.NO_NETWORK) TellyIcons.WifiOff else TellyIcons.TvOff,
@@ -96,7 +106,7 @@ fun FailedChannelPanel(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
             )
-            if (!compact) {
+            if (!dropExtras) {
                 Text(
                     text = stringResource(R.string.playback_error_hint),
                     style = Telly.type.body,
@@ -115,15 +125,18 @@ fun FailedChannelPanel(
     }
 }
 
-/** "Going to the next channel in 4…" + "Press any button to stay". */
+/**
+ * "Going to the next channel in 4…" + "Press any button to stay", with a bar that empties as the time runs out. Not a
+ * button: a plain panel without the focus ring's colour or outline (TV review 4, L8).
+ */
 @Composable
 private fun AutoSkipCountdown(seconds: Int, compact: Boolean) {
     val c = Telly.colors
     Column(
         Modifier
+            .width(IntrinsicSize.Max)
             .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
             .background(c.surfaceHigh, RoundedCornerShape(Telly.radius.lg))
-            .border(2.dp, c.focus, RoundedCornerShape(Telly.radius.lg))
             .padding(horizontal = Telly.spacing.xl, vertical = Telly.spacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -139,8 +152,23 @@ private fun AutoSkipCountdown(seconds: Int, compact: Boolean) {
             color = c.textPrimary,
             textAlign = TextAlign.Center,
         )
+        // Time left, as a bar that empties (decoration: the text above says the seconds).
+        val left = (seconds.toFloat() / AUTO_SKIP_SECONDS).coerceIn(0f, 1f)
+        Box(
+            Modifier
+                .padding(top = Telly.spacing.sm, bottom = Telly.spacing.xs)
+                .fillMaxWidth()
+                .height(COUNTDOWN_BAR_HEIGHT)
+                .clearAndSetSemantics { }
+                .background(c.outline, CircleShape),
+        ) {
+            Box(Modifier.fillMaxWidth(left).fillMaxHeight().background(c.textSecondary, CircleShape))
+        }
     }
 }
+
+private const val AUTO_SKIP_SECONDS = (WatchViewModel.AUTO_SKIP_DELAY_MS / 1000).toInt()
+private val COUNTDOWN_BAR_HEIGHT = 8.dp
 
 /**
  * What stays on screen after Back on a failed channel: never a blank black screen, but a small strip at the top left

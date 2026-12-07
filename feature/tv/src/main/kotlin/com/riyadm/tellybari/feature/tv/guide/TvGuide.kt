@@ -169,11 +169,12 @@ fun TvGuide(
     // On a 640 dp canvas the title, the list button and a clock do not fit in one header row: the clock goes (the
     // time row and the "now" line still say what time it is) so the title is never cut short.
     val showClock = maxWidth >= CLOCK_MIN_WIDTH
-    // Simple Mode: no subtitle (the list button names the list, the summary line names the day), so at least four
-    // channel rows fit under the larger type.
+    // Simple Mode and Extra large text: no subtitle (the list button names the list, the summary line names the day),
+    // so at least four channel rows fit under the larger type (TV review 4, M3).
+    val compactGuide = compactGuide()
     TvScreen(
         title = stringResource(R.string.guide_title),
-        subtitle = if (Telly.simpleMode) null else filterLabel(state.filter) + " · " + dayLabel,
+        subtitle = if (compactGuide) null else filterLabel(state.filter) + " · " + dayLabel,
         onBack = onBack,
         actions = {
             if (state.refreshing) {
@@ -396,10 +397,10 @@ private fun GuideBody(
         return true
     }
 
-    val simple = Telly.simpleMode
+    val simple = compactGuide()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    // On a 640 x 360 dp canvas (1280 x 720 at xhdpi), and always in Simple Mode (larger type), the summary keeps to one
-    // line and the day buttons to one row, so at least four channel rows stay visible.
+    // On a 640 x 360 dp canvas (1280 x 720 at xhdpi), and always in Simple Mode or with Extra large text (larger type),
+    // the summary keeps to one line and the day buttons to one row, so more channel rows stay visible.
     val compactSummary = maxHeight < COMPACT_GUIDE_HEIGHT || simple
     Column(Modifier.fillMaxSize()) {
         DayButtons(guideVm, state, times, nowButton, fewer = simple)
@@ -829,7 +830,11 @@ private fun ProgramDetailsDialog(
             Text(text = it, style = Telly.type.body, color = Telly.colors.textSecondary, maxLines = 6, overflow = TextOverflow.Ellipsis)
         }
         notice?.let { Text(text = it, style = Telly.type.bodyStrong, color = Telly.colors.warning) }
-        Row(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md), modifier = Modifier.padding(top = Telly.spacing.sm)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+            modifier = Modifier.padding(top = Telly.spacing.sm),
+        ) {
             if (future) {
                 TellyButton(
                     text = stringResource(if (hasReminder) R.string.action_cancel_reminder else R.string.action_set_reminder),
@@ -862,3 +867,9 @@ private fun ProgramDetailsDialog(
         }
     }
 }
+
+/** Simple Mode's guide layout (fewer day buttons, one summary line, no subtitle), also used with Extra large text. */
+@Composable
+private fun compactGuide(): Boolean = Telly.simpleMode || Telly.textScale >= XL_TEXT_SCALE
+
+private const val XL_TEXT_SCALE = 1.25f

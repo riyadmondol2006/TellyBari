@@ -77,8 +77,9 @@ fun UpdatePrompt(updates: UpdateRepository, allowed: Boolean) {
     }
 }
 
+/** The popup's content (public so the TV and phone screenshot tests can render it without a dialog window). */
 @Composable
-private fun UpdateCard(state: UpdateState, onUpdate: (AppUpdate) -> Unit, onLater: () -> Unit) {
+fun UpdateCard(state: UpdateState, onUpdate: (AppUpdate) -> Unit, onLater: () -> Unit) {
     val c = Telly.colors
     val sp = Telly.spacing
     val tv = Telly.isTv

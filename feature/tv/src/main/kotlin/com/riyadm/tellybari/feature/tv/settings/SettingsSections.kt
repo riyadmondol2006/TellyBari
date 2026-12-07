@@ -20,6 +20,7 @@ import com.riyadm.tellybari.core.model.AspectMode
 import com.riyadm.tellybari.core.model.BackBehavior
 import com.riyadm.tellybari.core.model.BufferProfile
 import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.DecoderMode
 import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.LineupSetting
@@ -35,12 +36,17 @@ import com.riyadm.tellybari.core.model.ThemeMode
 import com.riyadm.tellybari.core.model.UiDensity
 import com.riyadm.tellybari.core.model.UpdateState
 import com.riyadm.tellybari.core.model.asksBeforeExit
+import com.riyadm.tellybari.core.model.effectiveTextSize
 import com.riyadm.tellybari.core.model.withConfirmExit
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.appGraph
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.ui.watch.AllChannelsReason
+import com.riyadm.tellybari.core.ui.watch.Lineups
+import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.categoryLabel
+import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.text.countryLabel
 import com.riyadm.tellybari.core.ui.text.languageLabel
 import com.riyadm.tellybari.core.ui.text.latinPluralResource
@@ -67,6 +73,8 @@ class SettingsEnv(
     val clearImageCache: () -> Unit,
     /** A different app language was chosen: the activity is about to be recreated. */
     val onLanguageChosen: () -> Unit = {},
+    /** The list Up/Down use right now (Settings › General shows it, TV review 4 M2); null where not available. */
+    val watchVm: WatchViewModel? = null,
 )
 
 /** Simple Mode + "Hide technical settings" hides Advanced and the technical playback rows. */
@@ -225,13 +233,66 @@ private fun generalItems(env: SettingsEnv): List<SettingItem> {
                 ),
             )
         }
-        add(
-            enumChoice("lineup", stringResource(R.string.settings_default_lineup), s.defaultLineup, {
-                stringResource(if (it == LineupSetting.ALL) R.string.lineup_all else R.string.lineup_favorites)
-            }) { v -> vm.update { it.copy(defaultLineup = v) } },
-        )
+        add(upDownListItem(env, hasFavorites = favorites.isNotEmpty()))
         add(SettingItem.Action("home", stringResource(TvR.string.tv_open_home), icon = TellyIcons.Home, onClick = env.onOpenHome))
     }
+}
+
+/**
+ * "Up/Down changes channels in": shows the list Up/Down use right now (the banner's "Showing: …"), not only the saved
+ * choice, and says under it which list they start in (TV review 4, M2). Choosing applies now and at start.
+ */
+@Composable
+private fun upDownListItem(env: SettingsEnv, hasFavorites: Boolean): SettingItem.Choice {
+    val s = env.settings
+    val myFavorites = ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID)
+    val watchVm = env.watchVm
+    val watch = watchVm?.state?.collectAsStateWithLifecycle()?.value
+    val lineup = watchVm?.lineup?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val groups = watchVm?.favoriteGroups?.collectAsStateWithLifecycle()?.value.orEmpty()
+    val saved = if (s.defaultLineup == LineupSetting.FAVORITES) myFavorites else ChannelFilter.All
+    // While the list cannot be used (D31) Up/Down go through all channels: say that, and why.
+    val inUse = when {
+        watch == null -> saved
+        watch.zapsThroughAllChannels -> ChannelFilter.All
+        else -> watch.lineupFilter
+    }
+    val groupName = (inUse as? ChannelFilter.Favorites)?.let { f ->
+        groups.firstOrNull { it.id == f.groupId && it.id != FavoriteGroup.DEFAULT_ID }?.name
+    }
+    val reason = if (watch?.zapsThroughAllChannels == true) {
+        val favoritesList = watch.lineupFilter is ChannelFilter.Favorites
+        stringResource(
+            when (Lineups.allChannelsReason(lineup)) {
+                AllChannelsReason.TOO_FEW -> if (favoritesList) R.string.zap_all_too_few_favorites else R.string.zap_all_too_few_in_list
+                AllChannelsReason.NONE_WORKING -> if (favoritesList) R.string.zap_all_favorites_not_playing else R.string.zap_all_list_not_playing
+            },
+        )
+    } else {
+        null
+    }
+    val startsWithFavorites = Lineups.startsWithFavorites(s.defaultLineup, s.simpleMode, s.startupBehavior, hasFavorites)
+    val atStart = stringResource(TvR.string.tv_lineup_at_start, stringResource(if (startsWithFavorites) R.string.filter_favorites else R.string.filter_all_channels))
+    return SettingItem.Choice(
+        key = "lineup",
+        title = stringResource(R.string.settings_default_lineup),
+        value = filterLabel(inUse, groupName),
+        options = listOf(
+            LineupSetting.ALL.name to stringResource(R.string.lineup_all),
+            LineupSetting.FAVORITES.name to stringResource(R.string.lineup_favorites),
+        ),
+        selectedId = when (inUse) {
+            ChannelFilter.All -> LineupSetting.ALL.name
+            myFavorites -> LineupSetting.FAVORITES.name
+            else -> null
+        },
+        summary = listOfNotNull(reason, atStart).joinToString("\n"),
+        onChoose = { id ->
+            val v = LineupSetting.valueOf(id)
+            env.vm.update { it.copy(defaultLineup = v) }
+            watchVm?.setLineupFilter(if (v == LineupSetting.FAVORITES) myFavorites else ChannelFilter.All)
+        },
+    )
 }
 
 @Composable
@@ -314,6 +375,8 @@ private fun playbackItems(env: SettingsEnv): List<SettingItem> {
                 s.skipFailedWhenZapping || s.simpleMode,
                 summary = stringResource(TvR.string.tv_skip_failed_summary),
                 includedBy = if (s.simpleMode) stringResource(R.string.included_in_simple_mode) else null,
+                // Read in full, also with "Included in Simple Mode" in front (TV review 4, L7).
+                summaryLines = LONG_SUMMARY_LINES,
             ) { on -> vm.update { it.copy(skipFailedWhenZapping = on) } },
         )
         val durations = listOf(3, 5, 8, 10, 15)
@@ -428,15 +491,7 @@ private fun appearanceItems(env: SettingsEnv): List<SettingItem> {
         enumChoice("theme", stringResource(R.string.settings_theme), s.theme, {
             stringResource(if (it == ThemeMode.DARK) R.string.theme_dark else R.string.theme_true_black)
         }) { v -> vm.update { it.copy(theme = v) } },
-        enumChoice("textSize", stringResource(R.string.settings_text_size), s.textSize, {
-            stringResource(
-                when (it) {
-                    TextSize.DEFAULT -> R.string.text_default
-                    TextSize.LARGE -> R.string.text_large
-                    TextSize.EXTRA_LARGE -> R.string.text_extra_large
-                },
-            )
-        }) { v -> vm.update { it.copy(textSize = v) } },
+        textSizeChoice(env),
         enumChoice("sidebarWidth", stringResource(R.string.settings_sidebar_width), s.sidebarWidth, {
             stringResource(
                 when (it) {
@@ -486,11 +541,7 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
                 includedBy = included,
             ) { on -> vm.update { it.copy(motion = if (on) MotionPreference.REDUCED else MotionPreference.SYSTEM) } },
         )
-        add(
-            SettingItem.Toggle("largeText", stringResource(R.string.settings_large_text), s.textSize != TextSize.DEFAULT || s.simpleMode, includedBy = included) { on ->
-                vm.update { it.copy(textSize = if (on) TextSize.LARGE else TextSize.DEFAULT) }
-            },
-        )
+        add(textSizeChoice(env))
         add(
             SettingItem.Toggle("longerInfo", stringResource(R.string.settings_longer_overlay), s.infoOverlaySeconds >= LONG_INFO_SECONDS) { on ->
                 vm.update { it.copy(infoOverlaySeconds = if (on) LONG_INFO_SECONDS else AppSettings().infoOverlaySeconds) }
@@ -513,6 +564,41 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
 }
 
 private const val LONG_INFO_SECONDS = 10
+
+/**
+ * Text size: Normal / Large / Extra large (TV review 4, M3), the same row in "Easier to see and use" and Appearance.
+ * It shows the size in use; in Simple Mode, which uses at least Large, Normal is not offered (it would change nothing)
+ * and a line says so.
+ */
+@Composable
+private fun textSizeChoice(env: SettingsEnv): SettingItem.Choice {
+    val s = env.settings
+    @Composable
+    fun label(t: TextSize) = stringResource(
+        when (t) {
+            TextSize.DEFAULT -> R.string.text_default
+            TextSize.LARGE -> R.string.text_large
+            TextSize.EXTRA_LARGE -> R.string.text_extra_large
+        },
+    )
+    val inUse = s.effectiveTextSize()
+    return SettingItem.Choice(
+        key = "textSize",
+        title = stringResource(R.string.settings_text_size),
+        value = label(inUse),
+        options = TextSizeChoice.options(s.simpleMode).map { it.name to label(it) },
+        selectedId = inUse.name,
+        summary = if (s.simpleMode) stringResource(TvR.string.tv_text_size_simple_minimum) else null,
+        onChoose = { id -> env.vm.update { it.copy(textSize = TextSize.valueOf(id)) } },
+    )
+}
+
+/** The text sizes TV offers (TV review 4, M3). */
+object TextSizeChoice {
+    /** Normal, Large, Extra large; in Simple Mode only Large and Extra large (Simple Mode uses at least Large). */
+    fun options(simpleMode: Boolean): List<TextSize> =
+        if (simpleMode) TextSize.entries.filter { it.scale >= TextSize.LARGE.scale } else TextSize.entries
+}
 
 @Composable
 private fun remoteItems(env: SettingsEnv): List<SettingItem> {
@@ -804,3 +890,4 @@ fun settingsCategoryLabel(id: String): String = categoryLabel(id)
 
 /** What Simple Mode does is read in full (it explains how channel changes behave), also in its larger type. */
 private const val SIMPLE_MODE_SUMMARY_LINES = 5
+private const val LONG_SUMMARY_LINES = 4

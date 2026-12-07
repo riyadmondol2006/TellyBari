@@ -55,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
@@ -74,6 +75,8 @@ import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
 import com.riyadm.tellybari.feature.tv.components.TvChannelRow
 import com.riyadm.tellybari.feature.tv.components.TvScreen
+import com.riyadm.tellybari.feature.tv.components.WholeRows
+import com.riyadm.tellybari.feature.tv.components.wholeRowsEdgeFade
 import com.riyadm.tellybari.feature.tv.components.TvToastState
 import com.riyadm.tellybari.feature.tv.components.displayZone
 import com.riyadm.tellybari.feature.tv.components.rememberTimeFormat
@@ -191,13 +194,16 @@ fun TvSettings(
         onOpenHome = onOpenHome,
         clearImageCache = vm::clearImageCache,
         onLanguageChosen = { languageJustChanged = true },
+        watchVm = watchVm,
     )
 
     TvScreen(title = stringResource(R.string.settings_title), onBack = ::handleBack) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
         // 1280 x 720 at xhdpi leaves 544 dp: a slimmer, text-only section list so the setting rows keep room to read.
         val narrow = maxWidth < NARROW_SETTINGS_WIDTH
-        CompositionLocalProvider(LocalSummaryLines provides if (narrow) SUMMARY_LINES_NARROW else SUMMARY_LINES) {
+        // Extra large text gets one more summary line, so long (Bengali) summaries are read in full (TV review 4, L7).
+        val extraLine = if (Telly.textScale >= XL_TEXT_SCALE) 1 else 0
+        CompositionLocalProvider(LocalSummaryLines provides (if (narrow) SUMMARY_LINES_NARROW else SUMMARY_LINES) + extraLine) {
         Row(
             Modifier
                 .fillMaxSize()
@@ -309,8 +315,10 @@ fun TvSettings(
                         items = sectionItems(page.section, env),
                         entry = rightEntry,
                         restoreKey = restoreKey,
-                        header = if (page.section == SettingsSection.ABOUT) {
-                            { TellyBariLockup(height = 40.dp, modifier = Modifier.padding(bottom = Telly.spacing.md)) }
+                        // The About logo sits in the title row, which never scrolls: as the first list row it was sliced
+                        // under the title once the page scrolled to "Check for updates" (TV review 4).
+                        titleTrailing = if (page.section == SettingsSection.ABOUT) {
+                            { TellyBariLockup(height = 32.dp) }
                         } else {
                             null
                         },
@@ -589,23 +597,36 @@ private fun ItemsPage(
     restoreKey: String?,
     onOpen: (SettingItem, SettingsPage) -> Unit,
     onOpenChoice: (SettingItem.Choice) -> Unit,
-    header: (@Composable () -> Unit)? = null,
+    /** Shown at the end of the title row (fixed, never scrolled away or cut). */
+    titleTrailing: (@Composable () -> Unit)? = null,
     onItemFocused: (String) -> Unit = {},
 ) {
-    PageTitle(title)
+    if (titleTrailing == null) {
+        PageTitle(title)
+    } else {
+        Row(
+            Modifier.fillMaxWidth().padding(end = Telly.spacing.lg),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            PageTitle(title)
+            Box(Modifier.padding(bottom = Telly.spacing.sm)) { titleTrailing() }
+        }
+    }
     val entryIndex = items.indexOfFirst { it.key == restoreKey }.coerceAtLeast(0)
     // A page opens at the top; coming back to it (Back from a sub-page) it opens with the row that led there in view.
-    val headerRows = if (header != null) 1 else 0
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(
-        initialFirstVisibleItemIndex = if (entryIndex <= ENTRY_ROWS_AT_TOP) 0 else entryIndex + headerRows - 2,
+        initialFirstVisibleItemIndex = if (entryIndex <= ENTRY_ROWS_AT_TOP) 0 else entryIndex - 2,
     )
+    // Rows scroll whole (no half row under the page title); rows running off the bottom fade out instead of being cut
+    // mid-glyph at the screen edge.
+    WholeRows(listState) {
     LazyColumn(
         state = listState,
         contentPadding = settingsListPadding(),
-        // Rows running off the bottom fade out instead of being cut mid-glyph at the screen edge.
-        modifier = Modifier.fillMaxSize().rowEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
+        verticalArrangement = Arrangement.spacedBy(settingsRowGap()),
+        modifier = Modifier.fillMaxSize().wholeRowsEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
     ) {
-        if (header != null) item(key = "header") { header() }
         itemsIndexed(items, key = { _, it -> it.key }) { i, item ->
             SettingRow(
                 item = item,
@@ -615,6 +636,7 @@ private fun ItemsPage(
                 onOpenChoice = { onOpenChoice(item as SettingItem.Choice) },
             )
         }
+    }
     }
 }
 
@@ -643,7 +665,8 @@ private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsP
         is SettingItem.Choice -> TellyListItem(
             headline = item.title,
             headlineMaxLines = 2,
-            supporting = listOfNotNull(item.value, item.summary).joinToString(" · "),
+            // The value on its own line: a summary written after it read as part of the value.
+            supporting = listOfNotNull(item.value, item.summary).joinToString("\n"),
             supportingMaxLines = LocalSummaryLines.current,
             onClick = onOpenChoice,
             trailing = { Icon(TellyIcons.ChevronRight, contentDescription = null, modifier = Modifier.size(22.dp)) },
@@ -707,10 +730,12 @@ private fun ChoicePage(item: SettingItem.Choice, entry: FocusRequester, onChoose
     }
     val selectedIndex = item.options.indexOfFirst { it.first == item.selectedId }.coerceAtLeast(0)
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 3).coerceAtLeast(0))
+    WholeRows(listState) {
     LazyColumn(
         state = listState,
         contentPadding = settingsListPadding(),
-        modifier = Modifier.fillMaxSize().rowEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
+        verticalArrangement = Arrangement.spacedBy(settingsRowGap()),
+        modifier = Modifier.fillMaxSize().wholeRowsEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
     ) {
         itemsIndexed(item.options, key = { _, o -> o.first }) { i, (id, label) ->
             TellyListItem(
@@ -720,6 +745,7 @@ private fun ChoicePage(item: SettingItem.Choice, entry: FocusRequester, onChoose
                 modifier = if (i == selectedIndex) Modifier.focusRequester(entry) else Modifier,
             )
         }
+    }
     }
 }
 
@@ -747,10 +773,12 @@ private fun ChannelUndoPage(
         return
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    WholeRows(listState) {
     LazyColumn(
         state = listState,
         contentPadding = settingsListPadding(),
-        modifier = Modifier.fillMaxSize().rowEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
+        verticalArrangement = Arrangement.spacedBy(settingsRowGap()),
+        modifier = Modifier.fillMaxSize().wholeRowsEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
     ) {
         itemsIndexed(channels, key = { _, c -> c.id }) { i, ch ->
             TvChannelRow(
@@ -761,6 +789,7 @@ private fun ChannelUndoPage(
                 trailing = { Icon(TellyIcons.Eye, contentDescription = null, modifier = Modifier.size(22.dp)) },
             )
         }
+    }
     }
 }
 
@@ -782,10 +811,12 @@ private fun ReorderPage(groupId: Long, browseVm: TvBrowseViewModel, entry: Focus
         return
     }
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    WholeRows(listState) {
     LazyColumn(
         state = listState,
         contentPadding = settingsListPadding(),
-        modifier = Modifier.fillMaxSize().rowEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
+        verticalArrangement = Arrangement.spacedBy(settingsRowGap()),
+        modifier = Modifier.fillMaxSize().wholeRowsEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade),
     ) {
         itemsIndexed(channels, key = { _, c -> c.id }) { i, ch ->
             val isMoving = moving == ch.id
@@ -816,7 +847,15 @@ private fun ReorderPage(groupId: Long, browseVm: TvBrowseViewModel, entry: Focus
             }
         }
     }
+    }
 }
+
+/**
+ * Space between setting rows: Simple Mode's stronger focus scale and larger type made a focused two-line row touch its
+ * neighbours (TV review 4, L12), so rows get a gap there and with larger text.
+ */
+@Composable
+private fun settingsRowGap(): Dp = if (Telly.simpleMode || Telly.textScale > 1f) Telly.spacing.sm else 0.dp
 
 /** Settings lists reach the bottom of the screen: the last row (and its focus ring) ends above the overscan area. */
 @Composable
@@ -837,6 +876,7 @@ private val DpadDirectionCodes = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCOD
 
 /** Setting summaries wrap rather than being cut short at the larger TV caption size (one more line on 640 dp). */
 private const val SUMMARY_LINES = 3
+private const val XL_TEXT_SCALE = 1.25f
 private const val SUMMARY_LINES_NARROW = 4
 private val LocalSummaryLines = androidx.compose.runtime.staticCompositionLocalOf { SUMMARY_LINES }
 

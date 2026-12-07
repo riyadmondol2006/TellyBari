@@ -1,6 +1,9 @@
 package com.riyadm.tellybari.core.ui.watch
 
 import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.ChannelFilter
+import com.riyadm.tellybari.core.model.LineupSetting
+import com.riyadm.tellybari.core.model.StartupBehavior
 
 /** Pure lineup navigation, kept free of Android/coroutines so it is trivially unit-testable. */
 object Lineups {
@@ -37,6 +40,36 @@ object Lineups {
     /** Why [needsAllChannels] said yes, for the one-time message. */
     fun allChannelsReason(lineup: List<Channel>): AllChannelsReason =
         if (lineup.size < 2) AllChannelsReason.TOO_FEW else AllChannelsReason.NONE_WORKING
+
+    /**
+     * The list Up/Down should follow after the viewer picked channel [channelId] from [pickedFrom], a list that need not
+     * be the Up/Down list (the TV guide opens on Favorites, D18). Null keeps [current]: when it is All channels, while
+     * Up/Down go through all channels anyway ([throughAll]), or when its channels ([currentList]) include the picked
+     * one. Otherwise Up/Down follow [pickedFrom] (TV review 4, M2).
+     */
+    fun listAfterPick(
+        current: ChannelFilter,
+        currentList: List<Channel>,
+        throughAll: Boolean,
+        channelId: Long,
+        pickedFrom: ChannelFilter,
+    ): ChannelFilter? = when {
+        pickedFrom == current -> null
+        current == ChannelFilter.All || throughAll -> null
+        currentList.any { it.id == channelId } -> null
+        else -> pickedFrom
+    }
+
+    /**
+     * Whether Up/Down start in Favorites when TellyBari starts: the viewer chose Favorites (as the Up/Down list or the
+     * start-up screen) or Simple Mode is on, and there is at least one favourite. Otherwise all channels.
+     */
+    fun startsWithFavorites(
+        defaultLineup: LineupSetting,
+        simpleMode: Boolean,
+        startup: StartupBehavior,
+        hasFavorites: Boolean,
+    ): Boolean = hasFavorites && (defaultLineup == LineupSetting.FAVORITES || simpleMode || startup == StartupBehavior.FAVORITES)
 
     /** Maximum digits accepted in numeric channel entry. */
     const val MAX_NUMBER_DIGITS = 5

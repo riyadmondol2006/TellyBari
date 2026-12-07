@@ -197,12 +197,13 @@ They format with the language's locale plus `-u-nu-latn` (falling back to `Local
 separators stay Bengali and only the digits are Latin. TV's `ProvideLatinDigits` stays as a second line of defence.
 The phone UI adopts the helpers for its own call sites.
 
-### D33 — Options opens on its first row unless a row was activated (2026-12-07, TV review 3)
+### D33 — Options always opens on its first row (2026-12-07, TV review 3; changed in TV review 4)
 Remembering the last *focused* row made Options reopen scrolled to the bottom after the viewer merely passed over
-"Channel info". Options now opens on the first row, or on the row last activated with OK this session; in Simple Mode
-always on the first row. Returning from Settings or the Guide opened from Options still lands on the row that opened
-them. Status lines with nothing to choose ("One audio track", "No subtitles") are shown but not focusable, so OK never
-does nothing.
+"Channel info" (review 3). Review 3 then opened on the row last activated with OK; review 4 (L6) found that still
+surprising, so Options now always opens on its first row, in every mode (`QuickActionsStart`). Returning from Settings
+or the Guide opened from Options still lands on the row that opened them. Status lines with nothing to choose ("One
+audio track", "No subtitles") are shown but not focusable, so OK never does nothing; since review 4 (L9) they are drawn
+as information (smaller, dimmer text and icon, no row height or container), not as rows.
 
 ### D34 — A held Up/Down speeds up in long lists (2026-12-07, TV review 3)
 11,423 channels at five rows a screen and no CH+/CH− on many remotes. A press still moves exactly one row; a held key
@@ -227,4 +228,52 @@ line (naming the day when it is not today), so four rows fit at 1080p; the weekd
 Every user-visible string must exist in English. Bengali (and any other language) translations are welcome but
 optional: Android falls back to English for a missing string, lint reports `MissingTranslation` only as information,
 and update notes fall back to the English `Release-note:` lines. The existing Bengali translation stays.
+
+<!-- D37 is the owner's decision "English is the only required language", added on develop in parallel. -->
+
+### D38 — The controls open on Play/Pause in Simple Mode, else on the last button used (2026-12-07, TV review 4)
+The controls remembered the last *focused* button: after merely moving onto the star, a later OK opened the bar on "Add
+to Favorites", so a double OK silently changed favourites (and, in Simple Mode, what Up/Down go through). Now
+(`ControlsStart`): in Simple Mode the bar always opens on Play/Pause (Try again while the channel does not play);
+otherwise on the button last activated with OK this session — never on one merely moved over, and never on Favorite:
+it toggles, so opening on it would let the next double OK undo the viewer's own change (a refinement of the review's
+decision, called out to the lead). A dialog or the Guide opened from the bar still returns to its button.
+
+### D39 — Tuning from the guide keeps the Up/Down list when it has the channel (2026-12-07, TV review 4)
+The guide opens on Favorites (D18), and OK there made Favorites the Up/Down list: a viewer zapping through All channels
+was left with two channels. `WatchViewModel.tuneFromList` (additive; the TV guide uses it, phones can adopt it) keeps
+the Up/Down list when it is All channels, goes through all channels anyway (D31) or contains the picked channel;
+otherwise Up/Down follow the guide's list and the TV says so once: "Up/Down now goes through: Favorites"
+(`Lineups.listAfterPick`). Settings › General › "Up/Down changes channels in" now shows the list Up/Down use right now
+(as the banner's "Showing: …"), with "When TellyBari starts: …" under it (`Lineups.startsWithFavorites`, the rule
+start-up uses) and, while a list cannot be used, why all channels are used. Choosing All channels or Favorites only there
+applies now as well as at start. *Trade-off:* a list chosen in the channel list or the guide is still not saved for the
+next start; the row says which list start-up uses.
+
+### D40 — TV text size: Normal / Large / Extra large; layouts adapt at Extra large (2026-12-07, TV review 4)
+TV offered only a Large text switch (1.15×) in "Easier to see and use", although `TextSize.EXTRA_LARGE` (1.3×) existed.
+Both "Easier to see and use" and Appearance now offer Text size: Normal / Large / Extra large. Simple Mode uses at least
+Large and Extra large applies when chosen — the larger wins, they never multiply (`AppSettings.effectiveTextSize()`,
+additive in `:core:model`; the theme exposes `Telly.textScale`). In Simple Mode the choice offers only Large and Extra
+large (Normal would change nothing) and says "Simple Mode uses at least Large". The shared `text_default` reads
+"Normal" (also on phones). At Extra large: the channel list and Options take 45 % of the width; the channel count sits
+on the list-name line when it fits; the guide uses Simple Mode's compact header (four rows fit); the error panel leaves
+out its icon and explanation line (the key hints say the same); dialogs scroll when taller than the screen and keep the
+focused button clear of the fading edge; dialog buttons wrap instead of being cut; the PIN / number keypad sits beside
+the digits (it no longer fits under them, not even at Normal with an error line); settings summaries get one more
+line. Roborazzi renders at Extra large (`xl_*`, also Bengali and Simple Mode) cover the main surfaces.
+*Trade-off:* at Extra large in Simple Mode, Channel info scrolls (Down reaches Hide / Block) and the channel list shows
+three rows.
+
+### D41 — Lists scroll by whole rows; the list's cue and keys have their own place (2026-12-07, TV review 4)
+Android TV's default keeps the focused row near the middle while scrolling, which leaves a half row under the channel
+list's search bar (and under Options' and Settings' titles). `WholeRows` (`:feature:tv` components) brings a focused row
+into view by the least distance that keeps it whole and clear of the bottom fade, then far enough that the top row is
+whole (or, at the end of a list, shows the top row in full when the focused row still ends above the safe area). The
+channel list, Options, Settings pages and Search results use it; their top edge fades only while a row is really cut
+(`rowEdgeFade(onlyCutRows)`). The channel list's "[◀] Lists and search" cue moved beside the logo (it read as one
+phrase with the list's name), and while a channel row is focused the footer also says "[Back] Search" next to the OK
+hint (D30 is kept: Back on a channel focuses the search bar, Back there closes the list; the bar says "[Back] Close").
+Settings › About shows its logo in the fixed title row (as a list row it was sliced under the title when the page
+scrolled). *Trade-off:* the footer takes two lines in the default list width, one channel row fewer.
 

@@ -91,8 +91,10 @@ shown in the app (AGENTS.md rule 6).
 - **Home is no longer in Options** (the Options order now follows the review); it stays in Settings › General › "Open
   the home screen", in the start-up setting and in any remappable button.
 - **The guide opens on Favorites when there are any** (else Recently watched, else the current list). The list button
-  in the guide header switches to the current list or All channels for that visit; tuning from the guide makes that
-  list the Up/Down lineup, as before.
+  in the guide header switches to the current list or All channels for that visit. Tuning from the guide keeps the
+  Up/Down list when it has the channel; otherwise Up/Down follow the guide's list and a message says so once (D39). A
+  list chosen in the channel list or the guide is not saved for the next start; Settings › General says which list
+  start-up uses.
 - **640 × 360 dp canvases (1280 × 720 at 320 dpi):** the guide hides its header clock, shows one summary line and about
   two channel rows; Settings uses a text-only section list. Nothing essential is cut, but the guide is cramped.
 - **Emulator only:** after changing the display size at runtime (`adb shell wm size` / `wm density`) the Google TV
@@ -100,11 +102,21 @@ shown in the app (AGENTS.md rule 6).
   cold boot fixed it both times, and arrows kept working through later activity restarts. It happened a third time on
   2026-12-07 (TV review 3 run) with a fixed display size, about ten minutes after a virtual `uinput` keyboard had been
   registered and removed for the held-key test: arrows reached no app, not even the system "Set up Google TV" screen;
-  a cold boot fixed it again. Cause not determined.
+  a cold boot fixed it again. Cause not determined. A fourth time on 2026-12-07 (TV review 4 run), right after switching
+  the app to Bengali from Settings › General: arrows moved focus in no app (TellyBari, the system "Set up Google TV"
+  screen) while Back still worked; `dumpsys input` showed the KeyEvents delivered to the focused window, `dumpsys
+  input_method` no keyboard shown (`mInputShown=false`), no accessibility service; `adb reboot` fixed it.
 - **`:feature:mobile` guide screenshots** (`guide_phone_font13`, `guide_phone_font15`, `guide_phoneLandscape_font20`)
   render the device clock's programme times, so they fail `-Proborazzi.verify=true` at some times of day (seen on
   2026-12-07 ~20:05: only the times differed). Owned by the phone UI. The `:core:designsystem` baselines pass again.
 
+- **Extra large text (D40):** Channel info is taller than the screen and scrolls (Down from the first buttons reaches
+  Hide / Block / Close); the channel list shows three rows in Simple Mode. In Options at Extra large in Simple Mode, with
+  the last row (Settings) focused, the first row stays partly hidden under the title (faded): showing it in full would
+  put the focused row into the screen's safe area. On Home the "Continue watching" card grows with the text and is taller
+  than the tiles beside it.
+- **Back from Search** opened from the channel list's search bar returns to the list on the channel that was focused
+  (seen on the emulator in the TV review 4 run); Back again reaches the search bar, and Back there closes the list.
 - **Up/Down through all channels (D31):** while the Up/Down list cannot be used (fewer than two channels, or none
   known to work) Up/Down and the automatic skip go through all channels and say so once per list. Whether a favourite
   works again is known from the database's "not working right now" mark; the Favorites list re-reads it whenever the
@@ -118,6 +130,10 @@ shown in the app (AGENTS.md rule 6).
   of the screen); a TV whose keyboard covers more of the screen shows fewer results while typing.
 - **Held Up/Down acceleration** (D34) was tuned and checked with the emulator's auto-repeat through a virtual
   keyboard; real remotes repeat at different rates (not tested on hardware).
+- **Phone (owned by the phone UI), TV review 4:** the shared `text_default` now reads "Normal"; the clearer Bengali
+  update wording ("নতুন কোনো হালনাগাদ নেই", "আপনার TellyBari সর্বশেষ সংস্করণ") is shared and shows on phones too. The
+  phone does not use `WatchViewModel.tuneFromList` yet (its guide still makes the picked list the lineup) and its
+  text-size controls are unchanged.
 - **Phone (owned by the phone UI):** the shared `settings_simple_mode_summary` ("… and favorites first") no longer
   describes Simple Mode exactly; TV uses the new shared `settings_simple_mode_summary_zapping`, which the phone can
   adopt. The phone's section is still called "Accessibility" (`settings_section_accessibility`); the plain name is the
@@ -132,7 +148,9 @@ shown in the app (AGENTS.md rule 6).
 - A real document picker; favourite-group create/rename/delete/reorder; custom channel numbers; adding guide sources by
   URL (adding / deleting channel lists by URL was tested on 2026-12-07); the sleep timer running out (goodnight
   screen); the playback-details overlay.
-- The TV review 3 changes at 640 × 360 dp and 720p tvdpi on the emulator (only 1080p was run); the "every favourite
+- The TV review 3 and TV review 4 changes at 640 × 360 dp and 720p tvdpi on the emulator (only 1080p was run; Roborazzi
+  covers 640 × 360 dp for the error panel and the controls); the TV review 4 update-popup wording and "Check for updates"
+  result on a release build (debug builds cannot update themselves; the strings were checked in the APK); the "every favourite
   known not to work" fallback with two or more favourites on the emulator (unit-tested only).
 - 720p at tvdpi (1280 × 720 at 213 dpi) on the emulator for the 2026-12-07 changes (only the 320 dpi variant and the
   960 × 540 dp Roborazzi renders were checked); Bengali at 640 × 360 dp.

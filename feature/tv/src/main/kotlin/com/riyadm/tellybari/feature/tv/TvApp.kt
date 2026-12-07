@@ -44,6 +44,7 @@ import com.riyadm.tellybari.core.ui.guide.GuideEvent
 import com.riyadm.tellybari.core.ui.guideViewModel
 import com.riyadm.tellybari.core.ui.settings.SettingsEvent
 import com.riyadm.tellybari.core.ui.settingsViewModel
+import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.text.latinString
 import com.riyadm.tellybari.core.ui.watch.StartDestination
 import com.riyadm.tellybari.core.ui.watch.WatchEvent
@@ -111,6 +112,20 @@ private fun TvAppContent() {
         nav.popToPlayer()
         player.closeOverlays()
         player.dialog = null
+    }
+
+    /**
+     * The guide lists the viewer's own channels (Favorites first, D18), which need not be the Up/Down list: Up/Down keep
+     * their list when it has the channel, else follow the guide's list and say so once (TV review 4, M2).
+     */
+    fun tuneFromGuide(channel: Channel, guideList: ChannelFilter) {
+        val switchedTo = vm.tuneFromList(channel, pickedFrom = guideList)
+        nav.popToPlayer()
+        player.closeOverlays()
+        player.dialog = null
+        if (switchedTo != null) {
+            toast.show(resources.getString(TvR.string.tv_updown_list_now, filterLabel(resources, switchedTo)), UPDOWN_LIST_TOAST_MS)
+        }
     }
 
     LaunchedEffect(state.startDestination) {
@@ -203,7 +218,7 @@ private fun TvAppContent() {
                         guideVm = guideVm,
                         watchVm = vm,
                         browseVm = browseVm,
-                        onTune = { ch, filter -> tuneAndWatch(ch, filter) },
+                        onTune = { ch, filter -> tuneFromGuide(ch, filter) },
                         onBack = { nav.pop() },
                     )
                     TvRoute.Settings -> TvSettings(
@@ -279,6 +294,9 @@ private fun GoodnightScreen(onDone: () -> Unit) {
 }
 
 private const val GOODNIGHT_MS = 4_000L
+
+/** Long enough to read which list Up/Down now follow. */
+private const val UPDOWN_LIST_TOAST_MS = 5_000L
 
 /** Long enough to read the undo instruction. */
 private const val FAVORITE_REMOVED_TOAST_MS = 5_000L

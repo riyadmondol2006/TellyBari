@@ -11,6 +11,7 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -63,14 +64,17 @@ import com.riyadm.tellybari.core.designsystem.component.TellyIconButton
 import com.riyadm.tellybari.core.designsystem.component.TellySurface
 import com.riyadm.tellybari.core.designsystem.component.TellySurfaceDefaults
 import com.riyadm.tellybari.core.designsystem.component.VideoScrim
-import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
+import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.Facet
 import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.Program
+import com.riyadm.tellybari.core.model.SidebarWidth
+import com.riyadm.tellybari.core.model.TextSize
+import com.riyadm.tellybari.core.model.effectiveTextSize
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.text.latinPluralResource
@@ -79,7 +83,10 @@ import com.riyadm.tellybari.feature.tv.R as TvR
 import com.riyadm.tellybari.feature.tv.components.KEY_OK
 import com.riyadm.tellybari.feature.tv.components.KeyHint
 import com.riyadm.tellybari.feature.tv.components.KeyHintItem
+import com.riyadm.tellybari.feature.tv.components.KeyHintRow
 import com.riyadm.tellybari.feature.tv.components.TvChannelRow
+import com.riyadm.tellybari.feature.tv.components.WholeRows
+import com.riyadm.tellybari.feature.tv.components.wholeRowsEdgeFade
 import com.riyadm.tellybari.feature.tv.components.backCloseHint
 import com.riyadm.tellybari.feature.tv.components.containFocus
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
@@ -326,11 +333,22 @@ fun ChannelSidebar(
                         }
                     },
             ) {
-                TellyBariLockup(height = 28.dp, modifier = Modifier.padding(start = Telly.spacing.md, bottom = Telly.spacing.md))
+                // The "[◀] Lists and search" cue has its own place beside the logo (on the next line when it does not fit),
+                // so it never reads as one phrase with the list's name (TV review 4, L11).
+                FlowRow(
+                    Modifier.fillMaxWidth().padding(start = Telly.spacing.sm, end = Telly.spacing.lg, bottom = Telly.spacing.sm),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TellyBariLockup(height = 28.dp, modifier = Modifier.padding(start = Telly.spacing.xs, end = Telly.spacing.lg))
+                    // "[◀] Lists": Left opens All / Favorites / Categories / Countries / Languages / Search. A hint, not a button.
+                    if (!filtersOpen) KeyHintItem(KeyHint(listOf("◀"), stringResource(TvR.string.tv_lists_and_search)), style = Telly.type.label)
+                }
                 // "1182 of 11423" while a row of a long list is focused (where it helps), else "11423 channels".
                 val position = data.lineup.indexOfFirst { it.id == lastFocusedId }
                     .takeIf { it >= 0 && listHasFocus && !filtersOpen && data.lineup.size >= POSITION_MIN_ROWS }
-                ListHeader(data, showListsCue = !filtersOpen, position = position)
+                ListHeader(data, position = position)
                 // Always visible, so viewers can see that channels can be searched. Back from any channel (or Up from the
                 // first one, or Left then Search at the top of the Lists column) reaches it; Down goes back to the channel
                 // that was focused; Back again closes the list.
@@ -369,8 +387,10 @@ fun ChannelSidebar(
                 } else {
                     // What OK does on the focused row: follows the row (add / remove) and is hidden off the list.
                     val focusedChannel = data.lineup.firstOrNull { it.id == lastFocusedId }
-                    val footer = if (searchBarFocused) backCloseHint() else focusedChannel?.takeIf { listHasFocus && !filtersOpen }?.let { ch ->
-                        if (starFocused) {
+                    // On a channel Back goes to the search bar first (D30), so the footer says so next to what OK does.
+                    val backSearch = KeyHint(listOf(stringResource(TvR.string.tv_key_back)), stringResource(TvR.string.tv_hint_search))
+                    val footer = if (searchBarFocused) listOf(backCloseHint()) else focusedChannel?.takeIf { listHasFocus && !filtersOpen }?.let { ch ->
+                        val ok = if (starFocused) {
                             KeyHint(listOf(KEY_OK), stringResource(if (ch.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite))
                         } else {
                             KeyHint(
@@ -378,6 +398,7 @@ fun ChannelSidebar(
                                 stringResource(if (ch.isFavorite) TvR.string.tv_hint_hold_remove_favorite else TvR.string.tv_hint_hold_add_favorite),
                             )
                         }
+                        listOf(ok, backSearch)
                     }
                     ChannelList(
                         modifier = Modifier
@@ -400,10 +421,12 @@ fun ChannelSidebar(
                         onToggleFavorite = onToggleFavorite,
                     )
                     if (footer != null) {
-                        KeyHintItem(
+                        // Two short hints on one line, or one under the other when they do not fit (large text, Bengali).
+                        KeyHintRow(
                             footer,
                             style = Telly.type.label,
-                            modifier = Modifier.padding(start = Telly.spacing.md, top = Telly.spacing.sm, bottom = Telly.spacing.tvSafeVertical),
+                            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl),
+                            modifier = Modifier.padding(start = Telly.spacing.md, end = Telly.spacing.sm, top = Telly.spacing.sm, bottom = Telly.spacing.tvSafeVertical),
                         )
                     }
                 }
@@ -422,6 +445,19 @@ fun ChannelSidebar(
 
 internal enum class FacetPage { ROOT, CATEGORIES, COUNTRIES, LANGUAGES }
 
+/**
+ * The list's share of the screen: the viewer's choice, at least Wide in Simple Mode (its larger type) and at least
+ * [XL_MIN_FRACTION] with Extra large text, so names, the header and the footer keep room (TV review 4, M3).
+ */
+fun sidebarWidthFraction(settings: AppSettings): Float {
+    var f = settings.sidebarWidth.fraction
+    if (settings.simpleMode) f = maxOf(f, SidebarWidth.WIDE.fraction)
+    if (settings.effectiveTextSize() == TextSize.EXTRA_LARGE) f = maxOf(f, XL_MIN_FRACTION)
+    return f
+}
+
+private const val XL_MIN_FRACTION = 0.45f
+
 private const val FILTER_FRACTION = 0.3f
 private const val FILTER_FRACTION_SIMPLE = 0.38f
 private val MIN_LIST_WIDTH = 380.dp
@@ -432,22 +468,23 @@ private const val VISIBLE_DEBOUNCE_MS = 150L
 private const val POSITION_MIN_ROWS = 20
 
 @Composable
-private fun ListHeader(data: SidebarData, showListsCue: Boolean, position: Int?) {
+private fun ListHeader(data: SidebarData, position: Int?) {
     val c = Telly.colors
     // The built-in group's stored name is English: let filterLabel translate it ("প্রিয়"), name only the viewer's own groups.
     val groupName = (data.filter as? ChannelFilter.Favorites)?.takeIf { it.groupId != FavoriteGroup.DEFAULT_ID }?.let { f ->
         data.favoriteGroups.firstOrNull { it.id == f.groupId }?.name
     }
     Row(
-        Modifier.fillMaxWidth().padding(start = Telly.spacing.sm, end = Telly.spacing.lg, bottom = Telly.spacing.sm),
+        Modifier.fillMaxWidth().padding(start = Telly.spacing.md, end = Telly.spacing.lg, bottom = Telly.spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
     ) {
-        // "[◀] Lists": Left opens All / Favorites / Categories / Countries / Languages / Search. A hint, not a button.
-        if (showListsCue) KeyHintItem(KeyHint(listOf("◀"), stringResource(TvR.string.tv_lists_and_search)), style = Telly.type.label)
-        // The list's name gets the rest of the width and may take two lines (long country / category names, Bengali);
-        // the count goes underneath, so neither is cut short.
-        Column(Modifier.weight(1f)) {
+        // The list's name has the whole width and may take two lines (long country / category names, Bengali); the count
+        // follows on the same line when it fits, else underneath, so neither is cut short and large text keeps its rows.
+        FlowRow(
+            Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+            itemVerticalAlignment = Alignment.Bottom,
+        ) {
             Text(
                 text = filterLabel(data.filter, groupName),
                 style = Telly.type.title,
@@ -521,14 +558,16 @@ private fun ChannelList(
         val fullyVisible = visible.any { it.index == index } && visible.firstOrNull()?.index != index && visible.lastOrNull()?.index != index
         if (!fullyVisible) listState.scrollToItem((index - rowsAbove(listState)).coerceAtLeast(0))
     }
-    // Rows that run under the header or off the bottom fade out instead of being sliced; the last row can scroll clear
-    // of the screen's overscan area.
+    // Moving focus scrolls by whole rows, so the first row always starts cleanly under the search bar instead of a half
+    // row peeking out (TV review 4, L11); rows that run off the bottom fade out instead of being sliced; the last row can
+    // scroll clear of the screen's overscan area.
+    WholeRows(listState) {
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.sm, top = Telly.spacing.sm, bottom = bottomPadding),
         modifier = modifier
             .fillMaxWidth()
-            .scrollEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade),
+            .wholeRowsEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade),
     ) {
         itemsIndexed(data.lineup, key = { _, ch -> ch.id }, contentType = { _, _ -> 0 }) { index, channel ->
             val playingHere = channel.id == data.playingChannelId
@@ -547,7 +586,9 @@ private fun ChannelList(
             )
         }
     }
+    }
 }
+
 
 @Composable
 private fun SidebarRow(

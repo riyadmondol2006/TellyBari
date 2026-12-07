@@ -195,8 +195,7 @@ class WatchViewModel(
 
         if (channels.count() == 0 && !downloadFirstPlaylist()) return
 
-        val wantsFavorites = s.defaultLineup == LineupSetting.FAVORITES || s.simpleMode ||
-            destination == StartDestination.FAVORITES
+        val wantsFavorites = Lineups.startsWithFavorites(s.defaultLineup, s.simpleMode, s.startupBehavior, hasFavorites = true)
         if (wantsFavorites && favorites.observeFavorites(FavoriteGroup.DEFAULT_ID).first().isNotEmpty()) {
             val onlyForSimpleMode = s.defaultLineup != LineupSetting.FAVORITES && destination != StartDestination.FAVORITES
             applyLineupFilter(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID))
@@ -333,6 +332,20 @@ class WatchViewModel(
      */
     fun tune(channel: Channel, fromFilter: ChannelFilter? = null, showBanner: Boolean = true, fromStartup: Boolean = false) {
         tuneInternal(channel, fromFilter, showBanner, fromStartup, automatic = false, byZap = false)
+    }
+
+    /**
+     * Tunes [channel] picked from [pickedFrom], a list that need not be the Up/Down list (the TV guide opens on
+     * Favorites, D18). Up/Down keep their list when it has the channel (or is All channels); otherwise they follow
+     * [pickedFrom] ([Lineups.listAfterPick], TV review 4 M2). Returns the list Up/Down follow from now on when this
+     * changed it — the UI says so once — else null.
+     */
+    fun tuneFromList(channel: Channel, pickedFrom: ChannelFilter): ChannelFilter? {
+        val before = lineupFilter.value
+        val throughAll = zapsThroughAll(before, lineup.value, playback.state.value)
+        val next = Lineups.listAfterPick(before, lineup.value, throughAll, channel.id, pickedFrom)
+        tune(channel, fromFilter = next)
+        return lineupFilter.value.takeIf { it != before }
     }
 
     private fun tuneInternal(

@@ -69,24 +69,32 @@ class TvPlayerState {
     var sidebarLastChannelSeen: Long? = null
     /** The Options row focused while Options is open (restored when a screen opened from it closes); null on a new open. */
     var quickFocusedItem: String? = null
-    /** The Options row the viewer last activated with OK this session (merely moving focus is not remembered). */
-    var quickActivatedItem: String? = null
+    /** The controls' button focused while the bar is open (restored when a dialog or the Guide opened from it closes). */
     var controlsFocusedButton: String? = null
+    /** The controls' button the viewer last activated with OK this session (merely moving focus is not remembered). */
+    var controlsActivatedButton: String? = null
 
     var lastBackAt: Long? = null
 
     fun open(o: PlayerOverlay) {
-        // A new open of Options starts from the opening rule, not from wherever focus last wandered.
+        // A new open starts from the opening rule, not from wherever focus last wandered.
         if (o == PlayerOverlay.QUICK_ACTIONS && overlay != PlayerOverlay.QUICK_ACTIONS) quickFocusedItem = null
+        if (o == PlayerOverlay.CONTROLS && overlay != PlayerOverlay.CONTROLS) controlsFocusedButton = null
         overlay = o
     }
 
     /**
-     * The Options row to focus: the row focused during this open (returning from Settings or the Guide), else on a new
-     * open the first row — or, outside Simple Mode, the row last activated with OK this session ([QuickActionsStart]).
+     * The Options row to focus: the row focused during this open (returning from Settings or the Guide), else the first
+     * row ([QuickActionsStart]).
      */
-    fun quickActionsInitialRow(simpleMode: Boolean): String? =
-        quickFocusedItem ?: QuickActionsStart.row(quickActivatedItem, simpleMode)
+    fun quickActionsInitialRow(): String? = quickFocusedItem ?: QuickActionsStart.row()
+
+    /**
+     * The controls' button to focus: the button focused during this open (returning from Channel info or the Guide),
+     * else on a new open the rule of [ControlsStart].
+     */
+    fun controlsInitialButton(simpleMode: Boolean): String =
+        controlsFocusedButton ?: ControlsStart.button(controlsActivatedButton, simpleMode)
 
     fun closeOverlays() {
         overlay = PlayerOverlay.NONE
@@ -101,7 +109,7 @@ class TvPlayerState {
             save = { p ->
                 listOf(
                     p.overlay.name, p.quickFocusedItem, p.controlsFocusedButton, p.sidebarFocusedChannelId, p.sidebarLastChannelSeen,
-                    p.quickActivatedItem,
+                    p.controlsActivatedButton,
                 )
             },
             restore = { v ->
@@ -111,19 +119,33 @@ class TvPlayerState {
                     controlsFocusedButton = v[2] as String?
                     sidebarFocusedChannelId = v[3] as Long?
                     sidebarLastChannelSeen = v[4] as Long?
-                    quickActivatedItem = v.getOrNull(5) as String?
+                    controlsActivatedButton = v.getOrNull(5) as String?
                 }
             },
         )
     }
 }
 
-/** Where Options opens (TV review 3, M3). */
+/** Where Options opens (TV review 3, M3; TV review 4, L6). */
 object QuickActionsStart {
     /**
-     * The row to focus when Options opens: in Simple Mode always the first row (null); otherwise the row the viewer last
-     * activated with OK this session, or the first row (null) when none was. Moving focus over a row is not enough, so a
-     * glance at "Channel info" never makes the next Options open scrolled to the bottom.
+     * The row to focus when Options opens: always the first row (null), in every mode. Remembering a row — even one
+     * activated with OK — made Options open somewhere unexpected (TV review 4, L6), and the first rows are the everyday
+     * ones (favourite, Simple Mode, Settings).
      */
-    fun row(lastActivated: String?, simpleMode: Boolean): String? = if (simpleMode) null else lastActivated
+    fun row(): String? = null
+}
+
+/** Where the playback controls open (TV review 4, M1). */
+object ControlsStart {
+    /**
+     * The button to focus when the controls open. In Simple Mode always Play/Pause (Try again while the channel does not
+     * play). Otherwise the button the viewer last activated with OK this session — never one merely moved over — except
+     * Favorite: it toggles, so opening on it would let a second OK silently undo the viewer's last change.
+     */
+    fun button(lastActivated: String?, simpleMode: Boolean): String = when {
+        simpleMode -> KEY_PLAY
+        lastActivated == null || lastActivated == KEY_FAVORITE -> KEY_PLAY
+        else -> lastActivated
+    }
 }

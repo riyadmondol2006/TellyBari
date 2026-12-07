@@ -3,7 +3,7 @@
 IPTV-org's own categories are uneven: in December 2026, 2,729 of the 11,423 channels in `index.m3u` were only
 "General" and 1,534 had none. TellyBari ships a curated set of 16 categories (news, sports, movies, series,
 entertainment, kids, music, religious, documentary, education, lifestyle, business, shop, legislative, weather,
-general), shown only when Settings › Channels › "Channel categories" is on (off by default, DECISIONS D38).
+general), shown only when Settings › Channels › "Channel categories" is on (off by default, DECISIONS D42).
 
 How `core/data/src/main/assets/channel_categories.tsv` was made (2026-12-07):
 

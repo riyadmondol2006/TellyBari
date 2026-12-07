@@ -62,7 +62,7 @@
     <string name="tv_favorite_removed_from_list">প্রিয় তালিকা থেকে সরানো হয়েছে। ফিরিয়ে আনতে সব চ্যানেলে খুঁজে OK চেপে ধরুন।</string>
 
     <!-- Settings -->
-    <string name="tv_skip_failed_summary">▲ ▼ বা CH+ / CH− দিয়ে বদলালে, যে চ্যানেল চলে না সেটি কয়েক সেকেন্ড পরে বাদ যায়। নিজে বেছে নেওয়া চ্যানেল থেকে যায়।</string>
+    <string name="tv_skip_failed_summary">▲ ▼ বা CH+ / CH− দিয়ে বদলালে, যে চ্যানেল চলে না তা কয়েক সেকেন্ড পরে বাদ যায়। নিজে বাছা চ্যানেল থাকে।</string>
     <string name="tv_language_changed">ভাষা বদলানো হয়েছে</string>
     <string name="tv_pin_purpose">লক করা চ্যানেল ও অভিভাবক নিয়ন্ত্রণের জন্য</string>
 
@@ -71,5 +71,11 @@
 
     <!-- টিভি রিভিউ ৩: লম্বা তালিকায় কোন সারিতে আছেন -->
     <string name="tv_list_position">%1$d / %2$d</string>
-    <string name="tv_search_instruction">চ্যানেলের নাম লিখুন, তারপর কিবোর্ডের খোঁজার বোতাম চাপুন</string>
+    <string name="tv_search_instruction">চ্যানেলের নাম বা নম্বর লিখুন</string>
+
+    <!-- টিভি রিভিউ ৪ -->
+    <string name="tv_updown_list_now">এখন থেকে উপর/নিচ বোতামে চ্যানেল বদলাবে: %1$s</string>
+    <string name="tv_lineup_at_start">TellyBari চালু হলে: %1$s</string>
+    <string name="tv_text_size_simple_minimum">সহজ মোডে লেখা অন্তত বড় থাকে</string>
+    <string name="tv_hint_search">খোঁজ</string>
 </resources>

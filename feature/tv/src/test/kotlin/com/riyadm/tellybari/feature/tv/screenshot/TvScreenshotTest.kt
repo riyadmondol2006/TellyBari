@@ -25,13 +25,18 @@ import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.MotionPreference
 import com.riyadm.tellybari.core.model.NowNext
 import com.riyadm.tellybari.core.model.Program
+import com.riyadm.tellybari.core.model.TextSize
+import com.riyadm.tellybari.core.model.AppUpdate
+import com.riyadm.tellybari.core.model.UpdateState
 import com.riyadm.tellybari.core.playback.PlaybackState
 import com.riyadm.tellybari.core.playback.TrackOption
 import com.riyadm.tellybari.core.playback.TrackOptions
 import com.riyadm.tellybari.core.playback.VideoInfo
 import com.riyadm.tellybari.core.ui.home.HomeUiState
+import com.riyadm.tellybari.core.ui.update.UpdateCard
 import com.riyadm.tellybari.core.ui.watch.StartupState
 import com.riyadm.tellybari.feature.tv.ProvideLatinDigits
+import com.riyadm.tellybari.feature.tv.components.DigitEntryDialog
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
 import com.riyadm.tellybari.feature.tv.components.leftKeyHint
 import com.riyadm.tellybari.feature.tv.components.retryHint
@@ -41,6 +46,7 @@ import com.riyadm.tellybari.feature.tv.home.TvHomeContent
 import com.riyadm.tellybari.feature.tv.player.ChannelBannerView
 import com.riyadm.tellybari.feature.tv.player.ChannelInfoActions
 import com.riyadm.tellybari.feature.tv.player.ChannelInfoDialog
+import com.riyadm.tellybari.feature.tv.player.ExitConfirmDialog
 import com.riyadm.tellybari.feature.tv.player.FailedChannelPanel
 import com.riyadm.tellybari.feature.tv.player.FailedChannelStrip
 import com.riyadm.tellybari.feature.tv.player.ITEM_AUDIO
@@ -54,6 +60,7 @@ import com.riyadm.tellybari.feature.tv.player.StartupScreen
 import com.riyadm.tellybari.feature.tv.player.controlsLegend
 import com.riyadm.tellybari.feature.tv.sidebar.ChannelSidebar
 import com.riyadm.tellybari.feature.tv.sidebar.SidebarData
+import com.riyadm.tellybari.feature.tv.sidebar.sidebarWidthFraction
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -514,6 +521,229 @@ class TvScreenshotTest {
             onInfo = {}, onGuide = {},
             legend = controlsLegend(),
         )
+    }
+
+    // --- TV review 4, M3: Extra large text (alone, and with Simple Mode, also in Bengali) -----------------------------
+
+    private val xl = settings.copy(textSize = TextSize.EXTRA_LARGE)
+    private val xlSimple = xl.copy(simpleMode = true)
+
+    @Test
+    fun xl_banner() = capture("xl_banner", xl) {
+        FakeVideo()
+        ChannelBannerView(
+            channel = channels[3].copy(name = "Nature Documentary Channel International"),
+            nowNext = nowNext,
+            playback = PlaybackState.Playing(channels[3], video = VideoInfo(1920, 1080, 25f, "avc")),
+            showHint = true,
+            nowMillis = now,
+            times = times,
+            lineupLabel = stringResource(UiR.string.lineup_chip_label, "★ Favorites"),
+            remoteHints = listOfNotNull(zapHint(), leftKeyHint(xl), rightKeyHint(xl)),
+            simpleModeTipKey = "▶",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_banner_simple_bengali() = capture("xl_banner_simple_bn", xlSimple) {
+        FakeVideo()
+        ChannelBannerView(
+            channel = channels[3],
+            nowNext = nowNext,
+            playback = PlaybackState.Playing(channels[3]),
+            showHint = false,
+            nowMillis = now,
+            times = times,
+            lineupLabel = stringResource(UiR.string.lineup_chip_label, "★ " + stringResource(UiR.string.filter_favorites)),
+        )
+    }
+
+    @Composable
+    private fun XlSidebar(s: AppSettings, startInFilters: Boolean = false, lineup: List<Channel> = channels) {
+        FakeVideo()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            ChannelSidebar(
+                data = sidebarData().copy(lineup = lineup, nowPlaying = lineup.associate { it.id to nowNext.now!! }, playingChannelId = lineup[0].id),
+                screenWidth = maxWidth,
+                widthFraction = sidebarWidthFraction(s),
+                compactRows = false,
+                initialFocusChannelId = lineup[0].id,
+                startInFilters = startInFilters,
+                onSelectFilter = {}, onTune = {}, onToggleFavorite = { _, _ -> }, onSearch = {}, onFocusedChannel = {}, onVisibleChannelsChanged = {},
+                modifier = Modifier.align(Alignment.CenterStart),
+            )
+        }
+    }
+
+    @Test
+    fun xl_sidebar() = capture("xl_sidebar", xl) { XlSidebar(xl) }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_sidebar_simple_bengali() = capture("xl_sidebar_simple_bn", xlSimple) {
+        XlSidebar(xlSimple, lineup = listOf(sample(22, 6154, "Nature Documentary Channel International", listOf("documentary"), favorite = true)) + channels)
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_sidebar_filters_bengali() = capture("xl_sidebar_filters_bn", xl) { XlSidebar(xl, startInFilters = true) }
+
+    @Test
+    fun xl_error_panel_countdown() = capture("xl_error_panel_countdown", xl) {
+        FakeVideo()
+        FailedChannelPanel(channels[3], FailureKind.FORBIDDEN, errorHints(xl), autoSkipSeconds = 4)
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_error_panel_simple_bengali() = capture("xl_error_panel_simple_bn", xlSimple) {
+        FakeVideo()
+        FailedChannelPanel(channels[3], FailureKind.FORBIDDEN, errorHints(xlSimple), autoSkipSeconds = 5)
+    }
+
+    @Test
+    fun xl_quick_actions() = capture("xl_quick_actions", xl) {
+        FakeVideo()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            QuickActionsPanel(
+                data = quickData(simple = false).copy(sleepEndsAt = now + 45 * 60_000L),
+                screenWidth = maxWidth,
+                initialItem = null,
+                onFocusedItem = {},
+                callbacks = QuickActionsCallbacks({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_quick_actions_simple_bengali() = capture("xl_quick_actions_simple_bn", xlSimple) {
+        FakeVideo()
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            QuickActionsPanel(
+                data = quickData(simple = true),
+                screenWidth = maxWidth,
+                initialItem = null,
+                onFocusedItem = {},
+                callbacks = QuickActionsCallbacks({}, {}, {}, {}, {}, {}, {}, {}, {}, {}),
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+    }
+
+    @Test
+    fun xl_controls() = capture("xl_controls", xl) {
+        FakeVideo()
+        PlaybackControls(
+            channel = channels[3].copy(name = "Nature Documentary Channel International"), nowNext = nowNext,
+            playback = PlaybackState.Playing(channels[3]), nowMillis = now, times = times,
+            initialButton = null, activityToken = 0,
+            onActivity = {}, onFocusedButton = {}, onAutoHide = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onFavorite = {},
+            onInfo = {}, onGuide = {},
+            legend = controlsLegend(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_controls_simple_bengali() = capture("xl_controls_simple_bn", xlSimple) {
+        FakeVideo()
+        PlaybackControls(
+            channel = channels[0], nowNext = nowNext, playback = PlaybackState.Playing(channels[0]), nowMillis = now, times = times,
+            initialButton = null, activityToken = 0,
+            onActivity = {}, onFocusedButton = {}, onAutoHide = {}, onPrevious = {}, onPlayPause = {}, onNext = {}, onFavorite = {},
+            onInfo = {}, onGuide = {},
+            legend = controlsLegend(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_channel_info_bengali() = capture("xl_channel_info_bn", xlSimple) {
+        FakeVideo()
+        ChannelInfoDialog(
+            channel = channels[3],
+            favoriteGroups = listOf(FavoriteGroup(1, "Favorites", 0), FavoriteGroup(2, "Evening", 1)),
+            memberOf = setOf(1L),
+            onDismiss = {},
+            actions = ChannelInfoActions({}, { _, _ -> }, { _, _ -> }, {}, {}),
+        )
+    }
+
+    @Test
+    fun xl_home() = capture("xl_home", xl) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF0B0E10))) {
+            TvHomeContent(
+                state = HomeUiState(
+                    continueWatching = channels[0],
+                    favorites = channels.take(4),
+                    recent = channels.drop(4),
+                    categories = listOf(Facet("news", 412), Facet("sports", 120), Facet("kids", 80)),
+                    countries = listOf(Facet("BD", 61), Facet("IN", 900)),
+                    languages = listOf(Facet("ben", 70), Facet("eng", 2100)),
+                    loaded = true,
+                ),
+                onTune = {}, onBrowse = {}, onLiveTv = {}, onGuide = {}, onSearch = {}, onSettings = {},
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_number_entry_and_strip_bengali() = capture("xl_strip_number_entry_bn", xlSimple) {
+        FakeVideo()
+        FailedChannelStrip(channels[3], listOfNotNull(retryHint(), zapHint(), leftKeyHint(xlSimple)))
+        NumberEntryView("1042")
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_startup_bengali() = capture("xl_startup_finding_bn", xlSimple) {
+        StartupScreen(StartupState.FindingChannel(2, 6), {}, {}, {})
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_exit_confirm_bengali() = capture("xl_exit_confirm_bn", xlSimple) {
+        FakeVideo()
+        ExitConfirmDialog(onExit = {}, onStay = {})
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_pin_entry_bengali() = capture("xl_pin_entry_bn", xlSimple) {
+        FakeVideo()
+        DigitEntryDialog(
+            title = stringResource(UiR.string.pin_locked_channel),
+            message = stringResource(UiR.string.pin_enter) + " · " + channels[3].name,
+            maxDigits = 4,
+            masked = true,
+            error = stringResource(UiR.string.pin_wrong),
+            onSubmit = {},
+            onDismiss = {},
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "bn-$TV_1080P")
+    fun xl_update_popup_bengali() = capture("xl_update_popup_bn", xlSimple) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF0B0E10)), contentAlignment = Alignment.Center) {
+            UpdateCard(
+                state = UpdateState.Available(
+                    AppUpdate(
+                        versionName = "1.0.190", versionCode = 190,
+                        notes = "• টিভির পর্দার নিচে আর কিছু কাটা পড়ে না।\n• গাইড থেকে চ্যানেল বাছলে উপর/নিচ বোতামের তালিকা আর বদলায় না।\n" +
+                            "• লেখা এখন আরও বড় করা যায়: সেটিংস › সহজ ব্যবহার › লেখার আকার।",
+                        apkUrl = "https://example.invalid/a.apk", apkSizeBytes = 3_300_000, sha256Url = "https://example.invalid/a.sha256",
+                        releasePageUrl = "https://example.invalid/r",
+                    ),
+                ),
+                onUpdate = {},
+                onLater = {},
+            )
+        }
     }
 
     companion object {

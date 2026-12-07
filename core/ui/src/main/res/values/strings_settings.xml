@@ -89,7 +89,7 @@
     <string name="theme_dark">Dark</string>
     <string name="theme_true_black">True black (OLED)</string>
     <string name="settings_text_size">Text size</string>
-    <string name="text_default">Default</string>
+    <string name="text_default">Normal</string>
     <string name="text_large">Large</string>
     <string name="text_extra_large">Extra large</string>
     <string name="settings_sidebar_width">Channel list width</string>

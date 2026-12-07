@@ -195,9 +195,11 @@ fun ChannelCard(
     nowTitle: String? = null,
 ) {
     val m = memory?.run { Modifier.trackFocus(key, isDefault) } ?: Modifier
+    // The card grows with the text size, so Large / Extra large show as much of a name as Normal (TV review 4, M3).
+    val scale = Telly.textScale
     TellyCard(onClick = onClick, modifier = modifier.then(m)) {
         Column(
-            Modifier.size(width = if (wide) 280.dp else 196.dp, height = 168.dp).padding(Telly.spacing.md),
+            Modifier.size(width = (if (wide) 280.dp else 196.dp) * scale, height = 168.dp * scale).padding(Telly.spacing.md),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Telly.spacing.xs),
         ) {

@@ -77,7 +77,7 @@
     <string name="tv_favorite_removed_from_list">Removed from Favorites. To add it back, find it in All channels and hold OK.</string>
 
     <!-- Settings -->
-    <string name="tv_skip_failed_summary">With ▲ ▼ or CH+ / CH−, a channel that does not play moves on after a few seconds. A channel you pick yourself stays.</string>
+    <string name="tv_skip_failed_summary">With ▲ ▼ or CH+ / CH−, a channel that does not play is passed after a few seconds. A channel you pick stays.</string>
     <string name="tv_language_changed">Language changed</string>
     <!-- Under "Enter PIN" / "Choose a 4-digit PIN": what the PIN is for. -->
     <string name="tv_pin_purpose">For locked channels and parental controls</string>
@@ -88,5 +88,16 @@
 
     <!-- TV review 3: where the focused row is in a long channel list -->
     <string name="tv_list_position">%1$d of %2$d</string>
-    <string name="tv_search_instruction">Type a channel name, then press the search key</string>
+    <!-- Above the search field; results appear while typing. -->
+    <string name="tv_search_instruction">Type a channel name or number</string>
+
+    <!-- TV review 4 -->
+    <!-- Toast after tuning from the guide made Up/Down follow the guide's list: "Up/Down now goes through: Favorites". -->
+    <string name="tv_updown_list_now">Up/Down now goes through: %1$s</string>
+    <!-- Settings › General, under "Up/Down changes channels in" (which shows the list in use now). -->
+    <string name="tv_lineup_at_start">When TellyBari starts: %1$s</string>
+    <!-- Settings › Text size, in Simple Mode (which never uses Normal). -->
+    <string name="tv_text_size_simple_minimum">Simple Mode uses at least Large</string>
+    <!-- Channel list footer: "[Back] Search" (Back on a channel goes to the search bar). -->
+    <string name="tv_hint_search">Search</string>
 </resources>

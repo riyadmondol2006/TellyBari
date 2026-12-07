@@ -2,6 +2,7 @@ package com.riyadm.tellybari.feature.tv.player
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -141,7 +142,12 @@ fun ChannelInfoDialog(
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md), modifier = Modifier.padding(top = Telly.spacing.md)) {
+        // Button rows wrap (large text, Bengali) instead of cutting a label short.
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+            verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+            modifier = Modifier.padding(top = Telly.spacing.md),
+        ) {
             TellyButton(
                 text = stringResource(if (channel.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite),
                 onClick = actions.onToggleFavorite,
@@ -164,7 +170,7 @@ fun ChannelInfoDialog(
             )
         }
         var explained by remember { mutableStateOf<Int?>(null) }
-        Row(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md), verticalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
             TellyButton(
                 text = stringResource(R.string.action_hide_channel),
                 onClick = actions.onHide,
