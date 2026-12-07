@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Provisional mark (replaced by the branding pass): house silhouette + TV screen + play symbol. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#19C3A6" android:pathData="M54,27 L80,47 L80,76 Q80,80 76,80 L32,80 Q28,80 28,76 L28,47 Z" />
+    <path android:fillColor="#0B0E10" android:pathData="M39,52 L69,52 Q73,52 73,56 L73,69 Q73,73 69,73 L39,73 Q35,73 35,69 L35,56 Q35,52 39,52 Z" />
+    <path android:fillColor="#19C3A6" android:pathData="M50,56.5 L50,68.5 L60,62.5 Z" />
+</vector>

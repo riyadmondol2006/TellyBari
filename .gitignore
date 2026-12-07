@@ -1,0 +1,35 @@
+# Gradle / build output
+.gradle/
+build/
+**/build/
+.kotlin/
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# Local machine configuration
+local.properties
+.idea/
+*.iml
+.DS_Store
+.externalNativeBuild/
+.cxx/
+
+# Signing material and secrets — never commit
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+*.p12
+*.pem
+.env
+.env.*
+
+# Logs and local artifacts
+*.log
+/dist/
+/artifacts/
+/.claude/locks/

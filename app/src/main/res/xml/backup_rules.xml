@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android auto-backup is disabled (allowBackup=false); TellyBari has its own explicit export/import. -->
+<full-backup-content>
+    <exclude domain="root" path="." />
+</full-backup-content>
