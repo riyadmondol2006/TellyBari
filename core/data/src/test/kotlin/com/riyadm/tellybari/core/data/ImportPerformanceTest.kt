@@ -82,6 +82,35 @@ class ImportPerformanceTest {
                 "by name $nameMs ms; category filter $kidsMs ms (${kids.size} rows)",
         )
         println("[JVM/Robolectric measurement] search (limit 200, warm): ${timings.joinToString("; ")}")
+        println("[JVM/Robolectric measurement] FTS4 comparison on the same rows: ${measureFts4(searches)}")
+    }
+
+    /**
+     * Comparison only (not used by the app): the same token-prefix search through an FTS4 index built from
+     * channels.search_text, so the LIKE-scan choice is backed by numbers.
+     */
+    private fun measureFts4(queries: List<String>): String {
+        val db = env.db.openHelper.writableDatabase
+        return try {
+            val (_, buildMs) = timed {
+                db.execSQL("CREATE VIRTUAL TABLE fts_cmp USING fts4(search_text, tokenize=unicode61)")
+                db.execSQL("INSERT INTO fts_cmp(docid, search_text) SELECT id, search_text FROM channels")
+            }
+            val parts = queries.map { raw ->
+                val q = com.riyadm.tellybari.core.parsing.SearchQuery(raw)
+                val match = q.tokens.joinToString(" ") { "\"" + it.replace("\"", "") + "\"*" }
+                if (match.isEmpty()) return@map "\"$raw\"=n/a"
+                val sql = "SELECT c.id FROM fts_cmp JOIN channels c ON c.id = fts_cmp.docid WHERE fts_cmp MATCH ? ORDER BY c.number LIMIT 200"
+                db.query(sql, arrayOf<Any>(match)).use { it.count }
+                val (count, ms) = timed { db.query(sql, arrayOf<Any>(match)).use { it.count } }
+                "\"$raw\"=$count results/$ms ms"
+            }
+            "index build $buildMs ms; " + parts.joinToString("; ")
+        } catch (e: Exception) {
+            "FTS4 not available in this SQLite build (${e.javaClass.simpleName})"
+        } finally {
+            runCatching { db.execSQL("DROP TABLE IF EXISTS fts_cmp") }
+        }
     }
 
     /**

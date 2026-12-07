@@ -105,6 +105,12 @@ class ReminderNotifier(private val context: Context) {
             .setAutoCancel(true)
             .setContentIntent(pending)
             .build()
+        // Checked again right before posting (permission can be revoked at any time; also lets lint verify it).
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
         return try {
             NotificationManagerCompat.from(context).notify(reminder.programId.hashCode(), notification)
             true
@@ -114,7 +120,6 @@ class ReminderNotifier(private val context: Context) {
     }
 
     private fun ensureChannel() {
-        if (Build.VERSION.SDK_INT < 26) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) != null) return
         val channel = NotificationChannel(

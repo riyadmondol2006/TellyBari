@@ -4,4 +4,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- NetworkMonitor (ConnectivityManager default-network callback). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Program reminders. Requested at runtime by the UI; posting is skipped when not granted. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>
