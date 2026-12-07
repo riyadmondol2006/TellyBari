@@ -52,6 +52,11 @@ data class GuideUiState(
     val reminderProgramIds: Set<Long> = emptySet(),
     val epgEnabled: Boolean = true,
     val refreshing: Boolean = false,
+    /**
+     * The filter [channels] were loaded for. [filter] changes as soon as it is set; this one only once the matching
+     * rows have arrived, so a UI can position itself (e.g. on the playing channel) on the right list.
+     */
+    val channelsFilter: ChannelFilter = filter,
 ) {
     val windowEnd: Long get() = windowStart + windowSpanMillis
 
@@ -94,15 +99,18 @@ class GuideViewModel(
         }
     }
 
-    private val rows: StateFlow<List<Channel>> = combine(filter, settings.settings.map { it.sortMode }.distinctUntilChanged()) { f, s -> f to s }
-        .flatMapLatest { (f, sort) ->
-            when (f) {
-                is ChannelFilter.Favorites -> favorites.observeFavorites(f.groupId)
-                ChannelFilter.Recent -> history.observeRecent(50)
-                else -> channels.observeLineup(f, sort)
+    private val taggedRows: StateFlow<Pair<ChannelFilter, List<Channel>>> =
+        combine(filter, settings.settings.map { it.sortMode }.distinctUntilChanged()) { f, s -> f to s }
+            .flatMapLatest { (f, sort) ->
+                when (f) {
+                    is ChannelFilter.Favorites -> favorites.observeFavorites(f.groupId)
+                    ChannelFilter.Recent -> history.observeRecent(50)
+                    else -> channels.observeLineup(f, sort)
+                }.map { f to it }
             }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChannelFilter.All to emptyList())
+
+    private val rows: Flow<List<Channel>> = taggedRows.map { it.second }
 
     private data class LoadKey(val ids: List<Long>, val from: Long, val to: Long)
 
@@ -121,16 +129,18 @@ class GuideViewModel(
             }
 
     val state: StateFlow<GuideUiState> = combine(
-        combine(filter, rows, windowStart, windowSpan) { f, r, s, span -> listOf(f, r, s, span) },
+        combine(filter, taggedRows, windowStart, windowSpan) { f, r, s, span -> listOf(f, r, s, span) },
         programs,
         ticker,
         reminders.observeReminders(),
         combine(settings.settings, epg.refreshState) { s, rs -> s to rs },
     ) { base, (loaded, progs), now, rems, (s, rs) ->
         @Suppress("UNCHECKED_CAST")
+        val tagged = base[1] as Pair<ChannelFilter, List<Channel>>
         GuideUiState(
             filter = base[0] as ChannelFilter,
-            channels = base[1] as List<Channel>,
+            channels = tagged.second,
+            channelsFilter = tagged.first,
             windowStart = base[2] as Long,
             windowSpanMillis = base[3] as Long,
             programs = progs,
