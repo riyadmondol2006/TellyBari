@@ -31,6 +31,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -65,6 +68,7 @@ import com.riyadm.tellybari.feature.mobile.app.StartupScreen
 import com.riyadm.tellybari.feature.mobile.app.rememberMobileAppState
 import com.riyadm.tellybari.feature.mobile.channels.ChannelActionsSheet
 import com.riyadm.tellybari.feature.mobile.channels.ChannelsScreen
+import com.riyadm.tellybari.feature.mobile.channels.LocalFailedChannelId
 import com.riyadm.tellybari.feature.mobile.common.ConfirmDialog
 import com.riyadm.tellybari.feature.mobile.common.LocalImmersive
 import com.riyadm.tellybari.feature.mobile.common.PinDialog
@@ -149,268 +153,291 @@ fun MobileApp() {
         }
     }
 
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            .background(Telly.colors.background),
-    ) {
-        val w = maxWidth.value
-        val h = maxHeight.value
-        val landscape = w > h
-        val tablet = MobileGeometry.isTablet(w, h)
-        val multiWindow = activity?.isInMultiWindowMode == true
-        val hasChannel = state.channel != null
-        val startupBlocking = state.startup !is StartupState.Ready &&
-            !(app.browseOverride && state.startup == StartupState.NoWorkingChannel)
-        val autoFullscreen = !tablet && MobileGeometry.isPhoneLandscape(w, h) && app.tab == MobileTab.LIVE &&
-            !app.suppressAutoFullscreen
-        val fullscreen = hasChannel && (inPip || app.userFullscreen || autoFullscreen)
+    // Simple Mode automatic skip of a failed channel: any touch anywhere in the app means "stay".
+    val autoSkipPending by rememberUpdatedState(state.autoSkipAt != null)
+    val failedChannelId = (playback as? PlaybackState.Failed)?.channel?.id
+    CompositionLocalProvider(LocalFailedChannelId provides failedChannelId) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(Telly.colors.background)
+                .pointerInput(vm) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (event.type == PointerEventType.Press && autoSkipPending) vm.cancelAutoSkip()
+                        }
+                    }
+                },
+        ) {
+            val w = maxWidth.value
+            val h = maxHeight.value
+            val landscape = w > h
+            val tablet = MobileGeometry.isTablet(w, h)
+            val multiWindow = activity?.isInMultiWindowMode == true
+            val hasChannel = state.channel != null
+            val startupBlocking = state.startup !is StartupState.Ready &&
+                !(app.browseOverride && state.startup == StartupState.NoWorkingChannel)
+            val autoFullscreen = !tablet && MobileGeometry.isPhoneLandscape(w, h) && app.tab == MobileTab.LIVE &&
+                !app.suppressAutoFullscreen
+            val fullscreen = hasChannel && (inPip || app.userFullscreen || autoFullscreen)
 
-        val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-        val insets = EdgesDp(
-            left = bars.getLeft(density, LayoutDirection.Ltr) / density.density,
-            top = bars.getTop(density) / density.density,
-            right = bars.getRight(density, LayoutDirection.Ltr) / density.density,
-            bottom = bars.getBottom(density) / density.density,
-        )
-        val type = Telly.type
-        val fontScale = density.fontScale
-        val bottomBarHeight = max(80f, 64f + type.label.lineHeight.value * fontScale)
-        val miniBarHeight = max(72f, 28f + (type.rowTitle.lineHeight.value + type.caption.lineHeight.value) * fontScale)
-        val g = remember(w, h, insets, app.tab, fullscreen, hasChannel, bottomBarHeight, miniBarHeight) {
-            MobileGeometry.compute(
-                GeometryInput(
-                    width = w,
-                    height = h,
-                    insets = insets,
-                    tab = app.tab,
-                    fullscreen = fullscreen,
-                    hasChannel = hasChannel,
-                    bottomBarHeight = bottomBarHeight,
-                    miniBarHeight = miniBarHeight,
-                ),
+            val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            val insets = EdgesDp(
+                left = bars.getLeft(density, LayoutDirection.Ltr) / density.density,
+                top = bars.getTop(density) / density.density,
+                right = bars.getRight(density, LayoutDirection.Ltr) / density.density,
+                bottom = bars.getBottom(density) / density.density,
             )
-        }
+            val type = Telly.type
+            val fontScale = density.fontScale
+            val bottomBarHeight = max(80f, 64f + type.label.lineHeight.value * fontScale)
+            val miniBarHeight = max(72f, 28f + (type.rowTitle.lineHeight.value + type.caption.lineHeight.value) * fontScale)
+            val g = remember(w, h, insets, app.tab, fullscreen, hasChannel, bottomBarHeight, miniBarHeight) {
+                MobileGeometry.compute(
+                    GeometryInput(
+                        width = w,
+                        height = h,
+                        insets = insets,
+                        tab = app.tab,
+                        fullscreen = fullscreen,
+                        hasChannel = hasChannel,
+                        bottomBarHeight = bottomBarHeight,
+                        miniBarHeight = miniBarHeight,
+                    ),
+                )
+            }
 
-        // --- orientation, immersive mode, picture-in-picture ---------------------------------------------------
-        val exitFullscreen: () -> Unit = {
-            app.userFullscreen = false
-            app.panelOpen = false
-            if (!tablet) {
-                if (landscape) {
-                    app.suppressAutoFullscreen = true
-                    app.orientationLock = if (multiWindow) OrientationLock.NONE else OrientationLock.PORTRAIT_UNTIL_UPRIGHT
-                } else {
+            // --- orientation, immersive mode, picture-in-picture ---------------------------------------------------
+            val exitFullscreen: () -> Unit = {
+                app.userFullscreen = false
+                app.panelOpen = false
+                if (!tablet) {
+                    if (landscape) {
+                        app.suppressAutoFullscreen = true
+                        app.orientationLock = if (multiWindow) OrientationLock.NONE else OrientationLock.PORTRAIT_UNTIL_UPRIGHT
+                    } else {
+                        app.orientationLock = OrientationLock.NONE
+                    }
+                }
+            }
+            val enterFullscreen: () -> Unit = {
+                app.userFullscreen = true
+                app.suppressAutoFullscreen = false
+                if (!tablet && !multiWindow && !landscape) app.orientationLock = OrientationLock.LANDSCAPE
+            }
+            // The portrait hold after leaving fullscreen only matters on Live TV (where sideways means fullscreen).
+            LaunchedEffect(app.tab) {
+                if (app.tab != MobileTab.LIVE && app.orientationLock == OrientationLock.PORTRAIT_UNTIL_UPRIGHT) {
                     app.orientationLock = OrientationLock.NONE
                 }
             }
-        }
-        val enterFullscreen: () -> Unit = {
-            app.userFullscreen = true
-            app.suppressAutoFullscreen = false
-            if (!tablet && !multiWindow && !landscape) app.orientationLock = OrientationLock.LANDSCAPE
-        }
-        // The portrait hold after leaving fullscreen only matters on Live TV (where sideways means fullscreen).
-        LaunchedEffect(app.tab) {
-            if (app.tab != MobileTab.LIVE && app.orientationLock == OrientationLock.PORTRAIT_UNTIL_UPRIGHT) {
-                app.orientationLock = OrientationLock.NONE
+            LaunchedEffect(landscape) {
+                app.suppressAutoFullscreen = false
+                if (!landscape && !tablet && app.orientationLock != OrientationLock.LANDSCAPE) app.userFullscreen = false
             }
-        }
-        LaunchedEffect(landscape) {
-            app.suppressAutoFullscreen = false
-            if (!landscape && !tablet && app.orientationLock != OrientationLock.LANDSCAPE) app.userFullscreen = false
-        }
-        OrientationLockEffect(
-            lock = if (tablet) OrientationLock.NONE else app.orientationLock,
-            onUprightReleased = { app.orientationLock = OrientationLock.NONE },
-            onTurnedUpright = {
-                app.userFullscreen = false
-                app.panelOpen = false
-                app.orientationLock = OrientationLock.NONE
-            },
-        )
-        SystemBarsEffect(hidden = fullscreen)
-        SideEffect { immersive = fullscreen }
-
-        val playingNow = when (val p = playback) {
-            is PlaybackState.Playing -> !p.isPaused
-            is PlaybackState.Connecting, is PlaybackState.Buffering -> true
-            else -> false
-        }
-        val aspect = (playback as? PlaybackState.Playing)?.video?.let { pipAspect(it.width, it.height) } ?: Rational(16, 9)
-        val sourceRect = remember(g.playerRect, density) {
-            val r = g.playerRect
-            if (r.width <= 0f || r.height <= 0f) {
-                null
-            } else {
-                android.graphics.Rect(
-                    (r.x * density.density).roundToInt(),
-                    (r.y * density.density).roundToInt(),
-                    (r.right * density.density).roundToInt(),
-                    (r.bottom * density.density).roundToInt(),
-                )
-            }
-        }
-        val autoPip = pipSupported && settings.autoPictureInPicture && hasChannel && playingNow && !startupBlocking
-        PictureInPictureEffect(autoEnter = autoPip, aspect = aspect, sourceRect = sourceRect)
-        val pipFailed = stringResource(R.string.mobile_pip_unavailable)
-        val enterPipNow: (() -> Unit)? = if (pipSupported && activity != null) {
-            {
-                app.panelOpen = false
-                if (!activity.enterPip(buildPipParams(aspect, sourceRect, autoPip))) showMessage(pipFailed)
-            }
-        } else {
-            null
-        }
-
-        // --- navigation actions ---------------------------------------------------------------------------------
-        val nav = remember(app, vm) {
-            MobileNav(
-                app = app,
-                watch = { channel: Channel, filter: ChannelFilter? ->
-                    vm.tune(channel, filter)
-                    app.tab = MobileTab.LIVE
+            OrientationLockEffect(
+                lock = if (tablet) OrientationLock.NONE else app.orientationLock,
+                onUprightReleased = { app.orientationLock = OrientationLock.NONE },
+                onTurnedUpright = {
+                    app.userFullscreen = false
+                    app.panelOpen = false
+                    app.orientationLock = OrientationLock.NONE
                 },
             )
-        }
-        val playerActions = PlayerActions(
-            enterFullscreen = enterFullscreen,
-            exitFullscreen = exitFullscreen,
-            enterPip = enterPipNow,
-            openSheet = { app.sheet = it },
-            openLive = { app.tab = MobileTab.LIVE },
-            setPanelOpen = { app.panelOpen = it },
-            openChannelActions = { app.channelActions = it },
-        )
+            SystemBarsEffect(hidden = fullscreen)
+            SideEffect { immersive = fullscreen }
 
-        // --- one-shot events -----------------------------------------------------------------------------------
-        val goodnight = stringResource(UiR.string.sleep_ended)
-        val currentFullscreen by rememberUpdatedState(fullscreen)
-        val currentExitFullscreen by rememberUpdatedState(exitFullscreen)
-        LaunchedEffect(vm) {
-            vm.events.collect { e ->
-                when (e) {
-                    is WatchEvent.Message -> showMessage(resources.getString(e.text, *e.args.toTypedArray()))
-                    WatchEvent.SleepTimerEnded -> {
-                        showMessage(goodnight)
-                        delay(3_000)
-                        activity?.finish()
-                    }
-                    WatchEvent.OpenChannelList -> {
-                        if (currentFullscreen) currentExitFullscreen()
-                        app.tab = MobileTab.CHANNELS
-                    }
+            val playingNow = when (val p = playback) {
+                is PlaybackState.Playing -> !p.isPaused
+                is PlaybackState.Connecting, is PlaybackState.Buffering -> true
+                else -> false
+            }
+            val aspect = (playback as? PlaybackState.Playing)?.video?.let { pipAspect(it.width, it.height) } ?: Rational(16, 9)
+            val sourceRect = remember(g.playerRect, density) {
+                val r = g.playerRect
+                if (r.width <= 0f || r.height <= 0f) {
+                    null
+                } else {
+                    android.graphics.Rect(
+                        (r.x * density.density).roundToInt(),
+                        (r.y * density.density).roundToInt(),
+                        (r.right * density.density).roundToInt(),
+                        (r.bottom * density.density).roundToInt(),
+                    )
                 }
             }
-        }
-        LaunchedEffect(guideVm) {
-            guideVm.events.collect { e -> if (e is GuideEvent.Message) showMessage(resources.getString(e.text)) }
-        }
-
-        // --- Back ------------------------------------------------------------------------------------------------
-        BackHandler(
-            enabled = !startupBlocking &&
-                (app.panelOpen || fullscreen || app.moreStack.isNotEmpty() || app.tab != MobileTab.LIVE || settings.confirmExit),
-        ) {
-            when {
-                app.panelOpen -> app.panelOpen = false
-                fullscreen && !inPip -> exitFullscreen()
-                app.pop() -> Unit
-                app.tab != MobileTab.LIVE -> app.tab = MobileTab.LIVE
-                settings.confirmExit -> app.exitDialog = true
-            }
-        }
-
-        // --- chrome and content ----------------------------------------------------------------------------------
-        g.railRect?.let { rect ->
-            MobileRail(app.tab, app::selectTab, g.chromePadding, Modifier.place(rect))
-        }
-        Box(Modifier.place(g.contentRect)) {
-            if (!fullscreen) {
-                holder.SaveableStateProvider(app.tab) {
-                    when (app.tab) {
-                        MobileTab.LIVE -> LiveTvScreen(vm = vm, settingsVm = settingsVm, geometry = g, nav = nav)
-                        MobileTab.CHANNELS -> ChannelsScreen(
-                            vm = vm,
-                            padding = g.contentPadding,
-                            nav = nav,
-                            belowContent = (h - g.contentRect.bottom).dp,
-                        )
-                        MobileTab.FAVORITES -> FavoritesScreen(vm = vm, padding = g.contentPadding, nav = nav, showMessage = showMessage)
-                        MobileTab.GUIDE -> GuideScreen(
-                            vm = vm,
-                            guideVm = guideVm,
-                            settingsVm = settingsVm,
-                            padding = g.contentPadding,
-                            nav = nav,
-                        )
-                        MobileTab.MORE -> MoreScreen(
-                            vm = vm,
-                            settingsVm = settingsVm,
-                            padding = g.contentPadding,
-                            nav = nav,
-                            backup = backup,
-                            showMessage = showMessage,
-                        )
-                    }
+            val autoPip = pipSupported && settings.autoPictureInPicture && hasChannel && playingNow && !startupBlocking
+            PictureInPictureEffect(autoEnter = autoPip, aspect = aspect, sourceRect = sourceRect)
+            val pipFailed = stringResource(R.string.mobile_pip_unavailable)
+            val enterPipNow: (() -> Unit)? = if (pipSupported && activity != null) {
+                {
+                    app.panelOpen = false
+                    if (!activity.enterPip(buildPipParams(aspect, sourceRect, autoPip))) showMessage(pipFailed)
                 }
+            } else {
+                null
             }
-        }
-        g.miniBarRect?.let { rect ->
-            MiniPlayerBar(
-                channel = state.channel,
-                nowTitle = nowNext.now?.title,
-                playback = playback,
-                thumbEnd = g.miniThumbEnd.dp,
-                bottomInset = if (g.nav == NavStyle.RAIL) g.chromePadding.bottom.dp else 0.dp,
-                onOpen = { app.tab = MobileTab.LIVE },
-                onTogglePause = vm::togglePause,
-                modifier = Modifier.place(rect),
-            )
-        }
-        g.bottomBarRect?.let { rect ->
-            MobileBottomBar(app.tab, app::selectTab, g.chromePadding, Modifier.place(rect))
-        }
 
-        // The one video surface. Always composed here, in this slot.
-        PlayerHost(
-            vm = vm,
-            mode = g.player,
-            inPip = inPip,
-            panelOpen = app.panelOpen,
-            actions = playerActions,
-            modifier = Modifier.place(g.playerRect),
-        )
-
-        if (startupBlocking && !inPip) {
-            StartupScreen(
-                startup = state.startup,
-                onRetry = vm::retryStartup,
-                onCancelSearch = vm::cancelStartupSearch,
-                onBrowse = {
-                    app.browseOverride = true
+            // --- navigation actions ---------------------------------------------------------------------------------
+            val nav = remember(app, vm) {
+                MobileNav(
+                    app = app,
+                    watch = { channel: Channel, filter: ChannelFilter? ->
+                        vm.tune(channel, filter)
+                        app.tab = MobileTab.LIVE
+                    },
+                )
+            }
+            val playerActions = PlayerActions(
+                enterFullscreen = enterFullscreen,
+                exitFullscreen = exitFullscreen,
+                enterPip = enterPipNow,
+                openSheet = { app.sheet = it },
+                openLive = { app.tab = MobileTab.LIVE },
+                setPanelOpen = { app.panelOpen = it },
+                openChannelActions = { app.channelActions = it },
+                openChannelList = {
+                    if (fullscreen) exitFullscreen()
                     app.tab = MobileTab.CHANNELS
                 },
             )
-        }
 
-        val snackbarBottom = when {
-            fullscreen -> insets.bottom + 16f
-            else -> h - (g.miniBarRect?.y ?: g.bottomBarRect?.y ?: (h - insets.bottom)) + 8f
-        }
-        SnackbarHost(
-            hostState = snackbar,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = snackbarBottom.dp, start = 16.dp, end = 16.dp)
-                .widthIn(max = 560.dp)
-                .fillMaxWidth(),
-        ) { data ->
-            Snackbar(
-                containerColor = Telly.colors.surfaceHigh,
-                contentColor = Telly.colors.textPrimary,
+            // --- one-shot events -----------------------------------------------------------------------------------
+            val goodnight = stringResource(UiR.string.sleep_ended)
+            val currentFullscreen by rememberUpdatedState(fullscreen)
+            val currentExitFullscreen by rememberUpdatedState(exitFullscreen)
+            LaunchedEffect(vm) {
+                vm.events.collect { e ->
+                    when (e) {
+                        is WatchEvent.Message -> showMessage(resources.getString(e.text, *e.args.toTypedArray()))
+                        WatchEvent.SleepTimerEnded -> {
+                            showMessage(goodnight)
+                            delay(3_000)
+                            activity?.finish()
+                        }
+                        WatchEvent.OpenChannelList -> {
+                            if (currentFullscreen) currentExitFullscreen()
+                            app.tab = MobileTab.CHANNELS
+                        }
+                    }
+                }
+            }
+            LaunchedEffect(guideVm) {
+                guideVm.events.collect { e -> if (e is GuideEvent.Message) showMessage(resources.getString(e.text)) }
+            }
+
+            // --- Back ------------------------------------------------------------------------------------------------
+            BackHandler(
+                enabled = !startupBlocking &&
+                    (app.panelOpen || fullscreen || app.moreStack.isNotEmpty() || app.tab != MobileTab.LIVE || settings.confirmExit),
             ) {
-                Text(data.visuals.message, style = Telly.type.body)
+                when {
+                    app.panelOpen -> app.panelOpen = false
+                    fullscreen && !inPip -> exitFullscreen()
+                    app.pop() -> Unit
+                    app.tab != MobileTab.LIVE -> app.tab = MobileTab.LIVE
+                    settings.confirmExit -> app.exitDialog = true
+                }
+            }
+
+            // --- chrome and content ----------------------------------------------------------------------------------
+            g.railRect?.let { rect ->
+                MobileRail(app.tab, app::selectTab, g.chromePadding, Modifier.place(rect))
+            }
+            Box(Modifier.place(g.contentRect)) {
+                if (!fullscreen) {
+                    holder.SaveableStateProvider(app.tab) {
+                        when (app.tab) {
+                            MobileTab.LIVE -> LiveTvScreen(vm = vm, settingsVm = settingsVm, geometry = g, nav = nav)
+                            MobileTab.CHANNELS -> ChannelsScreen(
+                                vm = vm,
+                                padding = g.contentPadding,
+                                nav = nav,
+                                belowContent = (h - g.contentRect.bottom).dp,
+                            )
+                            MobileTab.FAVORITES -> FavoritesScreen(
+                                vm = vm,
+                                padding = g.contentPadding,
+                                nav = nav,
+                                showMessage = showMessage,
+                            )
+                            MobileTab.GUIDE -> GuideScreen(
+                                vm = vm,
+                                guideVm = guideVm,
+                                settingsVm = settingsVm,
+                                padding = g.contentPadding,
+                                nav = nav,
+                            )
+                            MobileTab.MORE -> MoreScreen(
+                                vm = vm,
+                                settingsVm = settingsVm,
+                                padding = g.contentPadding,
+                                nav = nav,
+                                backup = backup,
+                                showMessage = showMessage,
+                            )
+                        }
+                    }
+                }
+            }
+            g.miniBarRect?.let { rect ->
+                MiniPlayerBar(
+                    channel = state.channel,
+                    autoSkipAt = state.autoSkipAt,
+                    nowTitle = nowNext.now?.title,
+                    playback = playback,
+                    thumbEnd = g.miniThumbEnd.dp,
+                    bottomInset = if (g.nav == NavStyle.RAIL) g.chromePadding.bottom.dp else 0.dp,
+                    onOpen = { app.tab = MobileTab.LIVE },
+                    onTogglePause = vm::togglePause,
+                    modifier = Modifier.place(rect),
+                )
+            }
+            g.bottomBarRect?.let { rect ->
+                MobileBottomBar(app.tab, app::selectTab, g.chromePadding, Modifier.place(rect))
+            }
+
+            // The one video surface. Always composed here, in this slot.
+            PlayerHost(
+                vm = vm,
+                mode = g.player,
+                inPip = inPip,
+                panelOpen = app.panelOpen,
+                actions = playerActions,
+                modifier = Modifier.place(g.playerRect),
+            )
+
+            if (startupBlocking && !inPip) {
+                StartupScreen(
+                    startup = state.startup,
+                    onRetry = vm::retryStartup,
+                    onCancelSearch = vm::cancelStartupSearch,
+                    onBrowse = {
+                        app.browseOverride = true
+                        app.tab = MobileTab.CHANNELS
+                    },
+                )
+            }
+
+            val snackbarBottom = when {
+                fullscreen -> insets.bottom + 16f
+                else -> h - (g.miniBarRect?.y ?: g.bottomBarRect?.y ?: (h - insets.bottom)) + 8f
+            }
+            SnackbarHost(
+                hostState = snackbar,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = snackbarBottom.dp, start = 16.dp, end = 16.dp)
+                    .widthIn(max = 560.dp)
+                    .fillMaxWidth(),
+            ) { data ->
+                Snackbar(
+                    containerColor = Telly.colors.surfaceHigh,
+                    contentColor = Telly.colors.textPrimary,
+                ) {
+                    Text(data.visuals.message, style = Telly.type.body)
+                }
             }
         }
     }

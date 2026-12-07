@@ -46,6 +46,7 @@ import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import com.riyadm.tellybari.feature.mobile.layout.MobileTab
+import com.riyadm.tellybari.feature.mobile.player.rememberSecondsUntil
 
 val MobileTab.icon: ImageVector
     get() = when (this) {
@@ -154,14 +155,20 @@ fun MiniPlayerBar(
     onOpen: () -> Unit,
     onTogglePause: () -> Unit,
     modifier: Modifier = Modifier,
+    autoSkipAt: Long? = null,
 ) {
     val c = Telly.colors
     val openLabel = stringResource(R.string.mobile_open_live_tv)
+    val skipSeconds = rememberSecondsUntil(autoSkipAt)
     val paused = (playback as? PlaybackState.Playing)?.isPaused == true
     val status = when (playback) {
         is PlaybackState.Connecting -> stringResource(UiR.string.playback_connecting)
         is PlaybackState.Buffering -> stringResource(UiR.string.playback_buffering)
-        is PlaybackState.Failed -> stringResource(UiR.string.playback_error_generic)
+        is PlaybackState.Failed -> if (skipSeconds != null) {
+            stringResource(UiR.string.auto_skip_countdown, skipSeconds.coerceAtLeast(1))
+        } else {
+            stringResource(UiR.string.channel_not_working_now)
+        }
         is PlaybackState.Playing -> if (paused) stringResource(UiR.string.playback_paused) else nowTitle
         PlaybackState.Idle -> nowTitle
     }

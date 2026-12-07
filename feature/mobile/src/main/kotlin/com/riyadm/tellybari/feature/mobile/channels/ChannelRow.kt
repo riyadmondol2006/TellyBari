@@ -11,6 +11,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -21,7 +22,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
 import com.riyadm.tellybari.core.designsystem.component.ChannelNumberBadge
-import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.contentAwareAccent
 import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
@@ -31,13 +31,23 @@ import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
+import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 
 /**
+ * The id of the channel whose playback just failed (provided by MobileApp from the playback state), so every list
+ * can show it as not working without each screen observing playback.
+ */
+val LocalFailedChannelId = staticCompositionLocalOf<Long?> { null }
+
+/**
  * One channel in a list: number, logo, name, what is on now (when the guide knows), a favorite star and the
  * now-playing bars for the tuned channel. Tap = watch, long-press = channel actions.
+ *
+ * A channel that is not working (it failed recently, or the tuned channel just failed) is dimmed and labelled
+ * "Not working right now" with a warning icon (never colour alone) and never shows the now-playing bars.
  */
 @Composable
 fun ChannelRow(
@@ -51,9 +61,11 @@ fun ChannelRow(
     showLogo: Boolean = true,
     trailingExtra: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val supporting = nowProgram?.title ?: when {
+    val notWorking = channel.isTemporarilyUnavailable || LocalFailedChannelId.current == channel.id
+    val supporting = when {
+        notWorking -> stringResource(UiR.string.channel_not_working_now)
+        nowProgram != null -> nowProgram.title
         !channel.isInPlaylist -> stringResource(UiR.string.channel_not_in_playlist)
-        channel.isTemporarilyUnavailable -> stringResource(UiR.string.channel_temporarily_unavailable)
         else -> null
     }
     val actionsLabel = stringResource(R.string.mobile_channel_actions)
@@ -64,12 +76,15 @@ fun ChannelRow(
     } else {
         Modifier
     }
-    TellyListItem(
+    MobileListItem(
         headline = channel.name,
         supporting = supporting,
+        supportingIcon = if (notWorking) TellyIcons.Warning else null,
+        supportingMaxLines = 2,
+        dimmed = notWorking,
         onClick = onClick,
         onLongClick = onLongClick,
-        nowPlaying = playing,
+        nowPlaying = playing && !notWorking,
         modifier = modifier.then(a11y),
         leading = {
             ChannelNumberBadge(channel.number)

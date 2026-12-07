@@ -46,6 +46,8 @@ class PlayerActions(
     val openLive: () -> Unit,
     val setPanelOpen: (Boolean) -> Unit,
     val openChannelActions: (Channel) -> Unit,
+    /** Leave the player for the full channel list (Channels tab). */
+    val openChannelList: () -> Unit = {},
 )
 
 /**
@@ -187,8 +189,10 @@ private fun PlayerOverlay(
             PlaybackErrorOverlay(
                 kind = failed.kind,
                 fullscreen = fullscreen,
+                autoSkipAt = state.autoSkipAt,
                 onRetry = { vm.retry() },
                 onNext = { vm.zapNext() },
+                onChannelList = { if (fullscreen) actions.setPanelOpen(true) else actions.openChannelList() },
             )
         }
         AnimatedVisibility(
