@@ -4,7 +4,6 @@ import android.view.KeyEvent
 import androidx.benchmark.macro.BaselineProfileMode
 import androidx.benchmark.macro.CompilationMode
 import androidx.benchmark.macro.FrameTimingMetric
-import androidx.benchmark.macro.StartupMode
 import androidx.benchmark.macro.junit4.MacrobenchmarkRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
@@ -69,9 +68,12 @@ class FrameBenchmark {
         packageName = TARGET_PACKAGE,
         metrics = listOf(FrameTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
-        startupMode = StartupMode.COLD,
+        // No startupMode: Macrobenchmark would kill the process after setupBlock. Each iteration restarts the app
+        // itself, so every measurement is the first use of that screen in a fresh process.
+        startupMode = null,
         iterations = ITERATIONS,
         setupBlock = {
+            killProcess()
             pressHome()
             startToPlayer()
             setup()
