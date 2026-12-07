@@ -93,8 +93,8 @@ shown in the app (AGENTS.md rule 6).
 - **Automatic skip of a failed channel** (Simple Mode, or a channel reached by zapping with Settings › Playback › *Skip
   channels that don't work when changing channels* on — the default) starts only for a failure that happens while it
   applies (a channel that had already failed before Simple Mode or the setting was switched on keeps its panel until
-  OK / Up / Down). Any key cancels the countdown, including keys that do nothing else on that screen; the channel then
-  counts as chosen. Phones get the same skip but their settings screen does not show the switch yet (owned by the
+  OK / Up / Down). The first press of any button (and Back) only cancels the countdown and does nothing else (D45); the
+  channel then counts as chosen, so a viewer who wanted to move on presses Up again. Phones get the same skip but their settings screen does not show the switch yet (owned by the
   phone UI).
 - **"Ask before exiting" is on by default on TV.** A TV viewer who had switched it on and back off before this version
   gets the new default once (see DECISIONS D25).
@@ -112,7 +112,8 @@ shown in the app (AGENTS.md rule 6).
   in the guide header switches to the current list or All channels for that visit. Tuning from the guide keeps the
   Up/Down list when it has the channel; otherwise Up/Down follow the guide's list and a message says so once (D39). A
   list chosen in the channel list or the guide is not saved for the next start; Settings › General says which list
-  start-up uses.
+  start-up uses. In the channel list, choosing a list in the Lists column only shows it; Up/Down follow it once OK tunes
+  one of its channels (D6), so while browsing the list on screen and the Up/Down list can differ.
 - **640 × 360 dp canvases (1280 × 720 at 320 dpi):** the guide hides its header clock, shows one summary line and about
   two channel rows; Settings uses a text-only section list. Nothing essential is cut, but the guide is cramped.
 - **Emulator only:** after changing the display size at runtime (`adb shell wm size` / `wm density`) the Google TV
@@ -127,20 +128,27 @@ shown in the app (AGENTS.md rule 6).
   The lead then tried to reproduce the language-switch case 8 times (2 switches on the 1080p AVD, 6 on the 720p
   low-end AVD; English ↔ Bengali ↔ System, all with the remote): arrows kept moving focus every time, in Settings and
   in the channel list. TellyBari switches language only through Android's per-app `LocaleManager`. Still unexplained;
-  **must be checked on a real TV with a real remote** before relying on it.
+  **must be checked on a real TV with a real remote** before relying on it. A fifth time on 2026-12-08, at the start of
+  the TV review 5 run on the 1080p AVD, before any language change: no key reached TellyBari (not even Back or OK) and
+  arrows did not move focus on the system "Set up Google TV" screen; `dumpsys input` showed the KeyEvents delivered to
+  TellyBari's focused window, `mInputShown=false`; `adb reboot` fixed it and it did not come back during the run.
 - **`:feature:mobile` guide screenshots** (`guide_phone_font13`, `guide_phone_font15`, `guide_phoneLandscape_font20`)
   render the device clock's programme times, so they fail `-Proborazzi.verify=true` at some times of day (seen on
-  2026-12-07 ~20:05: only the times differed). Owned by the phone UI. The `:core:designsystem` baselines pass again.
+  2026-12-07 ~20:05: only the times differed). `liveTv_simpleMode_phone_font15` is clock-dependent too: on 2026-12-08
+  ~03:50 its "Now · 9:30 PM – 10:30 PM · 48 min left" wrapped one word more than the baseline's "5:30 PM – 6:30 PM", and
+  nothing else differed. Owned by the phone UI. The `:core:designsystem` baselines pass again.
 
 - **Extra large text (D40):** Channel info is taller than the screen and scrolls (Down from the first buttons reaches
   Hide / Block / Close); the channel list shows three rows in Simple Mode. In Options at Extra large in Simple Mode, with
-  the last row (Settings) focused, the first row stays partly hidden under the title (faded): showing it in full would
-  put the focused row into the screen's safe area. On Home the "Continue watching" card grows with the text and is taller
+  the last row (Settings) focused, the first row would stay partly hidden under the title; since TV review 5 such a row is
+  not drawn at all (D41), so there is empty space under the title instead. The guide shows three rows at Extra large
+  (four at Normal and in Simple Mode, D46). On Home the "Continue watching" card grows with the text and is taller
   than the tiles beside it.
 - **Back from Search** opened from the channel list returns to the control that opened it: the search bar, or the Lists
   column's "Search channels" (fixed 2026-12-08, seen on the emulator; before, it returned to a channel row). While the
-  keyboard is open, leaving Search takes three Back presses: the first closes the keyboard (Android), the second leaves
-  the text field, the third closes Search (seen on the emulator; TvSearch was not changed).
+  keyboard is open, leaving Search takes two Back presses: the first closes the keyboard (Android) and ends typing, the
+  second closes Search (TV review 5, L1; it took three). This relies on the keyboard reporting its window insets, as the
+  Google TV emulator's keyboard does; a TV keyboard that does not would need one more Back, as before.
 - **Up/Down through all channels (D31):** while the Up/Down list cannot be used (fewer than two channels, or none
   known to work) Up/Down and the automatic skip go through all channels and say so once per list. Whether a favourite
   works again is known from the database's "not working right now" mark; the Favorites list re-reads it whenever the
@@ -163,7 +171,21 @@ shown in the app (AGENTS.md rule 6).
   new shared `settings_section_easier`. The plainer Bengali words (TV review 3: ভিডিও চালানো, আরও স্পষ্ট রং, নেই, …)
   are shared strings and show on the phone too.
 
+- **A forgotten parental PIN cannot be recovered.** TellyBari has no accounts and no backdoor: the only way to remove a
+  forgotten PIN is to clear TellyBari's data in Android settings (Settings › Apps › TellyBari › Storage › Clear data),
+  which also removes favourites, history and settings (a backup file made before can be restored afterwards). The PIN
+  dialogs say so in one line.
+- **Phone (owned by the phone UI), TV review 5:** the shared `WatchViewModel` now puts favourites added later first in
+  Simple Mode (D44), on phones too, with the shared message "Changing channels now goes through your favorites". The new
+  `channelsIn` / `tuneFromChosenList` (D6) are additive; the phone's channel list still makes a chosen list the
+  Up/Down list at once until the phone UI adopts them.
+- **Guide summary** keeps one description line; the full text is in the details dialog of a programme that is not on
+  now. For a programme on now OK tunes, so a long description cannot be read in full in the guide (D46).
+
 ### Not tested (see docs/tv-ui.md › Testing)
+- The TV review 5 changes with TalkBack (only `uiautomator dump` text was read), in Bengali, at 640 × 360 dp and on a
+  release build; the held-key row position (N) on the emulator (Robolectric only); the facet counts (L6) on the
+  emulator (`ChannelRepositoryTest` only).
 - Real Android TV / Google TV hardware and physical remotes (true auto-repeat timing, CH+/CH−, Guide, Last-channel and
   media keys from a real remote), 4K output, Android 8–12 TVs.
 - TalkBack on TV.
