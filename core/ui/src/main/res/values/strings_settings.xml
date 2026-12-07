@@ -75,6 +75,8 @@
     <string name="settings_blocked_channels">Blocked channels</string>
     <string name="settings_hide_unavailable">Hide channels that are not working</string>
     <string name="settings_hide_unavailable_summary">They come back automatically when they work again.</string>
+    <string name="settings_show_categories">Channel categories</string>
+    <string name="settings_show_categories_summary">Show lists such as News, Sports and Movies</string>
     <string name="settings_favorite_groups">Favorite groups</string>
     <string name="settings_new_group">New group</string>
     <string name="settings_group_name">Group name</string>

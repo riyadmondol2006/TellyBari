@@ -22,10 +22,12 @@ import com.riyadm.tellybari.core.model.SettingsRepository
 import com.riyadm.tellybari.core.ui.AppGraph
 import com.riyadm.tellybari.core.ui.ParentalPin
 import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.browse.CategoryLists
 import kotlinx.coroutines.channels.Channel as EventChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -61,7 +63,8 @@ class SettingsViewModel(
     val favoriteGroups: StateFlow<List<FavoriteGroup>> = favorites.observeGroups().lazy(emptyList())
     val countries: StateFlow<List<Facet>> = channels.observeCountries().lazy(emptyList())
     val languages: StateFlow<List<Facet>> = channels.observeLanguages().lazy(emptyList())
-    val categories: StateFlow<List<Facet>> = channels.observeCategories().lazy(emptyList())
+    /** Every category, for parental locks (shown whether or not category lists are on), in display order. */
+    val categories: StateFlow<List<Facet>> = channels.observeCategories().map(CategoryLists::order).lazy(emptyList())
 
     private val _events = EventChannel<SettingsEvent>(EventChannel.BUFFERED)
     val events: Flow<SettingsEvent> = _events.receiveAsFlow()

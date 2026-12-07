@@ -11,19 +11,23 @@ import com.riyadm.tellybari.core.model.Facet
 import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.FavoritesRepository
 import com.riyadm.tellybari.core.model.HistoryRepository
-import com.riyadm.tellybari.core.model.KnownCategories
 import com.riyadm.tellybari.core.model.SettingsRepository
 import com.riyadm.tellybari.core.ui.AppGraph
+import com.riyadm.tellybari.core.ui.browse.CategoryLists
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 data class HomeUiState(
     val continueWatching: Channel? = null,
     val favorites: List<Channel> = emptyList(),
     val recent: List<Channel> = emptyList(),
-    /** Featured categories first (in [KnownCategories.featured] order), then the rest by size. */
+    /** Curated categories in display order, then the rest by size ([CategoryLists.order]); empty while they are off. */
     val categories: List<Facet> = emptyList(),
     /** Preferred country first, then by channel count. */
     val countries: List<Facet> = emptyList(),
@@ -41,7 +45,8 @@ class HomeViewModel(
     val state: StateFlow<HomeUiState> = combine(
         favorites.observeFavorites(FavoriteGroup.DEFAULT_ID),
         history.observeRecent(ROW_LIMIT + 1),
-        channels.observeCategories(),
+        settings.settings.map { it.showCategories }.distinctUntilChanged()
+            .flatMapLatest { on -> if (on) channels.observeCategories() else flowOf(emptyList()) },
         channels.observeCountries(),
         combine(channels.observeLanguages(), settings.settings) { l, s -> l to s },
     ) { favs, recent, categories, countries, (languages, s) ->
@@ -59,10 +64,7 @@ class HomeViewModel(
     companion object {
         const val ROW_LIMIT = 20
 
-        fun orderCategories(all: List<Facet>): List<Facet> {
-            val featured = KnownCategories.featured.mapNotNull { id -> all.firstOrNull { it.id == id } }
-            return featured + all.filter { f -> f.id !in KnownCategories.featured }.sortedByDescending { it.count }
-        }
+        fun orderCategories(all: List<Facet>): List<Facet> = CategoryLists.order(all)
 
         fun preferFirst(all: List<Facet>, preferred: String?): List<Facet> {
             if (preferred == null) return all

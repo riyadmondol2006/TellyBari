@@ -68,6 +68,8 @@
     <string name="settings_blocked_channels">ব্লক করা চ্যানেল</string>
     <string name="settings_hide_unavailable">যেসব চ্যানেল চলছে না সেগুলো লুকান</string>
     <string name="settings_hide_unavailable_summary">আবার চালু হলে নিজে থেকেই ফিরে আসবে।</string>
+    <string name="settings_show_categories">চ্যানেলের বিভাগ</string>
+    <string name="settings_show_categories_summary">সংবাদ, খেলা ও সিনেমার মতো তালিকা দেখান</string>
     <string name="settings_favorite_groups">প্রিয় গ্রুপ</string>
     <string name="settings_new_group">নতুন গ্রুপ</string>
     <string name="settings_group_name">গ্রুপের নাম</string>

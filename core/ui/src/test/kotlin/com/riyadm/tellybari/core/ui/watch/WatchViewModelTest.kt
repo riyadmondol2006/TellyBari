@@ -202,7 +202,7 @@ class WatchViewModelTest {
 
     @Test
     fun zapping_followsSelectedCategory() = runTest(dispatcher) {
-        val e = Env()
+        val e = Env(AppSettings(showCategories = true)) // category lists are on
         e.store.channels.value = listOf(
             channel(1, categories = listOf("news")),
             channel(2),
@@ -906,7 +906,7 @@ class WatchViewModelTest {
 
     @Test
     fun turningSimpleModeOff_goesBackToTheListUsedBefore_unlessTheViewerChoseAnother() = runTest(dispatcher) {
-        val e = Env()
+        val e = Env(AppSettings(showCategories = true)) // category lists are on
         e.seed(5)
         e.store.history.value = listOf(1L)
         e.store.favoriteIds.value = listOf(4L)
@@ -967,7 +967,7 @@ class WatchViewModelTest {
 
     @Test
     fun tuneFromList_channelOutsideTheUpDownList_followsTheGuidesList_andSaysWhich() = runTest(dispatcher) {
-        val e = Env()
+        val e = Env(AppSettings(showCategories = true)) // category lists are on
         e.store.channels.value = listOf(
             channel(1, categories = listOf("news")),
             channel(2),
@@ -994,7 +994,7 @@ class WatchViewModelTest {
 
     @Test
     fun tuneFromList_channelInAFilteredUpDownList_keepsIt() = runTest(dispatcher) {
-        val e = Env()
+        val e = Env(AppSettings(showCategories = true)) // category lists are on
         e.store.channels.value = listOf(
             channel(1, categories = listOf("news")),
             channel(2),
@@ -1010,5 +1010,88 @@ class WatchViewModelTest {
         runCurrent()
         assertEquals(ChannelFilter.Category("news"), vm.state.value.lineupFilter)
     }
-}
 
+    // --- D42: category lists only while "Channel categories" is on ------------------------------------------------
+
+    private fun categoryEnv(settings: AppSettings) = Env(settings).apply {
+        store.channels.value = listOf(
+            channel(1, categories = listOf("general")),
+            channel(2, categories = listOf("news")),
+            channel(3, categories = listOf("mygroup")),
+            channel(4, categories = listOf("news")),
+            channel(5, categories = listOf("sports")),
+        )
+        store.history.value = listOf(2L)
+    }
+
+    @Test
+    fun categoriesOff_noCategoryLists_on_curatedOrderGeneralLast() = runTest(dispatcher) {
+        val e = categoryEnv(AppSettings())
+        val vm = e.vm(this)
+        backgroundScope.launch { vm.categories.collect {} }
+        runCurrent()
+        assertEquals(emptyList<String>(), vm.categories.value.map { it.id })
+        e.settings.settings.value = e.settings.settings.value.copy(showCategories = true)
+        runCurrent()
+        assertEquals(listOf("news", "sports", "general", "mygroup"), vm.categories.value.map { it.id })
+    }
+
+    @Test
+    fun turningCategoriesOff_whileUpDownUseOne_fallsBackToAllChannels_sayingSoOnce() = runTest(dispatcher) {
+        val e = categoryEnv(AppSettings(showCategories = true))
+        val vm = e.vm(this)
+        val events = mutableListOf<WatchEvent>()
+        backgroundScope.launch { vm.events.toList(events) }
+        runCurrent()
+        vm.tune(channel(2, categories = listOf("news")), fromFilter = ChannelFilter.Category("news"))
+        runCurrent()
+        assertEquals(ChannelFilter.Category("news"), vm.state.value.lineupFilter)
+
+        e.settings.settings.value = e.settings.settings.value.copy(showCategories = false)
+        runCurrent()
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+        assertEquals(listOf(R.string.categories_off_all_channels), messages(events))
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertEquals("Up/Down go through all channels", 3L, vm.state.value.channel?.id)
+
+        // Turning it on again changes nothing by itself and says nothing more.
+        e.settings.settings.value = e.settings.settings.value.copy(showCategories = true)
+        runCurrent()
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+        assertEquals(1, messages(events).size)
+    }
+
+    @Test
+    fun categoriesOff_aCategoryListIsNeverUsed_evenWhenAsked() = runTest(dispatcher) {
+        val e = categoryEnv(AppSettings())
+        val vm = e.vm(this)
+        runCurrent()
+        vm.setLineupFilter(ChannelFilter.Category("news")) // e.g. a screen restored from before the setting changed
+        runCurrent()
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+        vm.tune(channel(4, categories = listOf("news")), fromFilter = ChannelFilter.Category("news"))
+        runCurrent()
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+        assertNull(vm.tuneFromList(channel(4, categories = listOf("news")), ChannelFilter.Category("news")))
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+    }
+
+    @Test
+    fun categoriesTurnedOffDuringSimpleMode_turningSimpleModeOffDoesNotBringTheCategoryBack() = runTest(dispatcher) {
+        val e = categoryEnv(AppSettings(showCategories = true))
+        e.store.favoriteIds.value = listOf(1L, 5L)
+        val vm = e.vm(this)
+        runCurrent()
+        vm.setLineupFilter(ChannelFilter.Category("news"))
+        e.settings.settings.value = e.settings.settings.value.copy(simpleMode = true)
+        runCurrent()
+        assertTrue(vm.state.value.lineupFilter is ChannelFilter.Favorites)
+        e.settings.settings.value = e.settings.settings.value.copy(showCategories = false)
+        runCurrent()
+        e.settings.settings.value = e.settings.settings.value.copy(simpleMode = false)
+        runCurrent()
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+    }
+}
