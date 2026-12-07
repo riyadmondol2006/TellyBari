@@ -46,11 +46,13 @@ internal class PlaybackEnvironment(
     /** Media session id; must be unique per process. */
     val sessionId: String = "TellyBari",
     val createMediaSession: Boolean = true,
+    /** Low-RAM device ([DeviceMemory]): smaller media buffers. */
+    val lowRam: Boolean = false,
 ) {
     companion object {
         fun forContext(context: Context): PlaybackEnvironment {
             val connectivity = context.getSystemService(ConnectivityManager::class.java)
-            return PlaybackEnvironment(isOnline = { isOnline(connectivity) })
+            return PlaybackEnvironment(isOnline = { isOnline(connectivity) }, lowRam = DeviceMemory.isLowRam(context))
         }
 
         fun isOnline(connectivity: ConnectivityManager?): Boolean {

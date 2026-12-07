@@ -4,6 +4,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 // --- Release signing --------------------------------------------------------------------------------------------
@@ -134,6 +135,16 @@ android {
     }
 }
 
+// Baseline Profile: generated on a device on demand (never as part of a normal build) and committed.
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    // Dex layout from a start-up profile was measured (docs/performance.md): no clear gain over the Baseline Profile
+    // alone on the low-end emulator, +0.18 MB APK. So only baseline-prof.txt is committed (it includes the start-up
+    // rules); AGP would split the dex whenever a startup-prof.txt is present in the source set.
+    dexLayoutOptimization = false
+}
+
 dependencies {
     implementation(projects.core.model)
     implementation(projects.core.data)
@@ -150,6 +161,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.profileinstaller)
+    // Generates src/release/generated/baselineProfiles/baseline-prof.txt (see docs/performance.md).
+    baselineProfile(projects.baselineprofile)
     implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.coroutines.android)
     debugImplementation(libs.androidx.compose.ui.tooling)

@@ -39,6 +39,22 @@ internal data class BufferValues(
 internal object BufferProfiles {
     private const val MB = 1024 * 1024
 
+    /**
+     * Memory caps on low-RAM devices ([DeviceMemory]): buffered media lives in the Java heap, and on a 1 GB box a
+     * 40 MiB buffer is a large share of what the app may use. At 8 Mbit/s 16 MiB still holds ~16 s of video.
+     */
+    private val lowRamTargetBytes = mapOf(
+        BufferProfile.FAST_START to 12 * MB,
+        BufferProfile.BALANCED to 16 * MB,
+        BufferProfile.STABLE to 24 * MB,
+    )
+
+    fun valuesFor(profile: BufferProfile, lowRam: Boolean): BufferValues {
+        val values = valuesFor(profile)
+        if (!lowRam) return values
+        return values.copy(targetBufferBytes = minOf(values.targetBufferBytes, lowRamTargetBytes.getValue(profile)))
+    }
+
     fun valuesFor(profile: BufferProfile): BufferValues = when (profile) {
         BufferProfile.FAST_START -> BufferValues(
             minBufferMs = 8_000,
@@ -64,8 +80,8 @@ internal object BufferProfiles {
     }
 
     @OptIn(UnstableApi::class)
-    fun createLoadControl(profile: BufferProfile, allocator: DefaultAllocator): DefaultLoadControl {
-        val v = valuesFor(profile)
+    fun createLoadControl(profile: BufferProfile, allocator: DefaultAllocator, lowRam: Boolean = false): DefaultLoadControl {
+        val v = valuesFor(profile, lowRam)
         return DefaultLoadControl.Builder()
             .setAllocator(allocator)
             .setBufferDurationsMs(v.minBufferMs, v.maxBufferMs, v.bufferForPlaybackMs, v.bufferForPlaybackAfterRebufferMs)
@@ -85,10 +101,20 @@ internal object BufferProfiles {
  * controller stops the player before every stream start, so a new profile applies on the next channel start.
  * All delegates share one allocator, which the player caches.
  *
+ * Memory cap: since Media3 1.11, DefaultLoadControl counts buffered bytes per player through the allocator *it* hands
+ * out (`getAllocator(playerId)`). The player here uses the shared allocator instead, so the delegates always see 0 bytes
+ * and their `targetBufferBytes` never applied. This class therefore enforces the active profile's cap itself, with the
+ * same rule DefaultLoadControl uses when time is not prioritised over size: at the cap, stop loading and allow playback
+ * to start. (Before this, only the duration limits bounded the buffer.)
+ *
  * All LoadControl callbacks run on the playback thread; [requestProfile] may be called from any thread.
  */
 @OptIn(UnstableApi::class)
-internal class SwitchableLoadControl(initial: BufferProfile) : LoadControl {
+internal class SwitchableLoadControl(
+    initial: BufferProfile,
+    /** Low-RAM device: every profile gets the smaller memory cap from [BufferProfiles.valuesFor]. */
+    private val lowRam: Boolean = false,
+) : LoadControl {
     private val allocator = DefaultAllocator(/* trimOnReset = */ true, C.DEFAULT_BUFFER_SEGMENT_SIZE)
     private val delegates = EnumMap<BufferProfile, DefaultLoadControl>(BufferProfile::class.java)
 
@@ -102,18 +128,23 @@ internal class SwitchableLoadControl(initial: BufferProfile) : LoadControl {
 
     private var active: DefaultLoadControl = delegateFor(initial)
 
+    /** Memory cap of [activeProfile], in bytes of the shared allocator. */
+    @Volatile
+    private var activeTargetBytes: Int = BufferProfiles.valuesFor(initial, lowRam).targetBufferBytes
+
     fun requestProfile(profile: BufferProfile) {
         requested = profile
     }
 
     private fun delegateFor(profile: BufferProfile): DefaultLoadControl =
-        delegates.getOrPut(profile) { BufferProfiles.createLoadControl(profile, allocator) }
+        delegates.getOrPut(profile) { BufferProfiles.createLoadControl(profile, allocator, lowRam) }
 
     override fun onPrepared(playerId: PlayerId) {
         val wanted = requested
         if (wanted != activeProfile) {
             active = delegateFor(wanted)
             activeProfile = wanted
+            activeTargetBytes = BufferProfiles.valuesFor(wanted, lowRam).targetBufferBytes
         }
         active.onPrepared(playerId)
     }
@@ -134,9 +165,13 @@ internal class SwitchableLoadControl(initial: BufferProfile) : LoadControl {
 
     override fun retainBackBufferFromKeyframe(playerId: PlayerId): Boolean = active.retainBackBufferFromKeyframe(playerId)
 
-    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean = active.shouldContinueLoading(parameters)
+    private fun memoryFull(): Boolean = allocator.totalBytesAllocated >= activeTargetBytes
 
-    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean = active.shouldStartPlayback(parameters)
+    override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
+        !memoryFull() && active.shouldContinueLoading(parameters)
+
+    override fun shouldStartPlayback(parameters: LoadControl.Parameters): Boolean =
+        active.shouldStartPlayback(parameters) || memoryFull()
 
     override fun shouldContinuePreloading(
         playerId: PlayerId,

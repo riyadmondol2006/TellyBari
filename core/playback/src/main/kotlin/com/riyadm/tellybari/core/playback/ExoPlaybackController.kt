@@ -83,7 +83,7 @@ class ExoPlaybackController internal constructor(
     private val baseClient = okHttpClient
     private var mediaClient: OkHttpClient = deriveClient(config.connectTimeoutSeconds)
     private val defaultUserAgent = UserAgents.default(appContext)
-    private val loadControl = SwitchableLoadControl(config.bufferProfile)
+    private val loadControl = SwitchableLoadControl(config.bufferProfile, lowRam = env.lowRam)
     private val loadErrorPolicy = FastFailLoadErrorPolicy()
     private val extractorsFactory = DefaultExtractorsFactory()
 
@@ -159,6 +159,10 @@ class ExoPlaybackController internal constructor(
     internal val mediaSessionPlayer: Player get() = sessionPlayer
 
     init {
+        if (env.lowRam) {
+            val capMb = BufferProfiles.valuesFor(config.bufferProfile, lowRam = true).targetBufferBytes / (1024 * 1024)
+            log("low-RAM device: media buffer capped at $capMb MiB")
+        }
         exoPlayer.addListener(playerListener)
         exoPlayer.addAnalyticsListener(analyticsListener)
         exoPlayer.trackSelectionParameters = applyPreferences(exoPlayer.trackSelectionParameters.buildUpon()).build()

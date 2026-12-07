@@ -35,8 +35,13 @@ shown in the app (AGENTS.md rule 6).
 
 ## Unverified across the app
 - **Long-session memory:** PSS rose from 70 MB to ~100–120 MB during a 25-minute emulator session (120 channel changes +
-  10 minutes on one channel), fluctuating with the player buffer. No OOM or crash, but no multi-hour soak or heap
-  analysis has been done, so slow growth is not ruled out.
+  10 minutes on one channel). Heap dumps after 0, 60 and 120 channel changes on the 1 GB low-end emulator showed no leak
+  (one activity, player, media session and view model; flat listener and coroutine counts); the growth is the playing
+  stream's buffer plus bounded caches (logos, Coil's disk-cache index, TLS trust anchors). See docs/performance.md.
+  A multi-hour soak has still not been run.
+- **Low-end TV performance** was measured only on an emulator (1 GB, 2 cores, software GPU), not on a real TV stick.
+  The animated now-playing bars keep the whole UI redrawing (~52 frames/s on that emulator) while the channel list
+  is open on the playing channel; not changed (visual decision), see docs/performance.md.
 - **Physical Android TV hardware, Android 8–12 and TalkBack** have not been tested at all (TEST_REPORT.md §7).
 
 ## TV interface (`:feature:tv`)

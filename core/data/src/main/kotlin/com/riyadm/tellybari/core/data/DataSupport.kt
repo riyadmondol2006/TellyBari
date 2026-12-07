@@ -1,5 +1,6 @@
 package com.riyadm.tellybari.core.data
 
+import android.os.Process
 import android.util.Log
 import com.riyadm.tellybari.core.data.db.ChannelEntity
 import com.riyadm.tellybari.core.data.db.ChannelRow
@@ -104,6 +105,30 @@ internal suspend fun <T, R> List<T>.chunkedQuery(block: suspend (List<T>) -> Lis
 
 internal suspend fun <T> List<T>.chunkedUpdate(block: suspend (List<T>) -> Unit) {
     for (chunk in chunked(SQL_CHUNK)) block(chunk)
+}
+
+/**
+ * Runs CPU-heavy, non-suspending work (playlist and guide parsing, bulk inserts) at background thread priority, so on
+ * 2-core TV boxes the UI thread and the player win the CPU while a 40 MB guide is parsed. The thread's previous
+ * priority is restored afterwards (dispatcher threads are shared). No-op where the platform call is unavailable.
+ */
+internal inline fun <T> withBackgroundPriority(block: () -> T): T {
+    val previous = try {
+        Process.getThreadPriority(Process.myTid()).also { Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND) }
+    } catch (_: RuntimeException) {
+        null
+    }
+    try {
+        return block()
+    } finally {
+        if (previous != null) {
+            try {
+                Process.setThreadPriority(previous)
+            } catch (_: RuntimeException) {
+                // Nothing to restore on platforms without thread priorities.
+            }
+        }
+    }
 }
 
 /** Logging that never throws (android.util.Log is a stub on the plain JVM). */

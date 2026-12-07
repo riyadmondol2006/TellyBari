@@ -20,6 +20,7 @@ Status: ✅ done · 🔄 in progress · ⏳ pending · ⚠️ needs attention
 - 🔄 Google TV emulator test pass (remote keys only), screenshots (TV UI pass done on `feature/tv-ui`; elderly-friendliness pass on `feature/tv-ux-fixes`, see docs/tv-ui.md › Testing; full pass after the UI merge)
 - 🔄 Pixel 6 test pass, screenshots (mobile UI pass done on `feature/mobile-ui`; full pass after the UI merge)
 - ⏳ Extended stability / rapid zapping sessions, memory/CPU measurements
+- 🔄 Low-end TV performance (`feature/performance`): Baseline Profile, benchmarks, low-RAM settings, buffer-cap fix — docs/performance.md (1 GB emulator only; real TV stick pending)
 - ⏳ Release-candidate build (R8), startup measurements on the RC
 - ⏳ Independent review (code, security, privacy, licences)
 - ⏳ README, TEST_REPORT, KNOWN_ISSUES, RELEASE_CHECKLIST, THIRD_PARTY_NOTICES

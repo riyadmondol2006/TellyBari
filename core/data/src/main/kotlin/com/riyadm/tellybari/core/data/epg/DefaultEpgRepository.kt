@@ -2,6 +2,7 @@ package com.riyadm.tellybari.core.data.epg
 
 import com.riyadm.tellybari.core.data.Clock
 import com.riyadm.tellybari.core.data.DataLog
+import com.riyadm.tellybari.core.data.withBackgroundPriority
 import com.riyadm.tellybari.core.data.db.EpgSourceEntity
 import com.riyadm.tellybari.core.data.db.ProgramEntity
 import com.riyadm.tellybari.core.data.db.TellyBariDatabase
@@ -216,9 +217,11 @@ class DefaultEpgRepository(
                 // Write everything, then drop programmes of this source that were not in this download, atomically.
                 val rows = ArrayList(batch)
                 batch.clear()
-                db.runInTransaction {
-                    rows.chunked(config.batchSize).forEach { programDao.insertAllBlocking(it) }
-                    programDao.deleteStaleFromSourceBlocking(source.id, runStartedAt)
+                withBackgroundPriority {
+                    db.runInTransaction {
+                        rows.chunked(config.batchSize).forEach { programDao.insertAllBlocking(it) }
+                        programDao.deleteStaleFromSourceBlocking(source.id, runStartedAt)
+                    }
                 }
                 sourceDao.updateEpg(
                     source.copy(

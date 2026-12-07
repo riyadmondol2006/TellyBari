@@ -182,6 +182,10 @@ interface ChannelDao {
     @Query("UPDATE channels SET unavailable_until = :until WHERE id = :id")
     suspend fun setUnavailableUntil(id: Long, until: Long?)
 
+    /** Distinct end times of temporary unavailability (usually none or a handful). */
+    @Query("SELECT DISTINCT unavailable_until FROM channels WHERE unavailable_until IS NOT NULL")
+    fun observeUnavailableUntil(): Flow<List<Long>>
+
     @Query(
         """SELECT cc.category AS id, COUNT(*) AS count FROM channel_categories cc
            JOIN channels c ON c.id = cc.channel_id

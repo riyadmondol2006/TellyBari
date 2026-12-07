@@ -3,6 +3,18 @@
 All notable changes are listed here. Format: [Keep a Changelog](https://keepachangelog.com/); versions follow
 semantic versioning.
 
+## [Unreleased]
+
+### Changed (performance, `feature/performance`; measured on a 1 GB / 2-core TV emulator, docs/performance.md)
+- Baseline Profile for the TV journeys: far fewer JIT compilations at start-up and while browsing.
+- Low-RAM devices (≤ 1.5 GB RAM, small heap or Android low-RAM flag): smaller media buffers and logo cache; logos as
+  ordinary bitmaps (cheaper to decode).
+- Playlist and guide parsing run at background thread priority.
+- The channel lineup is re-evaluated when a temporary unavailability ends instead of every five minutes.
+
+### Fixed
+- The media buffer memory caps (24/40/64 MiB per buffer profile) were not applied with Media3 1.11; they are now.
+
 ## [1.0.0-rc.1] — 2026-12-07 (local release candidate, not published, debug-signed)
 
 ### Added
