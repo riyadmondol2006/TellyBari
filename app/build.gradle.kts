@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.androidx.baselineprofile)
 }
 
 // --- Optional release signing --------------------------------------------------------------------------------------
@@ -87,6 +88,15 @@ android {
     }
 }
 
+// Baseline Profile: generated on a device on demand (never as part of a normal build) and committed.
+baselineProfile {
+    automaticGenerationDuringBuild = false
+    saveInSrc = true
+    // R8 puts the classes of the start-up profile (startup-prof.txt) together in the primary dex file, so cold start
+    // touches fewer pages of the APK: on slow eMMC storage page faults dominated start-up (docs/performance.md).
+    dexLayoutOptimization = true
+}
+
 dependencies {
     implementation(projects.core.model)
     implementation(projects.core.data)
@@ -103,6 +113,8 @@ dependencies {
     implementation(libs.androidx.lifecycle.process)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.profileinstaller)
+    // Generates src/release/generated/baselineProfiles/baseline-prof.txt (see docs/performance.md).
+    baselineProfile(projects.baselineprofile)
     implementation(libs.coil.network.okhttp)
     implementation(libs.kotlinx.coroutines.android)
     debugImplementation(libs.androidx.compose.ui.tooling)
