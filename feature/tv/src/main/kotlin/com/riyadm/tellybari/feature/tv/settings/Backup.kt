@@ -53,12 +53,22 @@ class BackupController internal constructor(
     private var pendingTarget: Uri? = null
     private var pendingToDownloads = false
 
+    /**
+     * A real document picker, not Android TV's framework stub ("com.android.tv.frameworkpackagestubs"), which claims
+     * these intents only to show "You don't have an app that can do this".
+     */
     val hasPicker: Boolean by lazy {
-        val pm = context.packageManager
         val create = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(MIME)
         val open = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
-        create.resolveActivity(pm) != null && open.resolveActivity(pm) != null
+        hasRealHandler(create) && hasRealHandler(open)
     }
+
+    private fun hasRealHandler(intent: Intent): Boolean = runCatching {
+        context.packageManager.queryIntentActivities(intent, 0).any { info ->
+            val pkg = info.activityInfo?.packageName.orEmpty()
+            pkg.isNotEmpty() && STUB_PACKAGES.none { pkg.startsWith(it) }
+        }
+    }.getOrDefault(false)
 
     private val canUseDownloads: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
@@ -209,6 +219,7 @@ class BackupController internal constructor(
         private const val TAG = "TellyBari/Backup"
         private const val MIME = "application/json"
         private const val MAX_BACKUP_BYTES = 5 * 1024 * 1024
+        private val STUB_PACKAGES = listOf("com.android.tv.frameworkpackagestubs", "com.google.android.tv.frameworkpackagestubs")
     }
 }
 
