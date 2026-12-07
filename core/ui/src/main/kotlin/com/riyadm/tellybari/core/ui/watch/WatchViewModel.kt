@@ -92,12 +92,25 @@ class WatchViewModel(
     val diagnostics = playback.diagnostics
 
     private val lineupFilter = MutableStateFlow<ChannelFilter>(ChannelFilter.All)
+    private val sortMode = settings.map { it.sortMode }.distinctUntilChanged()
 
     /** Channels Up/Down moves through, in display order. Shared by the sidebar / channel list. */
     val lineup: StateFlow<List<Channel>> =
-        combine(lineupFilter, settings.map { it.sortMode }.distinctUntilChanged()) { f, s -> f to s }
+        combine(lineupFilter, sortMode) { f, s -> f to s }
             .flatMapLatest { (filter, sort) -> lineupFlow(filter, sort) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** A filtered lineup that Up/Down cannot use (see [Lineups.needsAllChannels]): they go through all channels. */
+    private val allChannelsNeeded: StateFlow<Boolean> =
+        combine(lineupFilter, lineup, playback.state) { f, list, ps -> zapsThroughAll(f, list, ps) }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    /** All channels, loaded only while [allChannelsNeeded] (null otherwise), so a filtered list costs nothing extra. */
+    private val allChannels: StateFlow<List<Channel>?> =
+        combine(allChannelsNeeded, sortMode) { needed, sort -> needed to sort }
+            .flatMapLatest { (needed, sort) -> if (needed) channels.observeLineup(ChannelFilter.All, sort) else flowOf(null) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val categories: StateFlow<List<Facet>> = channels.observeCategories().stateInLazily(emptyList())
     val countries: StateFlow<List<Facet>> = channels.observeCountries().stateInLazily(emptyList())
@@ -140,6 +153,12 @@ class WatchViewModel(
     private var offlineRetries = 0
     private var playbackRecoveryJob: Job? = null
     private var playbackRecoveries = 0
+    /** A zap waiting for [allChannels] to load (the first press after a list became unusable). */
+    private var allChannelsZapJob: Job? = null
+    /** The list for which "changing through all channels" was already said, so it is said once. */
+    private var allChannelsNoticeFor: ChannelFilter? = null
+    /** The list Up/Down followed before Simple Mode put favorites first; restored when Simple Mode is turned off. */
+    private var filterBeforeSimpleMode: ChannelFilter? = null
 
     init {
         playback.setChannelSkipHandler { direction ->
@@ -155,6 +174,7 @@ class WatchViewModel(
         observeNetworkFailures()
         observeAutoSkip()
         observeSimpleModeToggle()
+        observeZapList()
         startupJob = viewModelScope.launch { runStartup() }
     }
 
@@ -178,7 +198,9 @@ class WatchViewModel(
         val wantsFavorites = s.defaultLineup == LineupSetting.FAVORITES || s.simpleMode ||
             destination == StartDestination.FAVORITES
         if (wantsFavorites && favorites.observeFavorites(FavoriteGroup.DEFAULT_ID).first().isNotEmpty()) {
-            setLineupFilter(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID))
+            val onlyForSimpleMode = s.defaultLineup != LineupSetting.FAVORITES && destination != StartDestination.FAVORITES
+            applyLineupFilter(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID))
+            if (onlyForSimpleMode) filterBeforeSimpleMode = ChannelFilter.All
         }
 
         if (destination == StartDestination.HOME) {
@@ -398,10 +420,67 @@ class WatchViewModel(
     private fun zap(direction: Int, automatic: Boolean = false) {
         if (_state.value.startup !is StartupState.Ready) return
         lastZapDirection = if (direction >= 0) +1 else -1
+        if (!zapsThroughAll(lineupFilter.value, lineup.value, playback.state.value)) {
+            zapWithin(lineup.value, direction, automatic)
+            return
+        }
+        // The list cannot be used for changing channels: go through all channels (H1, TV review 3).
+        val all = allChannels.value
+        if (all != null) {
+            if (zapWithin(all, direction, automatic)) announceAllChannels()
+            return
+        }
+        if (allChannelsZapJob?.isActive == true) return // the first press is still waiting for the list
+        allChannelsZapJob = viewModelScope.launch {
+            val loaded = withTimeoutOrNull(ALL_CHANNELS_WAIT_MS) { allChannels.filterNotNull().first() } ?: return@launch
+            if (zapWithin(loaded, direction, automatic)) announceAllChannels()
+        }
+    }
+
+    /** Tunes the neighbour of the current channel in [list]. False when there is no other channel to go to. */
+    private fun zapWithin(list: List<Channel>, direction: Int, automatic: Boolean): Boolean {
         val current = _state.value.channel
-        val target = Lineups.neighbor(lineup.value, current?.id, current?.number, direction) ?: return
-        if (target.id == current?.id && lineup.value.size == 1) return
+        val target = Lineups.neighbor(list, current?.id, current?.number, direction) ?: return false
+        if (target.id == current?.id) return false
         tuneInternal(target, fromFilter = null, showBanner = true, fromStartup = false, automatic = automatic, byZap = true)
+        return true
+    }
+
+    private fun zapsThroughAll(filter: ChannelFilter, list: List<Channel>, ps: PlaybackState): Boolean =
+        filter != ChannelFilter.All && Lineups.needsAllChannels(list, failingId = (ps as? PlaybackState.Failed)?.channel?.id)
+
+    /** Says once per list, in plain words, why Up/Down now go through all channels. */
+    private fun announceAllChannels() {
+        val filter = lineupFilter.value
+        if (allChannelsNoticeFor == filter) return
+        allChannelsNoticeFor = filter
+        val favorites = filter is ChannelFilter.Favorites
+        val text = when (Lineups.allChannelsReason(lineup.value)) {
+            AllChannelsReason.TOO_FEW -> if (favorites) R.string.zap_all_too_few_favorites else R.string.zap_all_too_few_in_list
+            AllChannelsReason.NONE_WORKING -> if (favorites) R.string.zap_all_favorites_not_playing else R.string.zap_all_list_not_playing
+        }
+        _events.trySend(WatchEvent.Message(text))
+    }
+
+    /** Keeps [WatchUiState.zapsThroughAllChannels] and [WatchUiState.canChangeChannel] up to date for the UIs. */
+    private fun observeZapList() {
+        viewModelScope.launch {
+            combine(allChannelsNeeded, lineup, allChannels, currentChannelId) { needed, list, all, currentId ->
+                val effective = if (needed) all else list
+                // Unknown (still loading) counts as "can change": a hint must never flicker away while a list loads.
+                val canChange = effective == null || effective.isEmpty() || effective.any { it.id != currentId }
+                needed to canChange
+            }.distinctUntilChanged().collect { (needed, canChange) ->
+                _state.update { it.copy(zapsThroughAllChannels = needed, canChangeChannel = canChange) }
+            }
+        }
+    }
+
+    /** Whether an automatic skip has somewhere to go. */
+    private fun hasOtherChannelToZapTo(): Boolean {
+        val list = if (zapsThroughAll(lineupFilter.value, lineup.value, playback.state.value)) allChannels.value ?: return true else lineup.value
+        val currentId = _state.value.channel?.id
+        return list.any { it.id != currentId }
     }
 
     /** Jump back to the channel watched before the current one. */
@@ -427,7 +506,15 @@ class WatchViewModel(
         }
     }
 
+    /** The viewer chose the list Up/Down follow. */
     fun setLineupFilter(filter: ChannelFilter) {
+        // Their own choice: turning Simple Mode off later keeps it.
+        if (filter != lineupFilter.value) filterBeforeSimpleMode = null
+        applyLineupFilter(filter)
+    }
+
+    private fun applyLineupFilter(filter: ChannelFilter) {
+        if (filter != lineupFilter.value) allChannelsNoticeFor = null
         lineupFilter.value = filter
         _state.update { it.copy(lineupFilter = filter) }
     }
@@ -619,7 +706,7 @@ class WatchViewModel(
                     s is PlaybackState.Failed && s.kind != FailureKind.NO_NETWORK && skipsFailedChannel() &&
                         foreground.value && _state.value.startup is StartupState.Ready &&
                         s.channel.id == _state.value.channel?.id && autoSkips < MAX_AUTO_SKIPS &&
-                        lineup.value.size > 1 -> scheduleAutoSkip(s.channel.id)
+                        hasOtherChannelToZapTo() -> scheduleAutoSkip(s.channel.id)
                     else -> Unit
                 }
             }
@@ -661,12 +748,24 @@ class WatchViewModel(
         if (_state.value.autoSkipAt != null) _state.update { it.copy(autoSkipAt = null) }
     }
 
-    /** Turning Simple Mode on mid-session puts favorites first right away (when there are any). */
+    /**
+     * Turning Simple Mode on mid-session puts favorites first right away (when there are any); turning it off goes
+     * back to the list Up/Down followed before, unless the viewer has chosen another list since.
+     */
     private fun observeSimpleModeToggle() {
+        val myFavorites = ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID)
         viewModelScope.launch {
             settings.map { it.simpleMode }.distinctUntilChanged().drop(1).collect { simple ->
-                if (simple && favorites.observeFavorites(FavoriteGroup.DEFAULT_ID).first().isNotEmpty()) {
-                    setLineupFilter(ChannelFilter.Favorites(FavoriteGroup.DEFAULT_ID))
+                if (simple) {
+                    if (lineupFilter.value != myFavorites && favorites.observeFavorites(FavoriteGroup.DEFAULT_ID).first().isNotEmpty()) {
+                        val before = lineupFilter.value
+                        applyLineupFilter(myFavorites)
+                        filterBeforeSimpleMode = before
+                    }
+                } else {
+                    val before = filterBeforeSimpleMode
+                    filterBeforeSimpleMode = null
+                    if (before != null && lineupFilter.value == myFavorites) applyLineupFilter(before)
                 }
             }
         }
@@ -795,6 +894,8 @@ class WatchViewModel(
         const val NUMBER_TIMEOUT_SIMPLE_MS = 5_000L
         const val AUTO_SKIP_DELAY_MS = 6_000L
         const val MAX_AUTO_SKIPS = 5
+        /** How long the first press after a list became unusable waits for all channels to load. */
+        const val ALL_CHANNELS_WAIT_MS = 5_000L
         const val HISTORY_AFTER_MS = 4_000L
         const val OFFLINE_RETRY_BASE_MS = 10_000L
         const val MAX_OFFLINE_RETRIES = 5

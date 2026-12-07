@@ -29,7 +29,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.nativeKeyCode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -44,6 +43,7 @@ import com.riyadm.tellybari.core.designsystem.component.TellySurfaceDefaults
 import com.riyadm.tellybari.core.designsystem.component.TellyTvSurface
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
+import com.riyadm.tellybari.core.ui.text.latinPluralResource
 import com.riyadm.tellybari.feature.tv.R
 import com.riyadm.tellybari.feature.tv.input.TvKeys
 
@@ -137,7 +137,7 @@ fun DigitEntryDialog(
 @Composable
 private fun DigitDisplay(digits: String, maxDigits: Int, masked: Boolean) {
     val c = Telly.colors
-    val spoken = if (masked) pluralStringResource(R.plurals.tv_pin_digits_entered, maxDigits, digits.length, maxDigits) else digits
+    val spoken = if (masked) latinPluralResource(R.plurals.tv_pin_digits_entered, maxDigits, digits.length, maxDigits) else digits
     if (masked) {
         Row(
             Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = spoken },

@@ -51,6 +51,11 @@ class SearchTextTest {
         assertEquals(MatchRank.EXACT_NAME, rank("somoy tv", 5, "Somoy TV"))
         assertEquals(MatchRank.NAME_PREFIX, rank("somo", 5, "Somoy TV"))
         assertEquals(MatchRank.WORD_PREFIX, rank("tv som", 5, "Somoy TV"))
+        // A word of the name counts like its start (TV review 3: "news" lists News 12+ and ABC News by number).
+        assertEquals(MatchRank.NAME_PREFIX, rank("news", 5, "ABC News"))
+        assertEquals(MatchRank.NAME_PREFIX, rank("news", 5, "News12+"))
+        assertEquals(MatchRank.NAME_PREFIX, rank("tv", 5, "Somoy TV"))
+        assertEquals("inside a word is not a word start", MatchRank.CONTAINS, rank("ews", 5, "ABC News"))
         assertEquals(MatchRank.WORD_PREFIX, rank("news bd", 5, "Somoy", "SomoyTV.bd news Bangladesh"))
         assertEquals(MatchRank.CONTAINS, rank("moy", 5, "Somoy TV"))
         assertEquals(MatchRank.NAME_PREFIX, rank("Télé", 5, "Tele Quebec"))

@@ -175,3 +175,50 @@ search". Back on a channel moves focus to the search bar and Back there closes t
 is one key away from anywhere in an 11k-row list. *Trade-off:* closing the list from a channel takes two Back presses
 instead of one; the footer shows "[Back] Close" on the search bar so the second press is expected.
 
+
+### D31 — Up/Down never do nothing: a list they cannot use falls back to all channels (2026-12-07, TV review 3)
+With one favourite that did not work, Simple Mode made Favorites the Up/Down list and the viewer sat on "temporarily
+unavailable" with "▲▼ Change channel" shown while Up, Down and the automatic skip did nothing. Now, when the Up/Down list
+has fewer than two channels, or every channel in it is known not to work (marked unavailable, or the one failing right
+now), Up/Down and the automatic skip go through all channels, and one plain message per list says so. The chosen list
+is kept: as soon as two favourites work again, Up/Down use them again. Turning Simple Mode off returns to the list used
+before Simple Mode put favourites first (unless the viewer chose another list meanwhile). The rule is
+`Lineups.needsAllChannels` in the shared `WatchViewModel`, so phones get it too. Additive contract change:
+`WatchUiState.zapsThroughAllChannels` and `WatchUiState.canChangeChannel` (UIs hide the "Showing: …" chip and never
+offer Up/Down, Previous or Next when there is no other channel). All channels are loaded only while the fallback is
+needed. *Trade-off:* in that state Up/Down can leave the viewer's favourites for channels they never chose; the message
+says so.
+
+### D32 — Numbers are formatted through Latin-digit helpers (2026-12-07, TV review 3)
+`%d` formatted in Bengali gives Bengali digits ("আর ৩৬ মিনিট") next to Latin times and remote keys. Every resource string
+or plural that takes a number now goes through `LatinDigits` (`:core:ui` `text/LatinDigits.kt`):
+`latinStringResource` / `latinPluralResource` in Compose, `Resources.latinString` / `latinQuantityString` elsewhere.
+They format with the language's locale plus `-u-nu-latn` (falling back to `Locale.ROOT`), so text, plural forms and
+separators stay Bengali and only the digits are Latin. TV's `ProvideLatinDigits` stays as a second line of defence.
+The phone UI adopts the helpers for its own call sites.
+
+### D33 — Options opens on its first row unless a row was activated (2026-12-07, TV review 3)
+Remembering the last *focused* row made Options reopen scrolled to the bottom after the viewer merely passed over
+"Channel info". Options now opens on the first row, or on the row last activated with OK this session; in Simple Mode
+always on the first row. Returning from Settings or the Guide opened from Options still lands on the row that opened
+them. Status lines with nothing to choose ("One audio track", "No subtitles") are shown but not focusable, so OK never
+does nothing.
+
+### D34 — A held Up/Down speeds up in long lists (2026-12-07, TV review 3)
+11,423 channels at five rows a screen and no CH+/CH− on many remotes. A press still moves exactly one row; a held key
+moves 4, then 12, then 30 rows per repeat after 0.7, 2 and 4 s (`HeldKeyStep`), and stops on release. The list header
+shows the focused row's position in lists of 20+ rows ("1182 of 11423"). No extra footer text about jumping: the search
+bar is always visible above the list and the footer already explains holding OK. *Trade-off:* the step sizes were
+tuned on the emulator's auto-repeat; real remotes repeat at different rates.
+
+### D35 — A word at the start of any word of a name is a name match (2026-12-07, TV review 3)
+"news" listed News 12+ (1193) before lower-numbered "ABC News …" because a name prefix ranked above a word inside the
+name. Both are now the same rank (`MatchRank.NAME_PREFIX`, the same rule in `SearchQuery.rank` and the SQL), so name
+matches are listed by channel number, ahead of channels matching only by category, country or tvg-id.
+
+### D36 — Edge fades only when something is hidden; toasts avoid side panels; Simple Mode guide (2026-12-07, TV review 3)
+`rowEdgeFade` (design system) fades a list edge only while a row or part of one is hidden beyond it — never over a fully
+visible row with only padding left (it looked disabled). Settings and Options use it; each Settings page has its own
+list state and opens at its top. Toasts are centred beside an open channel list or Options (`TvToastState.reservedStart
+/ reservedEnd`). In Simple Mode the guide drops the two weekday buttons and its subtitle and keeps the summary to one
+line (naming the day when it is not today), so four rows fit at 1080p; the weekdays stay reachable with Later.

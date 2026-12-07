@@ -15,6 +15,19 @@ class LineupsTest {
     private val lineup = listOf(channel(10, 1), channel(20, 5), channel(30, 9))
 
     @Test
+    fun needsAllChannels_fewerThanTwo_orNoneWorking() {
+        assertTrue("empty", Lineups.needsAllChannels(emptyList(), null))
+        assertTrue("one channel", Lineups.needsAllChannels(listOf(channel(1)), null))
+        assertFalse("two working", Lineups.needsAllChannels(listOf(channel(1), channel(2)), null))
+        val dead2 = channel(2).copy(isTemporarilyUnavailable = true)
+        assertFalse("one still works", Lineups.needsAllChannels(listOf(channel(1), dead2), null))
+        assertTrue("the other is failing right now", Lineups.needsAllChannels(listOf(channel(1), dead2), failingId = 1))
+        assertTrue("all marked", Lineups.needsAllChannels(listOf(channel(1).copy(isTemporarilyUnavailable = true), dead2), null))
+        assertEquals(AllChannelsReason.TOO_FEW, Lineups.allChannelsReason(listOf(channel(1))))
+        assertEquals(AllChannelsReason.NONE_WORKING, Lineups.allChannelsReason(listOf(channel(1), dead2)))
+    }
+
+    @Test
     fun neighbor_movesAndWraps() {
         assertEquals(20L, Lineups.neighbor(lineup, 10, 1, +1)?.id)
         assertEquals(10L, Lineups.neighbor(lineup, 30, 9, +1)?.id)

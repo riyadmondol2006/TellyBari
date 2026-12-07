@@ -8,9 +8,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
@@ -43,6 +43,8 @@ import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.categoryLabel
 import com.riyadm.tellybari.core.ui.text.countryLabel
 import com.riyadm.tellybari.core.ui.text.languageLabel
+import com.riyadm.tellybari.core.ui.text.latinPluralResource
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.feature.tv.R as TvR
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
@@ -80,7 +82,8 @@ fun sectionTitle(section: SettingsSection): String = stringResource(
         SettingsSection.PLAYBACK -> R.string.settings_section_playback
         SettingsSection.CHANNELS -> R.string.settings_section_channels
         SettingsSection.APPEARANCE -> R.string.settings_section_appearance
-        SettingsSection.ACCESSIBILITY -> R.string.settings_section_accessibility
+        // A plain name for elderly viewers; "Accessibility" is written under it in the section list.
+        SettingsSection.ACCESSIBILITY -> R.string.settings_section_easier
         SettingsSection.REMOTE -> R.string.settings_section_remote
         SettingsSection.GUIDE -> R.string.settings_section_guide
         SettingsSection.PARENTAL -> R.string.settings_section_parental
@@ -88,6 +91,11 @@ fun sectionTitle(section: SettingsSection): String = stringResource(
         SettingsSection.ABOUT -> R.string.settings_section_about
     },
 )
+
+/** A second line under a section's name in the section list, or null. */
+@Composable
+fun sectionSummary(section: SettingsSection): String? =
+    if (section == SettingsSection.ACCESSIBILITY) stringResource(R.string.settings_section_easier_summary) else null
 
 fun sectionIcon(section: SettingsSection) = when (section) {
     SettingsSection.GENERAL -> TellyIcons.Settings
@@ -252,8 +260,8 @@ private fun playbackItems(env: SettingsEnv): List<SettingItem> {
                 SettingItem.Choice(
                     key = "timeout",
                     title = stringResource(R.string.settings_timeout),
-                    value = stringResource(R.string.seconds_value, s.connectTimeoutSeconds),
-                    options = (timeouts + s.connectTimeoutSeconds).distinct().sorted().map { it.toString() to stringResource(R.string.seconds_value, it) },
+                    value = latinStringResource(R.string.seconds_value, s.connectTimeoutSeconds),
+                    options = (timeouts + s.connectTimeoutSeconds).distinct().sorted().map { it.toString() to latinStringResource(R.string.seconds_value, it) },
                     selectedId = s.connectTimeoutSeconds.toString(),
                     onChoose = { id -> vm.update { it.copy(connectTimeoutSeconds = id.toInt()) } },
                 ),
@@ -313,8 +321,8 @@ private fun playbackItems(env: SettingsEnv): List<SettingItem> {
             SettingItem.Choice(
                 key = "infoDuration",
                 title = stringResource(R.string.settings_info_duration),
-                value = stringResource(R.string.seconds_value, s.infoOverlaySeconds),
-                options = (durations + s.infoOverlaySeconds).distinct().sorted().map { it.toString() to stringResource(R.string.seconds_value, it) },
+                value = latinStringResource(R.string.seconds_value, s.infoOverlaySeconds),
+                options = (durations + s.infoOverlaySeconds).distinct().sorted().map { it.toString() to latinStringResource(R.string.seconds_value, it) },
                 selectedId = s.infoOverlaySeconds.toString(),
                 onChoose = { id -> vm.update { it.copy(infoOverlaySeconds = id.toInt()) } },
             ),
@@ -373,14 +381,14 @@ private fun channelItems(env: SettingsEnv): List<SettingItem> {
             "hidden",
             stringResource(R.string.settings_hidden_channels),
             SettingsPage.HiddenChannels,
-            summary = pluralStringResource(R.plurals.channel_count, hidden.size, hidden.size) + " · " + stringResource(R.string.hide_channel_summary),
+            summary = latinPluralResource(R.plurals.channel_count, hidden.size, hidden.size) + " · " + stringResource(R.string.hide_channel_summary),
             icon = TellyIcons.EyeOff,
         ),
         SettingItem.Link(
             "blocked",
             stringResource(R.string.settings_blocked_channels),
             SettingsPage.BlockedChannels,
-            summary = pluralStringResource(R.plurals.channel_count, blocked.size, blocked.size) + " · " + stringResource(R.string.block_channel_summary),
+            summary = latinPluralResource(R.plurals.channel_count, blocked.size, blocked.size) + " · " + stringResource(R.string.block_channel_summary),
             icon = TellyIcons.Block,
         ),
         SettingItem.Link(
@@ -399,7 +407,7 @@ private fun refreshIntervalChoice(key: String, current: Int, choices: List<Int>,
     fun label(h: Int) = when (h) {
         24 -> stringResource(R.string.refresh_daily)
         168 -> stringResource(R.string.refresh_weekly)
-        else -> stringResource(R.string.refresh_every_hours, h)
+        else -> latinStringResource(R.string.refresh_every_hours, h)
     }
     val all = (choices + current).distinct().sorted()
     return SettingItem.Choice(
@@ -459,7 +467,7 @@ private fun accessibilityItems(env: SettingsEnv): List<SettingItem> {
     val vm = env.vm
     return buildList {
         add(
-            SettingItem.Toggle("simple", stringResource(R.string.settings_simple_mode), s.simpleMode, summary = stringResource(R.string.settings_simple_mode_summary)) { on ->
+            SettingItem.Toggle("simple", stringResource(R.string.settings_simple_mode), s.simpleMode, summary = stringResource(R.string.settings_simple_mode_summary_zapping), summaryLines = SIMPLE_MODE_SUMMARY_LINES) { on ->
                 vm.update { it.copy(simpleMode = on) }
             },
         )
@@ -700,13 +708,25 @@ private fun updateItems(env: SettingsEnv): List<SettingItem> {
     val state by updates.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var manual by remember { mutableStateOf(false) }
+    // When this screen's own check found TellyBari up to date (wall-clock millis); kept while Settings is open.
+    var checkedAt by rememberSaveable { mutableStateOf<Long?>(null) }
+    var manualFailed by rememberSaveable { mutableStateOf(false) }
     val upToDate = stringResource(R.string.update_up_to_date)
     val failed = stringResource(R.string.update_failed_network)
     LaunchedEffect(state, manual) {
         if (!manual) return@LaunchedEffect
         when (val st = state) {
-            UpdateState.UpToDate -> { env.toast.show(upToDate); manual = false }
-            is UpdateState.Failed -> if (st.update == null) { env.toast.show(failed); manual = false }
+            UpdateState.UpToDate -> {
+                env.toast.show(upToDate)
+                checkedAt = System.currentTimeMillis()
+                manualFailed = false
+                manual = false
+            }
+            is UpdateState.Failed -> if (st.update == null) {
+                env.toast.show(failed)
+                manualFailed = true
+                manual = false
+            }
             is UpdateState.Available -> manual = false // the update popup takes over
             else -> Unit
         }
@@ -716,7 +736,14 @@ private fun updateItems(env: SettingsEnv): List<SettingItem> {
         SettingItem.Action(
             key = "checkUpdates",
             title = stringResource(R.string.settings_check_updates),
-            summary = if (state is UpdateState.Checking) stringResource(R.string.update_checking) else null,
+            // The result stays written under the row (the toast is gone after a few seconds).
+            summary = when (updateCheckResult(state, checkedAt != null, manualFailed)) {
+                UpdateCheckResult.CHECKING -> stringResource(R.string.update_checking)
+                UpdateCheckResult.UP_TO_DATE_CHECKED_HERE -> stringResource(R.string.update_result_up_to_date_at, env.times.time(checkedAt ?: 0L))
+                UpdateCheckResult.UP_TO_DATE -> stringResource(R.string.update_result_up_to_date)
+                UpdateCheckResult.FAILED -> stringResource(R.string.update_result_failed)
+                UpdateCheckResult.NONE -> null
+            },
             icon = TellyIcons.Download,
             enabled = !busy,
         ) {
@@ -731,6 +758,20 @@ private fun updateItems(env: SettingsEnv): List<SettingItem> {
             onToggle = { on -> env.vm.update { it.copy(autoUpdateCheck = on) } },
         ),
     )
+}
+
+/** What the "Check for updates" row says under its title. */
+enum class UpdateCheckResult { NONE, CHECKING, UP_TO_DATE, UP_TO_DATE_CHECKED_HERE, FAILED }
+
+/**
+ * [checkedHere]: a check started from this row found TellyBari up to date (its time is shown). [failedHere]: such a
+ * check could not reach GitHub. An available update shows nothing here: the update popup takes over.
+ */
+fun updateCheckResult(state: UpdateState, checkedHere: Boolean, failedHere: Boolean): UpdateCheckResult = when (state) {
+    UpdateState.Checking -> UpdateCheckResult.CHECKING
+    UpdateState.UpToDate -> if (checkedHere) UpdateCheckResult.UP_TO_DATE_CHECKED_HERE else UpdateCheckResult.UP_TO_DATE
+    is UpdateState.Failed -> if (failedHere && state.update == null) UpdateCheckResult.FAILED else UpdateCheckResult.NONE
+    else -> UpdateCheckResult.NONE
 }
 
 private fun appVersion(context: Context): String = runCatching {
@@ -760,3 +801,6 @@ fun playlistLabel(p: PlaylistSource): String = if (p.isBuiltIn) stringResource(R
 /** Category label helper re-exported for settings pages. */
 @Composable
 fun settingsCategoryLabel(id: String): String = categoryLabel(id)
+
+/** What Simple Mode does is read in full (it explains how channel changes behave), also in its larger type. */
+private const val SIMPLE_MODE_SUMMARY_LINES = 5

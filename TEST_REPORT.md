@@ -74,6 +74,33 @@ names, list padding and fades, the controls' legend — and 6 unchanged),
 :feature:mobile 91 with **3 failures**: `guide_phone_font13`, `guide_phone_font15`, `guide_phoneLandscape_font20` differ
 only in the programme times drawn from the device clock (time-of-day dependent; phone UI not touched by this branch).
 
+### Google TV emulator — TV review 3 fixes (debug build, branch `feature/tv-review3-fixes`, 2026-12-07)
+Remote keys only (`adb -s emulator-5554 shell input keyevent`, `--longpress` for hold OK); held Up/Down through a virtual
+USB keyboard registered with the device's `uinput` tool, so Android generated real auto-repeats. Real IPTV-org list,
+logcat for playback. Full list of what was pressed and seen: docs/tv-ui.md › Testing › "TV review 3 fixes". In short,
+verified: H1 (Bengali, Simple Mode, dead channel 17 as the only favourite: [▲][▼] still shown, Up → logcat `play: ch 19`
+with the one-time message, Up again → 20 without it, no Favorites chip; Simple Mode off → All channels), M1/L2 (Simple
+Mode guide: one button row, one summary line naming "Tomorrow", four full rows, All channels opened on the playing 1180,
+rings not clipped), M2, M3/L1, M4 (Bengali "আর 10 মিনিট", "4 সেকেন্ডে", "20 / 11423"), M5, M6 (press = one row; ~3.5 s
+hold moved 1181 → 1595, header followed), L4, L5, L6, L8 and the Bengali wording. Not verifiable on a debug build: L3 (the
+update row is hidden when the build cannot update itself; unit-tested). The emulator once stopped delivering D-pad
+arrows to all apps during the run; a cold boot fixed it (KNOWN_ISSUES).
+New real-app screenshots in docs/screenshots/tv/: `simple_mode_dead_favorite_hints_bengali_1080p`,
+`simple_mode_dead_favorite_all_channels_bengali_1080p`, `guide_simple_mode_all_channels_1080p`,
+`guide_simple_mode_tomorrow_1080p`, `channel_error_grid_bengali_1080p`, `banner_connecting_no_live_1080p`,
+`banner_bengali_latin_minutes_1080p`, `quick_actions_status_rows_1080p`, `sidebar_held_down_position_1080p`,
+`sidebar_toast_beside_list_bengali_1080p`, `search_typing_bengali_1080p`, `settings_easier_section_1080p`,
+`settings_easier_simple_mode_1080p` (four screenshots with video are stored with a 256-colour palette to keep them small).
+Not run on the emulator for these changes: 640 × 360 dp and 720p tvdpi canvases, CH+/CH−, physical remotes, TalkBack.
+
+Automated (JVM, this machine, same branch): `./gradlew testDebugUnitTest :core:parsing:test -Proborazzi.verify=true` —
+all pass, 538 tests: :core:parsing 61 (1 skipped), :core:data 56 (1 skipped), :core:playback 73, :core:designsystem 29,
+:core:ui 67, :feature:tv 96 (incl. Roborazzi: 9 baselines re-recorded on purpose — error panel ×5 for the two-by-two
+hints, the connecting banner without LIVE, Options ×3 for the status lines and the edge fade), :feature:mobile 156
+(phone baselines unchanged; the clock-dependent guide renders happened to pass at this time of day).
+`./gradlew :feature:tv:lintDebug :core:ui:lintDebug :core:designsystem:lintDebug`: no issues. Recompiling every touched
+module (main and unit-test sources): no compiler warnings.
+
 ### Pixel 6 — release and debug builds
 - Mobile engineer's full pass (tabs, portrait/landscape/fullscreen without interruption, swipe zapping, slide-in panel,
   PiP auto-enter / next / close, search, filters, favorites incl. drag reorder persisted across restart, long-press
@@ -216,7 +243,7 @@ An independent reviewer (separate agent, code-only, no access to the lead's conc
 |---|---|---|---|---|
 | Fable 5.2, first review | pre-release develop | 7 | 6 | findings fixed in the TV/mobile UX passes (D16–D18) |
 | GPT, second opinion | pre-release develop | 8 | 7 | findings merged into the same passes |
-| Fable 5.2, review 3 on emulator-5554 after a cleared-data first launch (remote keys only) + screenshots + code | release 1.0.142 | 8 | 7.5 | power users 8.5, TV navigation 8.5, readability 8, phone 7.5, accessibility 7.5, Bengali 8; 1 high (Simple Mode with one dead favourite leaves Up/Down doing nothing), 6 medium, 8 low — being fixed |
+| Fable 5.2, review 3 on emulator-5554 after a cleared-data first launch (remote keys only) + screenshots + code | release 1.0.142 | 8 | 7.5 | power users 8.5, TV navigation 8.5, readability 8, phone 7.5, accessibility 7.5, Bengali 8; 1 high (Simple Mode with one dead favourite leaves Up/Down doing nothing), 6 medium, 8 low — fixed on `feature/tv-review3-fixes` (D31–D36), not yet re-reviewed |
 | Fable 5.2, re-review on emulator-5554 (remote keys only) + screenshots + code | release 1.0.118 | 7.5 | 7 | power users 8, TV navigation 7.5, readability 8, phone 7, accessibility 8, Bengali 7.5 (limited judgement); 3 high, 7 medium, 5 low findings (focus lost after removing the last favourite, controls auto-hide changing what Right does, dead channels outside Simple Mode, clipping at the bottom edge, phone layout at font scale 2.0, …) — being fixed |
 
 ## 6. Security, privacy, licences

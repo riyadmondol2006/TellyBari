@@ -14,7 +14,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -34,8 +36,13 @@ import com.riyadm.tellybari.feature.tv.components.TvChannelRow
 import com.riyadm.tellybari.feature.tv.components.TvScreen
 import com.riyadm.tellybari.feature.tv.components.TvTextField
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
+import com.riyadm.tellybari.feature.tv.R as TvR
 
-/** Channel search: a text field (system keyboard on OK) and the results; OK on a result tunes it. */
+/**
+ * Channel search: a text field (system keyboard on OK) under a one-line instruction ("Type a channel name, then press
+ * the search key") and the results; OK on a result tunes it. While the keyboard is open the title row goes and the rows
+ * are compact, so several results stay readable above the keyboard. Results are listed by match, then channel number.
+ */
 @Composable
 fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> Unit) {
     val vm = searchViewModel()
@@ -45,12 +52,15 @@ fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> U
     val field = remember { FocusRequester() }
     val firstResult = remember { FocusRequester() }
     val startEditing = remember { query.isEmpty() }
-    TvScreen(title = stringResource(R.string.action_search), onBack = onBack) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(Telly.spacing.md)) {
+    var typing by remember { mutableStateOf(startEditing) }
+    TvScreen(title = stringResource(R.string.action_search), onBack = onBack, showHeader = !typing) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (typing) Telly.spacing.xs else Telly.spacing.md)) {
             TvTextField(
                 value = query,
                 onValueChange = vm::setQuery,
-                label = stringResource(R.string.search_hint),
+                // The label is the instruction, so the screen never opens without guidance.
+                label = stringResource(TvR.string.tv_search_instruction),
+                onEditingChanged = { typing = it },
                 placeholder = stringResource(R.string.search_hint),
                 imeAction = ImeAction.Search,
                 onSubmit = { if (state.results.isNotEmpty()) firstResult.tryRequestFocus() },
@@ -72,7 +82,8 @@ fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> U
                         contentPadding = PaddingValues(
                             start = Telly.spacing.listFocusPadding,
                             end = Telly.spacing.listFocusPadding,
-                            top = Telly.spacing.listFocusPadding,
+                            // While typing the list cannot be focused: no room is needed for a focus ring above it.
+                            top = if (typing) Telly.spacing.xs else Telly.spacing.listFocusPadding,
                             bottom = Telly.spacing.listFocusPadding + Telly.spacing.tvSafeVertical,
                         ),
                         modifier = Modifier
@@ -85,6 +96,7 @@ fun TvSearch(watchVm: WatchViewModel, onTune: (Channel) -> Unit, onBack: () -> U
                                 channel = ch,
                                 onClick = { onTune(ch) },
                                 isPlaying = ch.id == playing.channel?.id,
+                                compact = typing,
                                 modifier = if (i == 0) Modifier.focusRequester(firstResult) else Modifier,
                             )
                         }

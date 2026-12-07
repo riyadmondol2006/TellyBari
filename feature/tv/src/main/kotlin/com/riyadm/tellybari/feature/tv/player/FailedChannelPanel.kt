@@ -39,15 +39,16 @@ import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.FailureKind
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.Labels
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.feature.tv.components.KeyHint
+import com.riyadm.tellybari.feature.tv.components.KeyHintGrid
 import com.riyadm.tellybari.feature.tv.components.KeyHintItem
-import com.riyadm.tellybari.feature.tv.components.KeyHintRow
 import kotlinx.coroutines.delay
 
 /**
  * "This channel is not working" over the (black) video. Deliberately has **no buttons**: the remote works exactly as
- * in fullscreen and the panel says so with large key hints ([OK] Try again, [▲][▼] Change channel, [◀] Channel list,
- * [▶] Options). When the channel is skipped automatically (Simple Mode, or reached by changing channels) a countdown
+ * in fullscreen and the panel says so with large key hints in a two-by-two grid ([OK] Try again, [▲][▼] Change channel,
+ * [◀] Channel list, [▶] Options). When the channel is skipped automatically (Simple Mode, or reached by changing channels) a countdown
  * says when the next channel will be tried; any key cancels it.
  */
 @Composable
@@ -104,10 +105,10 @@ fun FailedChannelPanel(
                 )
             }
             if (autoSkipSeconds != null) AutoSkipCountdown(autoSkipSeconds, compact)
-            KeyHintRow(
+            // Two by two, so no key is left alone on a line of its own.
+            KeyHintGrid(
                 hints = hints,
                 style = if (compact) Telly.type.bodyStrong else Telly.type.title,
-                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl, Alignment.CenterHorizontally),
                 modifier = Modifier.padding(top = Telly.spacing.sm),
             )
         }
@@ -127,7 +128,7 @@ private fun AutoSkipCountdown(seconds: Int, compact: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = stringResource(R.string.auto_skip_countdown, seconds),
+            text = latinStringResource(R.string.auto_skip_countdown, seconds),
             style = if (compact) Telly.type.title else Telly.type.headline,
             color = c.textPrimary,
             textAlign = TextAlign.Center,

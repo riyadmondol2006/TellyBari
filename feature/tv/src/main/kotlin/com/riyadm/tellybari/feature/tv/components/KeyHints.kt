@@ -20,9 +20,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.AppSettings
@@ -100,6 +102,49 @@ fun KeyHintRow(
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         for (h in hints) KeyHintItem(h, style = style)
+    }
+}
+
+/**
+ * Hints in a grid of [columns] (default two: "[OK] Try again   [▲][▼] Change channel" over "[◀] Channel list   [▶] Options"),
+ * so a hint is never left alone on a second line. Cells are as wide as the widest hint of their column, start-aligned;
+ * rows are centred vertically. A hint that is too long for half the width wraps inside its cell.
+ */
+@Composable
+fun KeyHintGrid(
+    hints: List<KeyHint>,
+    modifier: Modifier = Modifier,
+    style: TextStyle = Telly.type.bodyStrong,
+    columns: Int = 2,
+) {
+    val columnGap = Telly.spacing.xxl
+    val rowGap = Telly.spacing.sm
+    Layout(
+        content = { for (h in hints) KeyHintItem(h, style = style) },
+        modifier = modifier,
+    ) { measurables, constraints ->
+        val gapPx = columnGap.roundToPx()
+        val rowGapPx = rowGap.roundToPx()
+        val cols = columns.coerceAtLeast(1).coerceAtMost(measurables.size.coerceAtLeast(1))
+        val cellMax = if (constraints.hasBoundedWidth) ((constraints.maxWidth - gapPx * (cols - 1)) / cols).coerceAtLeast(0) else Constraints.Infinity
+        val placeables = measurables.map { it.measure(Constraints(maxWidth = cellMax)) }
+        val rows = (placeables.size + cols - 1) / cols
+        val colWidths = IntArray(cols) { c -> (c until placeables.size step cols).maxOfOrNull { placeables[it].width } ?: 0 }
+        val rowHeights = IntArray(rows) { r -> (0 until cols).mapNotNull { placeables.getOrNull(r * cols + it)?.height }.maxOrNull() ?: 0 }
+        val width = colWidths.sum() + gapPx * (cols - 1)
+        val height = rowHeights.sum() + rowGapPx * (rows - 1).coerceAtLeast(0)
+        layout(width.coerceIn(constraints.minWidth, constraints.maxWidth), height.coerceIn(constraints.minHeight, constraints.maxHeight)) {
+            var y = 0
+            for (r in 0 until rows) {
+                var x = 0
+                for (c in 0 until cols) {
+                    val p = placeables.getOrNull(r * cols + c) ?: break
+                    p.placeRelative(x, y + (rowHeights[r] - p.height) / 2)
+                    x += colWidths[c] + gapPx
+                }
+                y += rowHeights[r] + rowGapPx
+            }
+        }
     }
 }
 

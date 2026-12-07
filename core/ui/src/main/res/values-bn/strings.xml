@@ -154,8 +154,8 @@
     <string name="quick_sleep">স্লিপ টাইমার</string>
     <string name="quick_channel_info">চ্যানেলের তথ্য</string>
     <string name="quick_settings">সেটিংস</string>
-    <string name="quick_diagnostics">প্লেব্যাকের বিস্তারিত</string>
-    <string name="track_auto">স্বয়ংক্রিয়</string>
+    <string name="quick_diagnostics">ভিডিও চালানোর বিস্তারিত</string>
+    <string name="track_auto">নিজে থেকে বাছাই</string>
     <string name="track_off">বন্ধ</string>
     <string name="track_unknown">ট্র্যাক %1$d</string>
     <string name="no_audio_options">এই চ্যানেলে একটিই অডিও ট্র্যাক আছে।</string>
@@ -196,7 +196,7 @@
     <string name="reminder_channel_name">অনুষ্ঠানের রিমাইন্ডার</string>
 
     <!-- Diagnostics -->
-    <string name="diag_title">প্লেব্যাকের বিস্তারিত</string>
+    <string name="diag_title">ভিডিও চালানোর বিস্তারিত</string>
     <string name="diag_source">উৎস</string>
     <string name="diag_attempt">চেষ্টা</string>
     <string name="diag_startup">চালু হতে সময়</string>
@@ -251,6 +251,17 @@
     <string name="update_up_to_date">TellyBari হালনাগাদ আছে</string>
     <string name="update_checking">হালনাগাদ খোঁজা হচ্ছে…</string>
     <string name="settings_check_updates">হালনাগাদ খুঁজুন</string>
-    <string name="settings_auto_update">স্বয়ংক্রিয়ভাবে হালনাগাদ খুঁজুন</string>
+    <string name="settings_auto_update">নিজে থেকে হালনাগাদ খুঁজুন</string>
     <string name="settings_auto_update_summary">দিনে একবার, GitHub-এ TellyBari-র পাতা থেকে</string>
+
+    <!-- টিভি রিভিউ ৩: তালিকায় চ্যানেল বদলানো না গেলে সব চ্যানেল -->
+    <string name="zap_all_favorites_not_playing">আপনার প্রিয় চ্যানেলগুলো এখন চলছে না — সব চ্যানেলের মধ্যে বদলানো হচ্ছে</string>
+    <string name="zap_all_too_few_favorites">বদলানোর মতো যথেষ্ট প্রিয় চ্যানেল নেই — সব চ্যানেলের মধ্যে বদলানো হচ্ছে</string>
+    <string name="zap_all_list_not_playing">এই তালিকার চ্যানেলগুলো এখন চলছে না — সব চ্যানেলের মধ্যে বদলানো হচ্ছে</string>
+    <string name="zap_all_too_few_in_list">এই তালিকায় যথেষ্ট চ্যানেল নেই — সব চ্যানেলের মধ্যে বদলানো হচ্ছে</string>
+
+    <!-- টিভি রিভিউ ৩: হালনাগাদ খোঁজার ফল সারির নিচে থাকে -->
+    <string name="update_result_up_to_date">হালনাগাদ আছে</string>
+    <string name="update_result_up_to_date_at">হালনাগাদ আছে · %1$s-এ দেখা হয়েছে</string>
+    <string name="update_result_failed">দেখা যায়নি: ইন্টারনেট সংযোগ নেই</string>
 </resources>

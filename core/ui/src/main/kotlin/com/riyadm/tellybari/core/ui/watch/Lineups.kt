@@ -26,6 +26,18 @@ object Lineups {
         }
     }
 
+    /**
+     * Whether Up/Down and the automatic skip should go through all channels instead of the filtered list [lineup]:
+     * it has fewer than two channels, or none of its channels is known to work right now. [failingId] is the channel
+     * that is failing at this moment (the database may not have marked it yet).
+     */
+    fun needsAllChannels(lineup: List<Channel>, failingId: Long?): Boolean =
+        lineup.size < 2 || lineup.all { it.isTemporarilyUnavailable || it.id == failingId }
+
+    /** Why [needsAllChannels] said yes, for the one-time message. */
+    fun allChannelsReason(lineup: List<Channel>): AllChannelsReason =
+        if (lineup.size < 2) AllChannelsReason.TOO_FEW else AllChannelsReason.NONE_WORKING
+
     /** Maximum digits accepted in numeric channel entry. */
     const val MAX_NUMBER_DIGITS = 5
 
@@ -35,4 +47,12 @@ object Lineups {
         val next = (current.orEmpty() + digit).trimStart('0')
         return next.takeLast(MAX_NUMBER_DIGITS).ifEmpty { "0" }
     }
+}
+
+/** Why Up/Down left a filtered list for all channels. */
+enum class AllChannelsReason {
+    /** The list has fewer than two channels. */
+    TOO_FEW,
+    /** No channel in the list is working right now. */
+    NONE_WORKING,
 }

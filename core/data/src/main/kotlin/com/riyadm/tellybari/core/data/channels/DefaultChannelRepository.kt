@@ -242,7 +242,8 @@ internal object ChannelQueries {
 
     /**
      * Search: every query token must prefix a word of search_text, or the folded query must occur inside the name,
-     * or the query is the channel number. Ranked: number, exact name, name prefix, word prefix, contains.
+     * or the query is the channel number. Ranked: number, exact name, the query beginning the name or a word of it,
+     * word prefix, contains; equal ranks by channel number.
      */
     fun search(q: SearchQuery, filter: ChannelFilter, limit: Int): SimpleSQLiteQuery {
         val p = filterParts(filter)
@@ -267,8 +268,9 @@ internal object ChannelQueries {
         }
         sb.append(" WHEN c.name_sort = ? THEN 1")
         args += q.folded
-        sb.append(" WHEN c.name_sort LIKE ? ESCAPE '\\' THEN 2")
-        args += escapeLike(q.folded) + "%"
+        // The query begins the name or any word of it: "News 12+" and "ABC News" rank alike, then by number.
+        sb.append(" WHEN (' ' || c.name_sort) LIKE ? ESCAPE '\\' THEN 2")
+        args += "% " + escapeLike(q.folded) + "%"
         sb.append(" WHEN ").append(
             q.tokens.joinToString(" AND ") {
                 args += "% " + escapeLike(it) + "%"

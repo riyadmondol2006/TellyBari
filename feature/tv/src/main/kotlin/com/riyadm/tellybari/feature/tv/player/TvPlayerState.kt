@@ -67,14 +67,26 @@ class TvPlayerState {
     // Focus memory (restored when an overlay is shown again).
     var sidebarFocusedChannelId: Long? = null
     var sidebarLastChannelSeen: Long? = null
+    /** The Options row focused while Options is open (restored when a screen opened from it closes); null on a new open. */
     var quickFocusedItem: String? = null
+    /** The Options row the viewer last activated with OK this session (merely moving focus is not remembered). */
+    var quickActivatedItem: String? = null
     var controlsFocusedButton: String? = null
 
     var lastBackAt: Long? = null
 
     fun open(o: PlayerOverlay) {
+        // A new open of Options starts from the opening rule, not from wherever focus last wandered.
+        if (o == PlayerOverlay.QUICK_ACTIONS && overlay != PlayerOverlay.QUICK_ACTIONS) quickFocusedItem = null
         overlay = o
     }
+
+    /**
+     * The Options row to focus: the row focused during this open (returning from Settings or the Guide), else on a new
+     * open the first row — or, outside Simple Mode, the row last activated with OK this session ([QuickActionsStart]).
+     */
+    fun quickActionsInitialRow(simpleMode: Boolean): String? =
+        quickFocusedItem ?: QuickActionsStart.row(quickActivatedItem, simpleMode)
 
     fun closeOverlays() {
         overlay = PlayerOverlay.NONE
@@ -87,7 +99,10 @@ class TvPlayerState {
          */
         val Saver: Saver<TvPlayerState, Any> = listSaver(
             save = { p ->
-                listOf(p.overlay.name, p.quickFocusedItem, p.controlsFocusedButton, p.sidebarFocusedChannelId, p.sidebarLastChannelSeen)
+                listOf(
+                    p.overlay.name, p.quickFocusedItem, p.controlsFocusedButton, p.sidebarFocusedChannelId, p.sidebarLastChannelSeen,
+                    p.quickActivatedItem,
+                )
             },
             restore = { v ->
                 TvPlayerState().apply {
@@ -96,8 +111,19 @@ class TvPlayerState {
                     controlsFocusedButton = v[2] as String?
                     sidebarFocusedChannelId = v[3] as Long?
                     sidebarLastChannelSeen = v[4] as Long?
+                    quickActivatedItem = v.getOrNull(5) as String?
                 }
             },
         )
     }
+}
+
+/** Where Options opens (TV review 3, M3). */
+object QuickActionsStart {
+    /**
+     * The row to focus when Options opens: in Simple Mode always the first row (null); otherwise the row the viewer last
+     * activated with OK this session, or the first row (null) when none was. Moving focus over a row is not enough, so a
+     * glance at "Channel info" never makes the next Options open scrolled to the bottom.
+     */
+    fun row(lastActivated: String?, simpleMode: Boolean): String? = if (simpleMode) null else lastActivated
 }

@@ -51,6 +51,7 @@ import com.riyadm.tellybari.core.model.UpdateState
 import com.riyadm.tellybari.core.ui.R
 import kotlin.math.roundToInt
 import kotlinx.coroutines.android.awaitFrame
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 
 /**
  * "A new version is ready" popup, shared by TV and phone. Drawn in its own dialog window so the D-pad focus is
@@ -133,7 +134,7 @@ private fun UpdateCard(state: UpdateState, onUpdate: (AppUpdate) -> Unit, onLate
                 is UpdateState.Downloading -> {
                     val pct = state.progress?.let { (it * 100).roundToInt() }
                     Text(
-                        if (pct != null) stringResource(R.string.update_downloading_percent, pct) else stringResource(R.string.update_downloading),
+                        if (pct != null) latinStringResource(R.string.update_downloading_percent, pct) else stringResource(R.string.update_downloading),
                         style = Telly.type.body,
                         color = c.textPrimary,
                     )

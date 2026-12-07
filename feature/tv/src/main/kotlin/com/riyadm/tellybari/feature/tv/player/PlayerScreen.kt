@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +42,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -118,6 +122,7 @@ fun PlayerScreen(
     onExit: () -> Unit,
 ) {
     val resources = LocalResources.current
+    val density = LocalDensity.current
     val settings by vm.settings.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
@@ -125,13 +130,16 @@ fun PlayerScreen(
     val nowMillis by rememberNowMillis()
     val times = rememberTimeFormat(settings.displayZone())
     val favoriteGroups by vm.favoriteGroups.collectAsStateWithLifecycle()
-    val lineupChip = state.lineupFilter.takeIf { it != ChannelFilter.All }?.let { f ->
+    // While Up/Down go through all channels (the list has too few channels or none that works) no list is named.
+    val lineupChip = state.lineupFilter.takeIf { it != ChannelFilter.All && !state.zapsThroughAllChannels }?.let { f ->
         val groupName = (f as? ChannelFilter.Favorites)?.let { g ->
             favoriteGroups.firstOrNull { it.id == g.groupId && it.id != FavoriteGroup.DEFAULT_ID }?.name
         }
         val label = filterLabel(f, groupName)
         stringResource(R.string.lineup_chip_label, if (f is ChannelFilter.Favorites) "★ $label" else label)
     }
+    // Never offer Up/Down when there is no other channel to go to.
+    val zapHintOrNull = zapHint().takeIf { state.canChangeChannel }
     val autoSkipSeconds = rememberAutoSkipSeconds(state.autoSkipAt)
     val mapper = remember { TvKeyMapper() }
     val rootFocus = remember { FocusRequester() }
@@ -355,7 +363,7 @@ fun PlayerScreen(
                 nowMillis = nowMillis,
                 times = times,
                 lineupLabel = lineupChip,
-                remoteHints = listOfNotNull(zapHint(), leftKeyHint(settings), rightKeyHint(settings)),
+                remoteHints = listOfNotNull(zapHintOrNull, leftKeyHint(settings), rightKeyHint(settings)),
                 simpleModeTipKey = simpleModeTip,
             )
         }
@@ -381,7 +389,7 @@ fun PlayerScreen(
                 hints = listOfNotNull(
                     // While digits are typed OK means "go to that number" (said next to the digits).
                     retryHint().takeIf { state.numberEntry == null },
-                    zapHint(),
+                    zapHintOrNull,
                     leftKeyHint(settings),
                     rightKeyHint(settings),
                 ),
@@ -390,7 +398,7 @@ fun PlayerScreen(
         } else if (failureDismissed && noOverlay && channel != null && fullscreenish) {
             FailedChannelStrip(
                 channel,
-                hints = listOfNotNull(retryHint().takeIf { state.numberEntry == null }, zapHint(), leftKeyHint(settings)),
+                hints = listOfNotNull(retryHint().takeIf { state.numberEntry == null }, zapHintOrNull, leftKeyHint(settings)),
             )
         } else if (nothingPlaying && player.overlay == PlayerOverlay.NONE && player.dialog == null && active) {
             NothingPlayingPanel(onBrowse = { player.open(PlayerOverlay.SIDEBAR) }, onHome = { nav.push(TvRoute.Home) })
@@ -436,6 +444,7 @@ fun PlayerScreen(
                 buttonsGroup = overlayGroup,
                 onRetry = vm::retry,
                 legend = controlsLegend(),
+                canChangeChannel = state.canChangeChannel,
             )
         }
 
@@ -443,8 +452,12 @@ fun PlayerScreen(
             visible = active && !startupVisible && player.overlay == PlayerOverlay.SIDEBAR,
             enter = slideInHorizontally(tween(motion.duration(motion.slow), easing = motion.enter)) { -it },
             exit = slideOutHorizontally(tween(motion.duration(motion.medium), easing = motion.exit)) { -it },
-            modifier = Modifier.align(Alignment.CenterStart),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                // Toasts ("Removed from Favorites") go beside the list, never over its rows or footer.
+                .onGloballyPositioned { toast.reservedStart = with(density) { it.boundsInRoot().right.toDp() } },
         ) {
+            DisposableEffect(Unit) { onDispose { toast.reservedStart = 0.dp } }
             SidebarHost(
                 vm = vm,
                 player = player,
@@ -463,8 +476,11 @@ fun PlayerScreen(
             visible = active && !startupVisible && player.overlay == PlayerOverlay.QUICK_ACTIONS,
             enter = slideInHorizontally(tween(motion.duration(motion.slow), easing = motion.enter)) { it },
             exit = slideOutHorizontally(tween(motion.duration(motion.medium), easing = motion.exit)) { it },
-            modifier = Modifier.align(Alignment.CenterEnd),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .onGloballyPositioned { toast.reservedEnd = with(density) { (screenWidth.toPx() - it.boundsInRoot().left).toDp() } },
         ) {
+            DisposableEffect(Unit) { onDispose { toast.reservedEnd = 0.dp } }
             QuickActionsHost(
                 vm = vm,
                 settingsVm = settingsVm,
@@ -597,8 +613,9 @@ private fun QuickActionsHost(
             tracksKnown = (playback as? PlaybackState.Playing)?.channel?.id == channel?.id,
         ),
         screenWidth = screenWidth,
-        initialItem = player.quickFocusedItem,
+        initialItem = remember { player.quickActionsInitialRow(settings.simpleMode) },
         onFocusedItem = { player.quickFocusedItem = it },
+        onActivatedItem = { player.quickActivatedItem = it },
         refocusToken = player.dialog == null,
         rootGroup = group,
         callbacks = QuickActionsCallbacks(

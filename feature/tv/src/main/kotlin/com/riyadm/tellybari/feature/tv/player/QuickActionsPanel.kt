@@ -2,12 +2,14 @@ package com.riyadm.tellybari.feature.tv.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,13 +25,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -40,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.ScrimEdge
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.VideoScrim
-import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
+import com.riyadm.tellybari.core.designsystem.component.rowEdgeFade
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.AspectMode
@@ -51,9 +53,12 @@ import com.riyadm.tellybari.core.playback.TrackOptions
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.languageLabel
+import com.riyadm.tellybari.core.ui.text.latinPluralResource
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.feature.tv.components.FocusOnShow
 import com.riyadm.tellybari.feature.tv.components.containFocus
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
+import java.util.Locale
 
 /** Sleep timer choices in minutes (0 = off). */
 val SleepTimerChoices = listOf(0, 15, 30, 45, 60, 90, 120)
@@ -103,10 +108,13 @@ fun QuickActionsPanel(
     refocusToken: Any? = Unit,
     /** Requesting focus on it puts focus back on the last focused row (used before a dialog closes). */
     rootGroup: FocusRequester = remember { FocusRequester() },
+    /** A row of the main list was activated with OK (remembered for the next open, see [QuickActionsStart]). */
+    onActivatedItem: (String) -> Unit = {},
 ) {
     val c = Telly.colors
     var page by remember { mutableStateOf(QuickPage.ROOT) }
-    var rootFocusKey by remember { mutableStateOf(initialItem ?: ITEM_FAVORITE) }
+    // Null = the first row.
+    var rootFocusKey by remember { mutableStateOf(initialItem) }
     BackHandler(enabled = page != QuickPage.ROOT) { page = QuickPage.ROOT }
 
     val width = (screenWidth * 0.4f).coerceIn(360.dp, 480.dp)
@@ -129,7 +137,7 @@ fun QuickActionsPanel(
                 }, onFocused = {
                     rootFocusKey = it
                     onFocusedItem(it)
-                })
+                }, onActivated = onActivatedItem)
                 QuickPage.AUDIO -> ChoicePage(
                     title = stringResource(R.string.quick_audio),
                     options = listOf(Choice(null, stringResource(R.string.track_auto), data.tracks.audio.none { it.isSelected })) +
@@ -160,7 +168,7 @@ fun QuickActionsPanel(
                     options = SleepTimerChoices.map { m ->
                         Choice(
                             m.toString(),
-                            if (m == 0) stringResource(R.string.sleep_off) else pluralStringResource(R.plurals.sleep_minutes, m, m),
+                            if (m == 0) stringResource(R.string.sleep_off) else latinPluralResource(R.plurals.sleep_minutes, m, m),
                             m == 0 && data.sleepEndsAt == null,
                         )
                     },
@@ -192,6 +200,8 @@ private data class QuickItem(
     val value: String? = null,
     val enabled: Boolean = true,
     val opensPage: Boolean = false,
+    /** A status line with nothing to choose ("One audio track"): shown, but never takes focus. */
+    val inert: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -200,24 +210,25 @@ private fun sleepSummary(data: QuickActionsData): String {
     val ends = data.sleepEndsAt ?: return stringResource(R.string.sleep_off)
     // Rounded to the nearest minute: the clock ticks every few seconds, so ceil() would over-count by one.
     val minutes = ((ends - data.nowMillis).coerceAtLeast(0) + 30_000L) / 60_000L
-    return stringResource(R.string.sleep_remaining, minutes.toInt())
+    return latinStringResource(R.string.sleep_remaining, minutes.toInt())
 }
 
 @Composable
 private fun trackLabel(t: TrackOption, index: Int): String {
     val base = t.label.ifBlank { t.language?.let { languageLabel(it) }.orEmpty() }
-    return base.ifBlank { stringResource(R.string.track_unknown, index + 1) }
+    return base.ifBlank { latinStringResource(R.string.track_unknown, index + 1) }
 }
 
 @Composable
 private fun RootPage(
     data: QuickActionsData,
-    focusKey: String,
+    focusKey: String?,
     cb: QuickActionsCallbacks,
     refocusToken: Any?,
     rootGroup: FocusRequester,
     onOpen: (String, QuickPage) -> Unit,
     onFocused: (String) -> Unit,
+    onActivated: (String) -> Unit,
 ) {
     val ch = data.channel
     val audioSelected = data.tracks.audio.firstOrNull { it.isSelected }
@@ -263,9 +274,9 @@ private fun RootPage(
             val audio = data.tracks.audio
             add(
                 if (audio.size <= 1) {
-                    // Nothing to choose: one plain status row ("One audio track"), full contrast, never cut short. It stays
-                    // focusable so the list reads top to bottom; OK does nothing.
-                    QuickItem(ITEM_AUDIO, TellyIcons.AudioTrack, stringResource(R.string.track_single_audio)) {}
+                    // Nothing to choose: one plain status line ("One audio track"), never cut short and never focused, so
+                    // no press of OK ever does nothing.
+                    QuickItem(ITEM_AUDIO, TellyIcons.AudioTrack, stringResource(R.string.track_single_audio), inert = true) {}
                 } else {
                     QuickItem(
                         ITEM_AUDIO, TellyIcons.AudioTrack, stringResource(R.string.quick_audio),
@@ -277,7 +288,7 @@ private fun RootPage(
             val subs = data.tracks.subtitles
             add(
                 if (subs.isEmpty()) {
-                    QuickItem(ITEM_SUBTITLES, TellyIcons.Subtitles, stringResource(R.string.track_no_subtitles)) {}
+                    QuickItem(ITEM_SUBTITLES, TellyIcons.Subtitles, stringResource(R.string.track_no_subtitles), inert = true) {}
                 } else {
                     QuickItem(
                         ITEM_SUBTITLES, TellyIcons.Subtitles, stringResource(R.string.quick_subtitles),
@@ -297,7 +308,8 @@ private fun RootPage(
         add(sleep)
         if (ch != null) add(QuickItem(ITEM_INFO, TellyIcons.Info, stringResource(R.string.quick_channel_info), onClick = cb.onInfo))
     }
-    val targetIndex = all.indexOfFirst { it.key == focusKey }.coerceAtLeast(0)
+    val firstFocusable = all.indexOfFirst { !it.inert }.coerceAtLeast(0)
+    val targetIndex = all.indexOfFirst { it.key == focusKey && !it.inert }.takeIf { it >= 0 } ?: firstFocusable
     val target = all[targetIndex].key
     val requester = remember { FocusRequester() }
     val firstRow = remember { FocusRequester() }
@@ -316,16 +328,23 @@ private fun RootPage(
         ),
         modifier = Modifier
             .fillMaxSize()
-            .scrollEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade)
+            .rowEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade)
             .focusRequester(rootGroup)
             .focusRestorer(),
     ) {
         items(all, key = { it.key }) { item ->
+            if (item.inert) {
+                StatusLine(item.icon, item.label)
+                return@items
+            }
             TellyListItem(
                 headline = item.label,
                 supporting = item.value,
                 supportingMaxLines = 2,
-                onClick = item.onClick,
+                onClick = {
+                    onActivated(item.key)
+                    item.onClick()
+                },
                 enabled = item.enabled,
                 leading = { Icon(item.icon, contentDescription = null, modifier = Modifier.size(26.dp)) },
                 trailing = if (item.opensPage) {
@@ -335,7 +354,7 @@ private fun RootPage(
                 },
                 modifier = Modifier
                     .then(if (item.key == target) Modifier.focusRequester(requester) else Modifier)
-                    .then(if (item.key == all.first().key) Modifier.focusRequester(firstRow) else Modifier)
+                    .then(if (item.key == all[firstFocusable].key) Modifier.focusRequester(firstRow) else Modifier)
                     .onFocusChanged { if (it.isFocused) onFocused(item.key) },
             )
         }
@@ -354,6 +373,23 @@ private fun RootPage(
             withFrameNanos { }
             if (firstRow.tryRequestFocus()) return@LaunchedEffect
         }
+    }
+}
+
+/** A row with nothing to choose ("One audio track"): same layout as a list row, secondary text, not focusable. */
+@Composable
+private fun StatusLine(icon: ImageVector, text: String) {
+    val c = Telly.colors
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
+    ) {
+        Icon(icon, contentDescription = null, tint = c.textSecondary, modifier = Modifier.size(26.dp))
+        Text(text = text, style = Telly.type.rowTitle, color = c.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -376,7 +412,7 @@ private fun ChoicePage(title: String, options: List<Choice>, onChoose: (String?)
             top = Telly.spacing.sm,
             bottom = Telly.spacing.sm + Telly.spacing.tvSafeVertical,
         ),
-        modifier = Modifier.fillMaxSize().scrollEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade),
+        modifier = Modifier.fillMaxSize().rowEdgeFade(listState, Telly.colors.scrimStrong, Telly.spacing.listEdgeFade),
     ) {
         items(options.size) { i ->
             val o = options[i]
@@ -409,8 +445,8 @@ fun diagnosticsRows(d: PlaybackDiagnostics, none: String): List<Pair<String, Str
     stringResource(R.string.diag_startup) to (d.lastStartupLatencyMs?.let { "$it ms" } ?: none),
     stringResource(R.string.diag_resolution) to (d.resolution ?: none),
     stringResource(R.string.diag_codecs) to listOfNotNull(d.videoCodec, d.audioCodec).joinToString(" / ").ifEmpty { none },
-    stringResource(R.string.diag_bitrate) to (d.bitrateEstimate?.let { "%.1f Mbit/s".format(it / 1_000_000.0) } ?: none),
-    stringResource(R.string.diag_buffer) to "%.1f s".format(d.bufferedMs / 1000.0),
+    stringResource(R.string.diag_bitrate) to (d.bitrateEstimate?.let { String.format(Locale.ROOT, "%.1f Mbit/s", it / 1_000_000.0) } ?: none),
+    stringResource(R.string.diag_buffer) to String.format(Locale.ROOT, "%.1f s", d.bufferedMs / 1000.0),
     stringResource(R.string.diag_dropped) to d.droppedFrames.toString(),
     stringResource(R.string.diag_last_error) to (listOfNotNull(d.lastErrorKind?.name, d.lastErrorDetail).joinToString(" · ").ifEmpty { none }),
     stringResource(R.string.diag_log) to d.log.takeLast(8).joinToString("\n").ifEmpty { none },

@@ -169,9 +169,11 @@ fun TvGuide(
     // On a 640 dp canvas the title, the list button and a clock do not fit in one header row: the clock goes (the
     // time row and the "now" line still say what time it is) so the title is never cut short.
     val showClock = maxWidth >= CLOCK_MIN_WIDTH
+    // Simple Mode: no subtitle (the list button names the list, the summary line names the day), so at least four
+    // channel rows fit under the larger type.
     TvScreen(
         title = stringResource(R.string.guide_title),
-        subtitle = filterLabel(state.filter) + " · " + dayLabel,
+        subtitle = if (Telly.simpleMode) null else filterLabel(state.filter) + " · " + dayLabel,
         onBack = onBack,
         actions = {
             if (state.refreshing) {
@@ -205,6 +207,7 @@ fun TvGuide(
             times = times,
             ready = initialized,
             playingChannelId = watch.channel?.id,
+            playingChannelNumber = watch.channel?.number,
             guideVm = guideVm,
             onTune = { onTune(it, state.filter) },
             detailsOpen = details != null,
@@ -251,6 +254,14 @@ fun TvGuide(
     }
 }
 
+/** "Tomorrow" or the weekday for a programme that does not start today; null for today. */
+@Composable
+private fun programDay(startMillis: Long, nowMillis: Long, times: TvTimeFormat): String? = when (times.dayDelta(nowMillis, startMillis)) {
+    0L -> null
+    1L -> stringResource(R.string.guide_tomorrow)
+    else -> times.weekday(startMillis)
+}
+
 @Composable
 private fun dayLabel(state: GuideUiState, times: TvTimeFormat): String {
     val delta = times.dayDelta(state.nowMillis, state.windowStart)
@@ -267,6 +278,7 @@ private fun GuideBody(
     times: TvTimeFormat,
     ready: Boolean,
     playingChannelId: Long?,
+    playingChannelNumber: Int?,
     guideVm: GuideViewModel,
     onTune: (Channel) -> Unit,
     detailsOpen: Boolean,
@@ -283,14 +295,15 @@ private fun GuideBody(
     val listState = rememberLazyListState()
     val current by rememberUpdatedState(state)
 
-    // Start on the playing channel (or the first row) at the current time, once per list: when the guide opens and
-    // whenever the viewer picks another list. Waits for the rows that belong to the chosen list.
+    // Start on the playing channel at the current time, once per list: when the guide opens and whenever the viewer
+    // picks another list. A list without the playing channel (a channel hidden while it does not work) starts at the
+    // nearest number, never simply at the top. Waits for the rows that belong to the chosen list.
     LaunchedEffect(ready, state.filter, state.channelsFilter, state.channels) {
         if (!ready || state.channels.isEmpty() || state.channelsFilter != state.filter) return@LaunchedEffect
         val key = state.filter.toString()
         if (positionedFor == key) return@LaunchedEffect
         positionedFor = key
-        cursorRow = state.channels.indexOfFirst { it.id == playingChannelId }.coerceAtLeast(0)
+        cursorRow = GuideLayout.startRow(state.channels, playingChannelId, playingChannelNumber)
         anchor = state.nowMillis
         listState.scrollToItem((cursorRow - 2).coerceAtLeast(0))
     }
@@ -383,17 +396,20 @@ private fun GuideBody(
         return true
     }
 
+    val simple = Telly.simpleMode
     BoxWithConstraints(Modifier.fillMaxSize()) {
-    // On a 640 x 360 dp canvas (1280 x 720 at xhdpi) the summary keeps to one line so a few rows stay visible.
-    val compactSummary = maxHeight < COMPACT_GUIDE_HEIGHT
+    // On a 640 x 360 dp canvas (1280 x 720 at xhdpi), and always in Simple Mode (larger type), the summary keeps to one
+    // line and the day buttons to one row, so at least four channel rows stay visible.
+    val compactSummary = maxHeight < COMPACT_GUIDE_HEIGHT || simple
     Column(Modifier.fillMaxSize()) {
-        DayButtons(guideVm, state, times, nowButton)
+        DayButtons(guideVm, state, times, nowButton, fewer = simple)
         FocusedProgramSummary(
             channel = cursorChannel,
             program = cursorCell?.program,
             loaded = cursorChannel?.id?.let { it in state.loadedChannelIds } == true,
             times = times,
             compact = compactSummary,
+            nowMillis = state.nowMillis,
         )
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val areaWidth = maxWidth - ChannelColumnWidth
@@ -466,12 +482,12 @@ private fun GuideBody(
 }
 
 /**
- * [◀ Earlier] [Now] [Tomorrow] [weekday] [weekday] [Later ▶]. A flow row: when the buttons do not fit (Simple Mode's
- * larger type, 640 dp canvases) they wrap onto a second line instead of being cut short ("Th…") or pushing Earlier /
- * Later off the screen.
+ * [◀ Earlier] [Now] [Tomorrow] [weekday] [weekday] [Later ▶] — [fewer] (Simple Mode) leaves out the two weekdays. A flow
+ * row: when the buttons do not fit (640 dp canvases) they wrap onto a second line instead of being cut short ("Th…") or
+ * pushing Earlier / Later off the screen.
  */
 @Composable
-private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTimeFormat, nowButton: FocusRequester) {
+private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTimeFormat, nowButton: FocusRequester, fewer: Boolean) {
     val day = 24 * 60 * 60_000L
     val size = TellyButtonSize.Regular
     FlowRow(
@@ -496,8 +512,11 @@ private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTi
             modifier = Modifier.focusRequester(nowButton),
         )
         TellyButton(stringResource(R.string.guide_tomorrow), onClick = { guideVm.jumpToDay(1) }, style = TellyButtonStyle.Secondary, size = size)
-        for (offset in 2..3) {
-            TellyButton(times.weekday(state.nowMillis + offset * day), onClick = { guideVm.jumpToDay(offset) }, style = TellyButtonStyle.Secondary, size = size)
+        // Simple Mode: Earlier / Now / Tomorrow / Later only, so the row never wraps and leaves "Later" alone on a line.
+        if (!fewer) {
+            for (offset in 2..3) {
+                TellyButton(times.weekday(state.nowMillis + offset * day), onClick = { guideVm.jumpToDay(offset) }, style = TellyButtonStyle.Secondary, size = size)
+            }
         }
         TellyButton(
             stringResource(R.string.guide_later),
@@ -511,7 +530,14 @@ private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTi
 
 /** The focused programme written out in full: title, time and channel, description. Fixed height, so the grid never jumps. */
 @Composable
-private fun FocusedProgramSummary(channel: Channel?, program: Program?, loaded: Boolean, times: TvTimeFormat, compact: Boolean) {
+private fun FocusedProgramSummary(
+    channel: Channel?,
+    program: Program?,
+    loaded: Boolean,
+    times: TvTimeFormat,
+    compact: Boolean,
+    nowMillis: Long,
+) {
     val c = Telly.colors
     val reduced = Telly.motion.reduced
     val titleStyle = if (compact) Telly.type.bodyStrong else Telly.type.title
@@ -529,7 +555,9 @@ private fun FocusedProgramSummary(channel: Channel?, program: Program?, loaded: 
     ) {
         if (channel == null) return@Column
         val title = program?.title ?: if (loaded) stringResource(R.string.program_unavailable) else ""
-        val time = program?.let { times.time(it.startMillis) + " – " + times.time(it.endMillis) }
+        // The one-line form has no subtitle above it to say the day: name it when it is not today ("Tomorrow 9:00 PM").
+        val day = program?.takeIf { compact }?.let { programDay(it.startMillis, nowMillis, times) }
+        val time = program?.let { listOfNotNull(day, times.time(it.startMillis) + " – " + times.time(it.endMillis)).joinToString(" ") }
         val where = channel.number.toString() + "  " + channel.name
         val line = time?.let { stringResource(R.string.guide_focused_time, it, where) } ?: where
         if (compact) {
@@ -561,7 +589,8 @@ private fun FilterChoiceDialog(choices: List<ChannelFilter>, current: ChannelFil
     val first = remember { FocusRequester() }
     val initial = choices.indexOf(current).coerceAtLeast(0)
     TvDialog(title = stringResource(TvR.string.tv_guide_choose_list), onDismiss = onDismiss, initialFocus = first, maxWidth = 640.dp) {
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+        // listFocusPadding: the focused row's ring and scale stay inside the list (Simple Mode's ring is wider).
+        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp), contentPadding = PaddingValues(Telly.spacing.listFocusPadding)) {
             itemsIndexed(choices, key = { _, f -> f.toString() }) { i, f ->
                 TellyListItem(
                     headline = filterLabel(f),
@@ -623,9 +652,10 @@ private fun GuideRows(
     times: TvTimeFormat,
 ) {
     // TvScreen has no bottom inset: the last row stays clear of overscan, and rows that run off fade instead of being cut.
+    // Room above the first row for the focused cell's ring (it is drawn outside the cell), so it is never clipped.
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(bottom = Telly.spacing.tvSafeVertical),
+        contentPadding = PaddingValues(top = Telly.focus.outset, bottom = Telly.spacing.tvSafeVertical),
         modifier = Modifier
             .fillMaxSize()
             .scrollEdgeFade(listState, Telly.colors.background, Telly.spacing.listEdgeFade, top = false),

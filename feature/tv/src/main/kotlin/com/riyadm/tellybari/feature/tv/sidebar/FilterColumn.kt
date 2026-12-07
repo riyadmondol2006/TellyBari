@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
@@ -32,6 +31,7 @@ import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.categoryLabel
 import com.riyadm.tellybari.core.ui.text.countryLabel
 import com.riyadm.tellybari.core.ui.text.languageLabel
+import com.riyadm.tellybari.core.ui.text.latinPluralResource
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
 import kotlinx.coroutines.android.awaitFrame
 
@@ -147,7 +147,7 @@ private fun rootEntries(
             key = "fav-${g.id}",
             label = if (g.id == FavoriteGroup.DEFAULT_ID) favoritesLabel else g.name,
             icon = TellyIcons.Star,
-            supporting = if (data.favoriteGroups.isEmpty()) null else pluralStringResource(R.plurals.channel_count, g.channelCount, g.channelCount),
+            supporting = if (data.favoriteGroups.isEmpty()) null else latinPluralResource(R.plurals.channel_count, g.channelCount, g.channelCount),
             selected = f == filter,
             onClick = { onSelect(filter) },
         )
@@ -185,7 +185,7 @@ private fun facetEntries(
                 key = "facet-${facet.id}",
                 label = label(facet.id),
                 icon = null,
-                supporting = pluralStringResource(R.plurals.channel_count, facet.count, facet.count),
+                supporting = latinPluralResource(R.plurals.channel_count, facet.count, facet.count),
                 selected = current == filter,
                 onClick = { onSelect(filter) },
             ),

@@ -67,6 +67,13 @@ data class WatchUiState(
      * countdown; any key cancels it). Null when no automatic skip is pending.
      */
     val autoSkipAt: Long? = null,
+    /**
+     * Up/Down and the automatic skip go through all channels, not [lineupFilter]: that list has fewer than two
+     * channels or none that works right now. UIs should not label the zapping list as [lineupFilter] meanwhile.
+     */
+    val zapsThroughAllChannels: Boolean = false,
+    /** False when Up/Down have no other channel to go to: hints and buttons must then not offer them. */
+    val canChangeChannel: Boolean = true,
 )
 
 /** One-shot UI events. */

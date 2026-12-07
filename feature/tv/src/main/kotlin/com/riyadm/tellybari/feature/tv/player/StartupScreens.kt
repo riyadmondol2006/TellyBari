@@ -37,6 +37,7 @@ import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.ui.R
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.core.ui.watch.StartupState
 import com.riyadm.tellybari.feature.tv.components.FocusOnShow
 import com.riyadm.tellybari.feature.tv.components.containFocus
@@ -173,7 +174,7 @@ private fun FindingChannel(state: StartupState.FindingChannel, onCancel: () -> U
         )
         Spacer(Modifier.height(Telly.spacing.sm))
         Text(
-            text = stringResource(R.string.startup_finding_channel_progress, state.attempt, state.total),
+            text = latinStringResource(R.string.startup_finding_channel_progress, state.attempt, state.total),
             style = Telly.type.body,
             color = c.textSecondary,
             textAlign = TextAlign.Center,

@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +45,8 @@ import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.categoryLabel
 import com.riyadm.tellybari.core.ui.text.countryLabel
 import com.riyadm.tellybari.core.ui.text.languageLabel
+import com.riyadm.tellybari.core.ui.text.latinPluralResource
+import com.riyadm.tellybari.core.ui.text.latinStringResource
 import com.riyadm.tellybari.feature.tv.components.FocusMemory
 import com.riyadm.tellybari.feature.tv.components.TvScreen
 import com.riyadm.tellybari.feature.tv.components.rememberFocusMemory
@@ -213,7 +214,7 @@ fun ChannelCard(
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = nowTitle ?: stringResource(R.string.channel_number, channel.number),
+                text = nowTitle ?: latinStringResource(R.string.channel_number, channel.number),
                 style = Telly.type.caption,
                 color = secondaryContentColor(),
                 maxLines = 1,
@@ -246,7 +247,7 @@ private fun FacetCard(label: String, count: Int, onClick: () -> Unit, memory: Fo
         ) {
             Text(text = label, style = Telly.type.rowTitle, color = LocalContentColor.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                text = pluralStringResource(R.plurals.channel_count, count, count),
+                text = latinPluralResource(R.plurals.channel_count, count, count),
                 style = Telly.type.caption,
                 color = secondaryContentColor(),
             )

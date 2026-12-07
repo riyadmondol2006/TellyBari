@@ -790,4 +790,154 @@ class WatchViewModelTest {
         runCurrent()
         assertTrue(vm.state.value.lineupFilter is ChannelFilter.Favorites)
     }
+
+    // --- TV review 3, H1: a list Up/Down cannot use falls back to all channels ----------------------------------------
+
+    private fun messages(events: List<WatchEvent>) = events.filterIsInstance<WatchEvent.Message>().map { it.text }
+
+    @Test
+    fun simpleMode_oneDeadFavorite_skipAndUpDownGoThroughAllChannels_sayingSoOnce() = runTest(dispatcher) {
+        val e = Env(AppSettings(simpleMode = true))
+        e.seed(6)
+        e.store.favoriteIds.value = listOf(3L)
+        e.store.history.value = listOf(3L)
+        e.playback.outcomes[3] = FailureKind.FORBIDDEN
+        val vm = e.vm(this)
+        val events = mutableListOf<WatchEvent>()
+        backgroundScope.launch { vm.events.toList(events) }
+        runCurrent()
+        assertTrue(vm.state.value.lineupFilter is ChannelFilter.Favorites)
+        assertEquals(3L, vm.state.value.channel?.id)
+        assertTrue("Up/Down use all channels", vm.state.value.zapsThroughAllChannels)
+        assertTrue("so changing channel is offered", vm.state.value.canChangeChannel)
+        assertTrue("the automatic skip has somewhere to go", vm.state.value.autoSkipAt != null)
+
+        advanceTimeBy(WatchViewModel.AUTO_SKIP_DELAY_MS + 10)
+        runCurrent()
+        assertEquals("skipped to the next of all channels", 4L, vm.state.value.channel?.id)
+        assertEquals(listOf(R.string.zap_all_too_few_favorites), messages(events))
+
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertEquals(5L, vm.state.value.channel?.id)
+        advanceTimeBy(1_000)
+        vm.zapPrevious()
+        runCurrent()
+        assertEquals(4L, vm.state.value.channel?.id)
+        assertEquals("said once", listOf(R.string.zap_all_too_few_favorites), messages(events))
+        assertTrue("the list itself stays the viewer's favorites", vm.state.value.lineupFilter is ChannelFilter.Favorites)
+    }
+
+    @Test
+    fun everyFavoriteKnownNotToWork_upDownGoThroughAllChannels() = runTest(dispatcher) {
+        val e = Env(AppSettings(simpleMode = true))
+        e.store.channels.value = (1L..6L).map { id -> channel(id).copy(isTemporarilyUnavailable = id == 5L) }
+        e.store.favoriteIds.value = listOf(2L, 5L)
+        e.store.history.value = listOf(2L)
+        e.playback.outcomes[2] = FailureKind.FORBIDDEN
+        val vm = e.vm(this)
+        val events = mutableListOf<WatchEvent>()
+        backgroundScope.launch { vm.events.toList(events) }
+        runCurrent()
+        assertEquals(2L, vm.state.value.channel?.id)
+        assertTrue(vm.state.value.zapsThroughAllChannels)
+
+        vm.cancelAutoSkip()
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertEquals("next of all channels, not the dead favorite 5", 3L, vm.state.value.channel?.id)
+        assertEquals(listOf(R.string.zap_all_favorites_not_playing), messages(events))
+    }
+
+    @Test
+    fun twoWorkingFavorites_keepFavoritesOnlyZapping() = runTest(dispatcher) {
+        val e = Env(AppSettings(simpleMode = true))
+        e.seed(6)
+        e.store.favoriteIds.value = listOf(2L, 5L)
+        e.store.history.value = listOf(2L)
+        val vm = e.vm(this)
+        val events = mutableListOf<WatchEvent>()
+        backgroundScope.launch { vm.events.toList(events) }
+        runCurrent()
+        assertFalse(vm.state.value.zapsThroughAllChannels)
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertEquals(5L, vm.state.value.channel?.id)
+        advanceTimeBy(1_000)
+        vm.zapNext()
+        runCurrent()
+        assertEquals("wraps inside favorites", 2L, vm.state.value.channel?.id)
+        assertTrue(messages(events).isEmpty())
+    }
+
+    @Test
+    fun oneFavoriteFailing_withAnotherWorking_staysInFavorites() = runTest(dispatcher) {
+        val e = Env(AppSettings(simpleMode = true))
+        e.seed(6)
+        e.store.favoriteIds.value = listOf(2L, 5L)
+        e.store.history.value = listOf(2L)
+        e.playback.outcomes[2] = FailureKind.FORBIDDEN
+        val vm = e.vm(this)
+        runCurrent()
+        assertFalse("5 still works", vm.state.value.zapsThroughAllChannels)
+        advanceTimeBy(WatchViewModel.AUTO_SKIP_DELAY_MS + 10)
+        runCurrent()
+        assertEquals(5L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun onlyChannelAnywhere_noChangeOffered_andNoSkip() = runTest(dispatcher) {
+        val e = Env(AppSettings(simpleMode = true))
+        e.seed(1)
+        e.store.history.value = listOf(1L)
+        e.playback.outcomes[1] = FailureKind.FORBIDDEN
+        val vm = e.vm(this)
+        runCurrent()
+        assertFalse(vm.state.value.canChangeChannel)
+        assertNull(vm.state.value.autoSkipAt)
+        vm.zapNext()
+        runCurrent()
+        assertEquals(1L, vm.state.value.channel?.id)
+    }
+
+    @Test
+    fun turningSimpleModeOff_goesBackToTheListUsedBefore_unlessTheViewerChoseAnother() = runTest(dispatcher) {
+        val e = Env()
+        e.seed(5)
+        e.store.history.value = listOf(1L)
+        e.store.favoriteIds.value = listOf(4L)
+        val vm = e.vm(this)
+        runCurrent()
+        e.settings.settings.value = e.settings.settings.value.copy(simpleMode = true)
+        runCurrent()
+        assertTrue(vm.state.value.lineupFilter is ChannelFilter.Favorites)
+        e.settings.settings.value = e.settings.settings.value.copy(simpleMode = false)
+        runCurrent()
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+
+        // A list chosen while in Simple Mode is kept.
+        e.settings.settings.value = e.settings.settings.value.copy(simpleMode = true)
+        runCurrent()
+        vm.setLineupFilter(ChannelFilter.Category("news"))
+        e.settings.settings.value = e.settings.settings.value.copy(simpleMode = false)
+        runCurrent()
+        assertEquals(ChannelFilter.Category("news"), vm.state.value.lineupFilter)
+    }
+
+    @Test
+    fun simpleModeAtStartup_thenTurnedOff_goesBackToAllChannels() = runTest(dispatcher) {
+        val e = Env(AppSettings(simpleMode = true))
+        e.seed(5)
+        e.store.history.value = listOf(1L)
+        e.store.favoriteIds.value = listOf(4L)
+        val vm = e.vm(this)
+        runCurrent()
+        assertTrue(vm.state.value.lineupFilter is ChannelFilter.Favorites)
+        e.settings.settings.value = e.settings.settings.value.copy(simpleMode = false)
+        runCurrent()
+        assertEquals(ChannelFilter.All, vm.state.value.lineupFilter)
+    }
 }
