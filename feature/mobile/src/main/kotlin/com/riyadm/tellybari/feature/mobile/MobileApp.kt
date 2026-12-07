@@ -52,6 +52,7 @@ import com.riyadm.tellybari.core.ui.player.KeepScreenOnWhilePlaying
 import com.riyadm.tellybari.core.ui.player.WatchLifecycleEffect
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.core.ui.settingsViewModel
+import com.riyadm.tellybari.core.ui.text.filterLabel
 import com.riyadm.tellybari.core.ui.watch.StartDestination
 import com.riyadm.tellybari.core.ui.watch.StartupState
 import com.riyadm.tellybari.core.ui.watch.WatchEvent
@@ -297,6 +298,13 @@ fun MobileApp() {
                     watch = { channel: Channel, filter: ChannelFilter? ->
                         vm.tune(channel, filter)
                         app.tab = MobileTab.LIVE
+                    },
+                    watchFromGuide = { channel: Channel, guideList: ChannelFilter ->
+                        val switchedTo = vm.tuneFromList(channel, pickedFrom = guideList)
+                        app.tab = MobileTab.LIVE
+                        if (switchedTo != null) {
+                            showMessage(resources.getString(R.string.mobile_zap_list_now, filterLabel(resources, switchedTo)))
+                        }
                     },
                 )
             }

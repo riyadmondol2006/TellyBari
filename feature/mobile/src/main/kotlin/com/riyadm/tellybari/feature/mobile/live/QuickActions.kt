@@ -513,6 +513,7 @@ private fun SleepSheet(vm: WatchViewModel, onDismiss: () -> Unit) {
 @Composable
 fun ChannelInfoSheet(channel: Channel, vm: WatchViewModel, onDismiss: () -> Unit) {
     val playback by vm.playbackState.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
     val locale = currentLocale()
     val unknown = stringResource(R.string.mobile_info_unknown)
     val c = Telly.colors
@@ -540,8 +541,11 @@ fun ChannelInfoSheet(channel: Channel, vm: WatchViewModel, onDismiss: () -> Unit
                 stringResource(UiR.string.info_languages),
                 channel.languages.joinToString(", ") { Labels.languageName(it, locale) }.ifEmpty { unknown },
             )
-            val categories = channel.categories.map { categoryLabel(it) }
-            InfoLine(stringResource(UiR.string.info_categories), categories.joinToString(", ").ifEmpty { unknown })
+            // Only while "Channel categories" is on (D42).
+            if (settings.showCategories) {
+                val categories = channel.categories.map { categoryLabel(it) }
+                InfoLine(stringResource(UiR.string.info_categories), categories.joinToString(", ").ifEmpty { unknown })
+            }
             InfoLine(stringResource(UiR.string.info_quality), qualityOf(channel, playback) ?: unknown)
             InfoLine(stringResource(UiR.string.info_sources), channel.streamCount.toString())
             ChannelNotes(channel)

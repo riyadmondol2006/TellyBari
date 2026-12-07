@@ -162,7 +162,9 @@ fun HomeContent(vm: WatchViewModel, nav: MobileNav, contentPadding: PaddingValue
                 }
             }
         }
-        if (home.loaded && home.continueWatching == null && home.favorites.isEmpty() && home.categories.isEmpty()) {
+        // Categories are empty while they are off (D42), so "nothing here" also needs no countries or languages.
+        val nothingToBrowse = home.categories.isEmpty() && home.countries.isEmpty() && home.languages.isEmpty()
+        if (home.loaded && home.continueWatching == null && home.favorites.isEmpty() && nothingToBrowse) {
             item(key = "empty") {
                 Text(
                     stringResource(UiR.string.list_empty),
@@ -173,7 +175,7 @@ fun HomeContent(vm: WatchViewModel, nav: MobileNav, contentPadding: PaddingValue
             }
         }
     }
-    picker?.let { kind ->
+    picker?.takeUnless { it == FacetKind.CATEGORY && home.categories.isEmpty() }?.let { kind ->
         FacetPickerSheet(
             kind = kind,
             facets = FilterFacets(home.categories, home.countries, home.languages, groups),

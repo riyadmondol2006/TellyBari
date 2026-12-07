@@ -55,6 +55,11 @@ data class FilterFacets(
     val countries: List<Facet> = emptyList(),
     val languages: List<Facet> = emptyList(),
     val groups: List<FavoriteGroup> = emptyList(),
+    /**
+     * Offer the Categories chip. The shared ViewModels give no categories while Settings › Channels › "Channel
+     * categories" is off (D42), so by default it follows [categories].
+     */
+    val showCategories: Boolean = categories.isNotEmpty(),
 )
 
 fun channelCountText(resources: Resources, count: Int): String =
@@ -91,7 +96,8 @@ fun LineupFilterRow(
         val px = measurer.measure(longLabel, chipText).size.width - measurer.measure(shortLabel, chipText).size.width
         with(density) { px.toDp().value }
     }
-    val chipCount = if (showRecent) 6 else 5
+    val showCategories = facets.showCategories
+    val chipCount = 4 + (if (showRecent) 1 else 0) + (if (showCategories) 1 else 0)
     var viewport by remember { mutableFloatStateOf(0f) }
     // Width of the first chip with the long label, measured only while it shows it (so the choice cannot flip back
     // and forth); measured again when the selection changes its check mark.
@@ -123,6 +129,7 @@ fun LineupFilterRow(
     ) {
         val showsShort = short
         val r = if (showRecent) 1 else 0
+        val k = if (showCategories) 1 else 0
         TellyFilterChip(
             label = if (showsShort) shortLabel else longLabel,
             selected = filter == ChannelFilter.All,
@@ -147,29 +154,31 @@ fun LineupFilterRow(
                 onClick = { onFilter(ChannelFilter.Recent) },
             )
         }
-        TellyFilterChip(
-            label = if (filter is ChannelFilter.Category) categoryLabel(filter.id) else stringResource(UiR.string.filter_categories),
-            selected = filter is ChannelFilter.Category,
-            modifier = Modifier.measured(2 + r),
-            leadingIcon = TellyIcons.Category,
-            onClick = { picker = FacetKind.CATEGORY },
-        )
+        if (showCategories) {
+            TellyFilterChip(
+                label = if (filter is ChannelFilter.Category) categoryLabel(filter.id) else stringResource(UiR.string.filter_categories),
+                selected = filter is ChannelFilter.Category,
+                modifier = Modifier.measured(2 + r),
+                leadingIcon = TellyIcons.Category,
+                onClick = { picker = FacetKind.CATEGORY },
+            )
+        }
         TellyFilterChip(
             label = if (filter is ChannelFilter.Country) countryLabel(filter.code) else stringResource(UiR.string.filter_countries),
             selected = filter is ChannelFilter.Country,
-            modifier = Modifier.measured(3 + r),
+            modifier = Modifier.measured(2 + r + k),
             leadingIcon = TellyIcons.Globe,
             onClick = { picker = FacetKind.COUNTRY },
         )
         TellyFilterChip(
             label = if (filter is ChannelFilter.Language) languageLabel(filter.code) else stringResource(UiR.string.filter_languages),
             selected = filter is ChannelFilter.Language,
-            modifier = Modifier.measured(4 + r),
+            modifier = Modifier.measured(3 + r + k),
             leadingIcon = TellyIcons.Language,
             onClick = { picker = FacetKind.LANGUAGE },
         )
     }
-    picker?.let { kind ->
+    picker?.takeUnless { it == FacetKind.CATEGORY && !showCategories }?.let { kind ->
         FacetPickerSheet(
             kind = kind,
             facets = facets,

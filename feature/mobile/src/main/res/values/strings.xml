@@ -10,6 +10,7 @@
     <string name="mobile_channel_list_close">Close channel list</string>
     <string name="mobile_choose_channel">Choose a channel to start watching</string>
     <string name="mobile_pip_unavailable">Picture-in-picture is turned off for TellyBari in your phone\'s settings.</string>
+    <string name="mobile_zap_list_now">Changing channels now goes through: %1$s</string>
     <!-- Shown while dragging on the left edge of the video, e.g. "Brightness 60%". -->
     <string name="mobile_brightness">Brightness %1$d%%</string>
     <!-- Shown while dragging on the right edge of the video, e.g. "Volume 40%". -->
