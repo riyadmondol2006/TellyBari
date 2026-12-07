@@ -15,15 +15,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.settings.SettingsEvent
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.feature.mobile.R
+import java.io.ByteArrayOutputStream
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.ByteArrayOutputStream
-import java.time.LocalDate
 
 private const val TAG = "TellyBari/MobileBackup"
 
@@ -40,6 +41,7 @@ class BackupController(val backup: () -> Unit, val restore: () -> Unit)
 @Composable
 fun rememberBackupController(settingsVm: SettingsViewModel, showMessage: (String) -> Unit): BackupController {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var pendingUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -52,20 +54,20 @@ fun rememberBackupController(settingsVm: SettingsViewModel, showMessage: (String
         if (uri != null) {
             scope.launch {
                 val text = withContext(Dispatchers.IO) { readLimited(context, uri) }
-                if (text == null) showMessage(context.getString(R.string.mobile_restore_read_failed)) else settingsVm.importBackup(text)
+                if (text == null) showMessage(resources.getString(R.string.mobile_restore_read_failed)) else settingsVm.importBackup(text)
             }
         }
     }
     LaunchedEffect(settingsVm) {
         settingsVm.events.collect { e ->
             when (e) {
-                is SettingsEvent.Message -> showMessage(context.getString(e.text))
+                is SettingsEvent.Message -> showMessage(resources.getString(e.text))
                 is SettingsEvent.BackupReady -> {
                     val uri = pendingUri
                     pendingUri = null
                     if (uri != null) {
                         val ok = withContext(Dispatchers.IO) { write(context, uri, e.json) }
-                        showMessage(context.getString(if (ok) UiR.string.settings_backup_done else R.string.mobile_backup_failed))
+                        showMessage(resources.getString(if (ok) UiR.string.settings_backup_done else R.string.mobile_backup_failed))
                     }
                 }
             }

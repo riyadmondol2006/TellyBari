@@ -82,18 +82,19 @@ import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
+import com.riyadm.tellybari.feature.mobile.channels.COMPACT_HEIGHT_DP
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
 import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
-import com.riyadm.tellybari.feature.mobile.channels.COMPACT_HEIGHT_DP
 import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
 import com.riyadm.tellybari.feature.mobile.common.TimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
+import com.riyadm.tellybari.feature.mobile.common.windowHeightDp
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import com.riyadm.tellybari.feature.mobile.player.rememberNow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 private const val HOUR_MS = 60 * 60_000L
 
@@ -207,7 +208,7 @@ fun GuideScreen(
             )
         }
         // Phone held sideways: day, filters and time buttons share one row so more channels fit.
-        val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
+        val compact = windowHeightDp() < COMPACT_HEIGHT_DP
         if (compact) {
             var dayPicker by rememberSaveable { mutableStateOf(false) }
             Row(
@@ -651,11 +652,12 @@ private fun ProgramSheet(
                     style = TellyButtonStyle.Primary,
                     modifier = Modifier.fillMaxWidth(),
                     onClick = {
-                        val permission = Manifest.permission.POST_NOTIFICATIONS
                         val granted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                            ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                            PackageManager.PERMISSION_GRANTED
                         when {
                             hasReminder -> onToggleReminder()
+                            // Only reachable on Android 13+ (granted is always true below).
                             !granted -> launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
                             !NotificationManagerCompat.from(context).areNotificationsEnabled() -> {
                                 onToggleReminder()

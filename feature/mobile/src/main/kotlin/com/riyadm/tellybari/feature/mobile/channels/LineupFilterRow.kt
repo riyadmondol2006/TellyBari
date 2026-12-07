@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.riyadm.tellybari.core.designsystem.component.TellyFilterChip
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
@@ -128,7 +129,7 @@ fun FacetPickerSheet(
     onSelect: (ChannelFilter) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val resources = LocalContext.current.resources
+    val resources = LocalResources.current
     val locale = currentLocale()
     when (kind) {
         FacetKind.CATEGORY -> {

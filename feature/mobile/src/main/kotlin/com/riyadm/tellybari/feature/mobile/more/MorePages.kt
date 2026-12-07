@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -120,14 +121,14 @@ fun PlaylistsPage(s: SettingsContext) {
     val sources by s.vm.playlistSources.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<Long?>(null) }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val invalid = stringResource(UiR.string.settings_invalid_url)
     SettingsPage(stringResource(UiR.string.settings_playlists), s.padding, onBack = { s.nav.pop() }) {
         for (src in sources) {
             SourceRow(
                 title = playlistName(src),
                 url = src.url,
-                detail = channelCountText(context.resources, src.channelCount),
+                detail = channelCountText(resources, src.channelCount),
                 enabled = src.enabled,
                 onToggle = { s.vm.setPlaylistEnabled(src.id, it) },
                 onRemove = if (src.isBuiltIn || src.id == PlaylistSource.DEFAULT_ID) null else { { removing = src.id } },
@@ -152,7 +153,7 @@ fun PlaylistsPage(s: SettingsContext) {
             confirmLabel = stringResource(R.string.mobile_add),
             onConfirm = { },
             onConfirmTwo = { name, url ->
-                s.vm.addPlaylist(name, url) { err -> if (err != null) s.showMessage(context.getString(err)) }
+                s.vm.addPlaylist(name, url) { err -> if (err != null) s.showMessage(resources.getString(err)) }
             },
             validateSecond = { if (SettingsViewModel.isHttpUrl(it)) null else invalid },
             onDismiss = { adding = false },
@@ -174,7 +175,7 @@ fun EpgSourcesPage(s: SettingsContext) {
     val sources by s.vm.epgSources.collectAsStateWithLifecycle()
     var adding by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf<Long?>(null) }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val invalid = stringResource(UiR.string.settings_invalid_url)
     val fromPlaylist = stringResource(UiR.string.settings_epg_source_playlist)
     SettingsPage(stringResource(UiR.string.settings_epg_sources), s.padding, onBack = { s.nav.pop() }) {
@@ -206,7 +207,7 @@ fun EpgSourcesPage(s: SettingsContext) {
             keyboardType = KeyboardType.Uri,
             confirmLabel = stringResource(R.string.mobile_add),
             validate = { if (SettingsViewModel.isHttpUrl(it)) null else invalid },
-            onConfirm = { url -> s.vm.addEpgSource(url) { err -> if (err != null) s.showMessage(context.getString(err)) } },
+            onConfirm = { url -> s.vm.addEpgSource(url) { err -> if (err != null) s.showMessage(resources.getString(err)) } },
             onDismiss = { adding = false },
         )
     }

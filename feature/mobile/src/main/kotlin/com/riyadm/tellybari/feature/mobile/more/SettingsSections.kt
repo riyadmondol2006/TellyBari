@@ -11,6 +11,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -18,6 +19,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
@@ -59,12 +61,12 @@ import com.riyadm.tellybari.feature.mobile.common.sheetListMaxHeight
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import com.riyadm.tellybari.feature.mobile.live.aspectHint
 import com.riyadm.tellybari.feature.mobile.player.isPictureInPictureSupported
-import kotlinx.coroutines.delay
 import java.text.Collator
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /** Everything a settings section needs. */
 class SettingsContext(
@@ -227,7 +229,7 @@ fun PlaybackSettings(s: SettingsContext) {
     val locale = currentLocale()
     val auto = stringResource(UiR.string.track_auto)
     val st = s.settings
-    val res = LocalContext.current.resources
+    val res = LocalResources.current
     SettingsPage(stringResource(UiR.string.settings_section_playback), s.padding, onBack = { s.nav.pop() }) {
         ChoiceRow(
             title = stringResource(UiR.string.settings_buffer),
@@ -322,7 +324,7 @@ fun ChannelsSettings(s: SettingsContext) {
     val hidden by s.vm.hiddenChannels.collectAsStateWithLifecycle()
     val blocked by s.vm.blockedChannels.collectAsStateWithLifecycle()
     val groups by s.vm.favoriteGroups.collectAsStateWithLifecycle()
-    val res = LocalContext.current.resources
+    val res = LocalResources.current
     val st = s.settings
     SettingsPage(stringResource(UiR.string.settings_section_channels), s.padding, onBack = { s.nav.pop() }) {
         ActionRow(
@@ -547,7 +549,7 @@ fun GestureSettings(s: SettingsContext) {
 fun GuideSettings(s: SettingsContext) {
     val refresh by s.vm.epgRefresh.collectAsStateWithLifecycle()
     val sources by s.vm.epgSources.collectAsStateWithLifecycle()
-    val res = LocalContext.current.resources
+    val res = LocalResources.current
     val st = s.settings
     val locale = currentLocale()
     val zones = remember(locale) { timeZoneChoices(locale) }
@@ -611,11 +613,11 @@ fun ParentalSettings(s: SettingsContext) {
     val st = s.settings
     val hasPin = st.parentalPinHash != null
     var flow by rememberSaveable { mutableStateOf<PinFlow?>(null) }
-    var step by rememberSaveable { mutableStateOf(0) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
     var firstPin by remember { mutableStateOf("") }
     var unlocked by rememberSaveable { mutableStateOf(false) }
     var editCategories by rememberSaveable { mutableStateOf(false) }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val wrong = stringResource(UiR.string.pin_wrong)
     val mismatch = stringResource(UiR.string.pin_mismatch)
     val locked = st.restrictedCategories
@@ -633,7 +635,7 @@ fun ParentalSettings(s: SettingsContext) {
         } else {
             ActionRow(
                 title = stringResource(UiR.string.settings_parental_categories),
-                summary = locked.joinToString(", ") { Labels.categoryRes(it)?.let(context::getString) ?: it }.ifEmpty {
+                summary = locked.joinToString(", ") { Labels.categoryRes(it)?.let(resources::getString) ?: it }.ifEmpty {
                     stringResource(UiR.string.settings_none)
                 },
                 icon = TellyIcons.Category,
@@ -684,7 +686,7 @@ fun ParentalSettings(s: SettingsContext) {
                                 PinFlow.REMOVE -> {
                                     s.vm.clearParentalPin()
                                     unlocked = false
-                                    s.showMessage(context.getString(R.string.mobile_pin_removed))
+                                    s.showMessage(resources.getString(R.string.mobile_pin_removed))
                                     close()
                                 }
                                 PinFlow.UNLOCK -> {
@@ -716,7 +718,7 @@ fun ParentalSettings(s: SettingsContext) {
                         } else {
                             s.vm.setParentalPin(pin)
                             unlocked = true
-                            s.showMessage(context.getString(R.string.mobile_pin_set_done))
+                            s.showMessage(resources.getString(R.string.mobile_pin_set_done))
                             close()
                             null
                         }
@@ -763,7 +765,7 @@ fun ParentalSettings(s: SettingsContext) {
 fun AdvancedSettings(s: SettingsContext) {
     val st = s.settings
     val sources by s.vm.playlistSources.collectAsStateWithLifecycle()
-    val res = LocalContext.current.resources
+    val res = LocalResources.current
     var confirmDefaults by rememberSaveable { mutableStateOf(false) }
     SettingsPage(stringResource(UiR.string.settings_section_advanced), s.padding, onBack = { s.nav.pop() }) {
         ActionRow(

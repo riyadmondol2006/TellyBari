@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -86,7 +88,8 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
     var editMode by rememberSaveable { mutableStateOf(false) }
     var manageGroups by rememberSaveable { mutableStateOf(false) }
     var announcement by remember { mutableStateOf("") }
-    val context = LocalContext.current
+    val resources = LocalResources.current
+    val edgePx = with(LocalDensity.current) { 48.dp.toPx() }
     val motion = Telly.motion
     val c = Telly.colors
     val group = groups.firstOrNull { it.id == selectedId }
@@ -134,10 +137,9 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
             if (item != null) {
                 val top = item.offset + dragOffset
                 val bottom = top + item.size
-                val edge = 48 * context.resources.displayMetrics.density
                 val step = when {
-                    bottom > info.viewportEndOffset - edge -> 12f
-                    top < info.viewportStartOffset + edge -> -12f
+                    bottom > info.viewportEndOffset - edgePx -> 12f
+                    top < info.viewportStartOffset + edgePx -> -12f
                     else -> 0f
                 }
                 if (step != 0f) {
@@ -153,14 +155,14 @@ fun FavoritesScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, showMe
     val moveTo: (Int, Int) -> Unit = { from, to ->
         if (to in channels.indices && from in channels.indices) {
             favVm.move(from, to)
-            announcement = context.getString(R.string.mobile_moved_to, to + 1)
+            announcement = resources.getString(R.string.mobile_moved_to, to + 1)
         }
     }
     val remove: (Channel) -> Unit = { ch ->
         favVm.removeFromSelected(ch.id)
         showMessage(
-            if (selectedId == FavoriteGroup.DEFAULT_ID) context.getString(UiR.string.favorite_removed)
-            else context.getString(R.string.mobile_removed_from_group, group?.name.orEmpty()),
+            if (selectedId == FavoriteGroup.DEFAULT_ID) resources.getString(UiR.string.favorite_removed)
+            else resources.getString(R.string.mobile_removed_from_group, group?.name.orEmpty()),
         )
     }
 

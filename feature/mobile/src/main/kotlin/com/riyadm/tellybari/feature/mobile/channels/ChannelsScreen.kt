@@ -1,12 +1,12 @@
 package com.riyadm.tellybari.feature.mobile.channels
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -40,6 +41,7 @@ import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.common.SearchField
 import com.riyadm.tellybari.feature.mobile.common.imeOverlapPadding
+import com.riyadm.tellybari.feature.mobile.common.windowHeightDp
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 
 /** Windows lower than this (a phone held sideways) use the compact one-row header. */
@@ -64,7 +66,7 @@ fun ChannelsScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, belowCo
     val listState = rememberLazyListState()
     val nowPlaying by rememberNowPlaying(vm, listState, settings.epgEnabled)
     val focus = LocalFocusManager.current
-    val resources = LocalContext.current.resources
+    val resources = LocalResources.current
     val searching = query.isNotBlank()
     val filter = state.lineupFilter
     val currentId = state.channel?.id
@@ -87,7 +89,7 @@ fun ChannelsScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, belowCo
             .padding(start = padding.left.dp, top = padding.top.dp, end = padding.right.dp),
     ) {
         // Phone held sideways: search and filters share one row so more channels fit.
-        val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
+        val compact = windowHeightDp() < COMPACT_HEIGHT_DP
         val search: @Composable (Modifier) -> Unit = { m ->
             SearchField(
                 value = query,

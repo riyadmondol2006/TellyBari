@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -358,7 +359,7 @@ fun aspectHint(mode: AspectMode): Int = when (mode) {
 private fun SleepSheet(vm: WatchViewModel, onDismiss: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val left = sleepMinutesLeft(state.sleepTimerEndsAt)
-    val resources = LocalContext.current.resources
+    val resources = LocalResources.current
     TellySheet(
         onDismiss = onDismiss,
         title = if (left != null) stringResource(UiR.string.sleep_remaining, left) else stringResource(UiR.string.quick_sleep),

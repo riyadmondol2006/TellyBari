@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,7 +72,7 @@ fun ChannelActionsSheet(
     val favVm = mobileFavoritesViewModel()
     var page by rememberSaveable { mutableStateOf(ActionsPage.MAIN) }
     var numberDialog by rememberSaveable { mutableStateOf(false) }
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val state by vm.state.collectAsStateWithLifecycle()
 
     when (page) {
@@ -114,14 +115,14 @@ fun ChannelActionsSheet(
                 OptionRow(TellyIcons.EyeOff, stringResource(UiR.string.action_hide_channel), supporting = hideHint) {
                     if (state.channel?.id == ch.id) vm.zapNext()
                     settingsVm.setHidden(ch.id, true)
-                    showMessage(context.getString(R.string.mobile_channel_hidden))
+                    showMessage(resources.getString(R.string.mobile_channel_hidden))
                     onDismiss()
                 }
                 val blockHint = stringResource(R.string.mobile_block_hint)
                 OptionRow(TellyIcons.Block, stringResource(UiR.string.action_block_channel), supporting = blockHint) {
                     if (state.channel?.id == ch.id) vm.zapNext()
                     settingsVm.setBlocked(ch.id, true)
-                    showMessage(context.getString(R.string.mobile_channel_blocked))
+                    showMessage(resources.getString(R.string.mobile_channel_blocked))
                     onDismiss()
                 }
                 OptionRow(TellyIcons.Info, stringResource(UiR.string.quick_channel_info)) { page = ActionsPage.INFO }
@@ -133,7 +134,7 @@ fun ChannelActionsSheet(
             current = ch.number,
             onSave = { n ->
                 settingsVm.setCustomNumber(ch.id, n) { ok ->
-                    if (ok) showMessage(context.getString(R.string.mobile_number_saved))
+                    if (ok) showMessage(resources.getString(R.string.mobile_number_saved))
                 }
             },
             onDismiss = { numberDialog = false },

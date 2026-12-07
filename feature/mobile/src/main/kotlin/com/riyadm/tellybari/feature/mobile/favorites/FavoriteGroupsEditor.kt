@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.TellyButton
@@ -33,7 +34,7 @@ fun FavoriteGroupsEditor(favVm: MobileFavoritesViewModel, modifier: Modifier = M
     var creating by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf<Long?>(null) }
     var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
-    val resources = LocalContext.current.resources
+    val resources = LocalResources.current
     Column(modifier.padding(horizontal = Telly.spacing.sm)) {
         for (g in groups.sortedBy { it.position }) {
             TellyListItem(

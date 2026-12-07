@@ -18,29 +18,41 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.feature.mobile.R
+
+/** True while the player is fullscreen: sheets then keep the system bars hidden in their own window too. */
+val LocalImmersive = staticCompositionLocalOf { false }
 
 /**
  * A modal bottom sheet in the Telly palette with an optional heading. Sheets expand fully (no half state: older
@@ -63,6 +75,7 @@ fun TellySheet(
         contentColor = c.textPrimary,
         scrimColor = c.scrim,
     ) {
+        if (LocalImmersive.current) ImmersiveDialogWindow()
         if (title != null) {
             Row(
                 modifier = Modifier
@@ -89,9 +102,28 @@ fun TellySheet(
     }
 }
 
+/** The sheet is a separate window: hide its system bars as well, so fullscreen viewing stays immersive. */
+@Composable
+private fun ImmersiveDialogWindow() {
+    val view = LocalView.current
+    LaunchedEffect(view) {
+        var parent = view.parent
+        while (parent != null && parent !is DialogWindowProvider) parent = parent.parent
+        val window = (parent as? DialogWindowProvider)?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+}
+
 /** Maximum height for long lists inside a sheet, so the heading stays visible. */
 @Composable
-fun sheetListMaxHeight() = (LocalConfiguration.current.screenHeightDp * 0.75f).dp
+fun sheetListMaxHeight() = (windowHeightDp() * 0.75f).dp
+
+/** Current window height in dp (configuration-aware, unlike Configuration.screenHeightDp). */
+@Composable
+fun windowHeightDp(): Float = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp().value }
 
 /** One choice in a [ChoiceSheet]. */
 data class Choice<T>(val value: T, val label: String, val supporting: String? = null)

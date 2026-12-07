@@ -19,16 +19,21 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -42,21 +47,26 @@ import com.riyadm.tellybari.core.ui.guide.GuideEvent
 import com.riyadm.tellybari.core.ui.guideViewModel
 import com.riyadm.tellybari.core.ui.player.KeepScreenOnWhilePlaying
 import com.riyadm.tellybari.core.ui.player.WatchLifecycleEffect
+import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.core.ui.settingsViewModel
 import com.riyadm.tellybari.core.ui.watch.StartDestination
 import com.riyadm.tellybari.core.ui.watch.StartupState
 import com.riyadm.tellybari.core.ui.watch.WatchEvent
+import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.core.ui.watchViewModel
 import com.riyadm.tellybari.feature.mobile.app.MiniPlayerBar
+import com.riyadm.tellybari.feature.mobile.app.MobileAppState
 import com.riyadm.tellybari.feature.mobile.app.MobileBottomBar
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.app.MobileRail
+import com.riyadm.tellybari.feature.mobile.app.MoreRoute
 import com.riyadm.tellybari.feature.mobile.app.OrientationLock
 import com.riyadm.tellybari.feature.mobile.app.StartupScreen
 import com.riyadm.tellybari.feature.mobile.app.rememberMobileAppState
 import com.riyadm.tellybari.feature.mobile.channels.ChannelActionsSheet
 import com.riyadm.tellybari.feature.mobile.channels.ChannelsScreen
 import com.riyadm.tellybari.feature.mobile.common.ConfirmDialog
+import com.riyadm.tellybari.feature.mobile.common.LocalImmersive
 import com.riyadm.tellybari.feature.mobile.common.PinDialog
 import com.riyadm.tellybari.feature.mobile.common.place
 import com.riyadm.tellybari.feature.mobile.favorites.FavoritesScreen
@@ -81,10 +91,10 @@ import com.riyadm.tellybari.feature.mobile.player.enterPip
 import com.riyadm.tellybari.feature.mobile.player.isPictureInPictureSupported
 import com.riyadm.tellybari.feature.mobile.player.pipAspect
 import com.riyadm.tellybari.feature.mobile.player.rememberIsInPictureInPicture
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Entry point of the phone/tablet interface (called by MainActivity inside TellyBariTheme(isTv = false)).
@@ -105,12 +115,14 @@ fun MobileApp() {
     val app = rememberMobileAppState()
     val activity = LocalActivity.current
     val context = LocalContext.current
+    val resources = LocalResources.current
     val density = LocalDensity.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val inPip = rememberIsInPictureInPicture()
     val pipSupported = remember(context) { isPictureInPictureSupported(context) }
     val holder = rememberSaveableStateHolder()
+    var immersive by remember { mutableStateOf(false) }
 
     KeepScreenOnWhilePlaying(playback)
     WatchLifecycleEffect(vm)
@@ -218,6 +230,7 @@ fun MobileApp() {
             },
         )
         SystemBarsEffect(hidden = fullscreen)
+        SideEffect { immersive = fullscreen }
 
         val playingNow = when (val p = playback) {
             is PlaybackState.Playing -> !p.isPaused
@@ -277,7 +290,7 @@ fun MobileApp() {
         LaunchedEffect(vm) {
             vm.events.collect { e ->
                 when (e) {
-                    is WatchEvent.Message -> showMessage(context.getString(e.text, *e.args.toTypedArray()))
+                    is WatchEvent.Message -> showMessage(resources.getString(e.text, *e.args.toTypedArray()))
                     WatchEvent.SleepTimerEnded -> {
                         showMessage(goodnight)
                         delay(3_000)
@@ -291,7 +304,7 @@ fun MobileApp() {
             }
         }
         LaunchedEffect(guideVm) {
-            guideVm.events.collect { e -> if (e is GuideEvent.Message) showMessage(context.getString(e.text)) }
+            guideVm.events.collect { e -> if (e is GuideEvent.Message) showMessage(resources.getString(e.text)) }
         }
 
         // --- Back ------------------------------------------------------------------------------------------------
@@ -403,29 +416,8 @@ fun MobileApp() {
     }
 
     // --- sheets and dialogs (separate windows) -----------------------------------------------------------------------
-    QuickSheetHost(
-        sheet = app.sheet,
-        vm = vm,
-        onDismiss = { app.sheet = null },
-        onOpen = { app.sheet = it },
-        onOpenGuideTab = {
-            app.sheet = null
-            app.userFullscreen = false
-            app.tab = MobileTab.GUIDE
-        },
-        onOpenDiagnosticsPage = {
-            app.sheet = null
-            app.openMore(com.riyadm.tellybari.feature.mobile.app.MoreRoute.DIAGNOSTICS)
-        },
-    )
-    app.channelActions?.let { channel ->
-        ChannelActionsSheet(
-            channel = channel,
-            vm = vm,
-            settingsVm = settingsVm,
-            onDismiss = { app.channelActions = null },
-            showMessage = showMessage,
-        )
+    CompositionLocalProvider(LocalImmersive provides immersive) {
+        Sheets(app, vm, settingsVm, showMessage)
     }
     state.pinRequestFor?.let { channel ->
         val wrong = stringResource(UiR.string.pin_wrong)
@@ -444,6 +436,40 @@ fun MobileApp() {
             dismissLabel = stringResource(UiR.string.action_stay),
             onConfirm = { activity?.finish() },
             onDismiss = { app.exitDialog = false },
+        )
+    }
+}
+
+/** Quick-action and channel-action sheets (separate windows; immersive while the player is fullscreen). */
+@Composable
+private fun Sheets(
+    app: MobileAppState,
+    vm: WatchViewModel,
+    settingsVm: SettingsViewModel,
+    showMessage: (String) -> Unit,
+) {
+    QuickSheetHost(
+        sheet = app.sheet,
+        vm = vm,
+        onDismiss = { app.sheet = null },
+        onOpen = { app.sheet = it },
+        onOpenGuideTab = {
+            app.sheet = null
+            app.userFullscreen = false
+            app.tab = MobileTab.GUIDE
+        },
+        onOpenDiagnosticsPage = {
+            app.sheet = null
+            app.openMore(MoreRoute.DIAGNOSTICS)
+        },
+    )
+    app.channelActions?.let { channel ->
+        ChannelActionsSheet(
+            channel = channel,
+            vm = vm,
+            settingsVm = settingsVm,
+            onDismiss = { app.channelActions = null },
+            showMessage = showMessage,
         )
     }
 }
