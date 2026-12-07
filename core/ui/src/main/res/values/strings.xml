@@ -250,7 +250,7 @@
     <string name="update_downloading_percent">Downloading the update… %1$d%%</string>
     <string name="update_keep_watching_hint">This takes a minute. TV keeps playing meanwhile.</string>
     <string name="update_installing">Installing…</string>
-    <string name="update_confirm_hint">Android will ask you to confirm. Choose "Update" or "Install".</string>
+    <string name="update_confirm_hint">Android may ask you to confirm: choose "Update" or "Install". TellyBari then closes to update. If it does not open again by itself, open it from the home screen.</string>
     <string name="update_failed">The update could not be installed. Please try again later.</string>
     <string name="update_failed_network">No internet connection. Please try again later.</string>
     <string name="update_failed_verify">The downloaded file could not be verified, so it was not installed.</string>

@@ -99,6 +99,15 @@ only in the programme times drawn from the device clock (time-of-day dependent; 
   showed no confirmation of its own; only Play Protect asked again ("App scan recommended"). Installed and restarted
   itself on the same channel (first frame 2.2 s after open).
 
+- Lead, in-app update on TV with the remote only (Google TV emulator, Android 16): `1.0.118 → 1.0.140`. Options ›
+  Settings › About › Check for updates → popup with focus on "Update now" → OK → Android TV "isn't allowed to install
+  unknown apps … Settings" (focus on Settings) → OK → Install unknown apps › TellyBari → OK (Allowed) → Back →
+  TellyBari logged "install permission granted; resuming installation" and the update installed by itself
+  (versionName 1.0.140) without a further confirmation. TellyBari was then closed by Android and not reopened (see
+  KNOWN_ISSUES › In-app updates). The first injected Back did not leave the TV Settings page; the second did.
+  Found: "What's new" showed raw commit subjects ("tv: screenshot tests … re-recorded baselines") — replaced by
+  plain-language notes from `Release-note:` / `Release-note-bn:` commit trailers (CONTRIBUTING.md).
+
 ## 3. Measurements (actual, with context)
 
 | What | Where | Result |

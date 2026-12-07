@@ -26,6 +26,12 @@ shown in the app (AGENTS.md rule 6).
   not seen the app before). "Scan app" or "More details › Install without scanning" both continue. This dialog belongs
   to Google Play and TellyBari cannot change it. It appeared for both test updates (1.0.105 and 1.0.106), because every
   release is a new file to Play Protect.
+- After an in-app update, Android closes TellyBari to replace it. From Android 10 the app cannot reopen itself (Android
+  blocks starting an activity from the background — verified on the Android 16 Google TV emulator, log
+  "Background activity launch blocked"), so the viewer lands on the home screen; the "Installing…" text says to open
+  TellyBari again if it does not come back. On the Pixel 6 (Android 17) it did come back by itself in all three
+  tests. On Android 8–9 TellyBari asks Android to reopen it after its own update — not verified (no Android 8–9
+  device or emulator here).
 - Google's Android developer verification (enforced in some countries since 30 Sep 2026, global rollout planned for
   2027) will block installs and updates of unregistered sideloaded apps on certified devices. The maintainer has to
   register TellyBari once (RELEASE_CHECKLIST.md › Store / distribution).

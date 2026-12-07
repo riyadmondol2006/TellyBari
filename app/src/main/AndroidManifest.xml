@@ -55,6 +55,15 @@
             </intent-filter>
         </activity>
 
+        <!-- After an in-app update: reopen TellyBari (only when the update came from its own "Update now"). -->
+        <receiver
+            android:name=".UpdatedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
         <!-- WorkManager is initialised on demand from TellyBariApplication (Configuration.Provider). -->
         <provider
             android:name="androidx.startup.InitializationProvider"

@@ -37,6 +37,7 @@ import java.io.File
 import java.io.IOException
 import java.net.UnknownHostException
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -70,7 +71,7 @@ class GitHubUpdateRepository(
         .followRedirects(true)
         .followSslRedirects(false) // GitHub → objects.githubusercontent.com is https → https; never downgrade
         .build()
-    private val prefs = appContext.getSharedPreferences("tellybari_updates", Context.MODE_PRIVATE)
+    private val prefs = appContext.getSharedPreferences(UpdateRelaunch.PREFS, Context.MODE_PRIVATE)
     private val _state = MutableStateFlow<UpdateState>(UpdateState.Idle)
     override val state: StateFlow<UpdateState> = _state.asStateFlow()
     private var downloadJob: Job? = null
@@ -83,7 +84,8 @@ class GitHubUpdateRepository(
         }
         if (_state.value is UpdateState.Downloading || _state.value is UpdateState.Installing) return
         _state.value = UpdateState.Checking
-        val result = withContext(Dispatchers.IO) { runCatching { fetchLatest() } }
+        val language = settings.awaitLoaded().appLanguage.tag ?: Locale.getDefault().language
+        val result = withContext(Dispatchers.IO) { runCatching { fetchLatest(language) } }
         // A failed check (offline, GitHub busy) is retried after a few hours, not silenced for a whole day.
         val stamp = if (result.isSuccess) clock() else clock() - CHECK_INTERVAL_MS + RETRY_AFTER_FAILURE_MS
         prefs.edit().putLong(KEY_LAST_CHECK, stamp).apply()
@@ -147,10 +149,10 @@ class GitHubUpdateRepository(
 
     // --- GitHub ------------------------------------------------------------------------------------------------------
 
-    private fun fetchLatest(): AppUpdate? = fetchFromManifest() ?: fetchFromApi()
+    private fun fetchLatest(language: String): AppUpdate? = fetchFromManifest(language) ?: fetchFromApi()
 
     /** Null when the latest release has no manifest (older releases); throws on network errors. */
-    private fun fetchFromManifest(): AppUpdate? {
+    private fun fetchFromManifest(language: String): AppUpdate? {
         val request = Request.Builder()
             .url("https://github.com/$repository/releases/latest/download/update.json")
             .header("User-Agent", "TellyBari-Updater")
@@ -160,7 +162,7 @@ class GitHubUpdateRepository(
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val body = response.body.string()
             if (body.length > MAX_RELEASE_JSON) throw IOException("manifest too large")
-            return parseManifest(json.decodeFromString(UpdateManifest.serializer(), body), repository)
+            return parseManifest(json.decodeFromString(UpdateManifest.serializer(), body), repository, language)
         }
     }
 
@@ -272,6 +274,9 @@ class GitHubUpdateRepository(
             // Mutable is required: the system adds the install status extras. The intent is explicit to our package.
             val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
             val pending = PendingIntent.getBroadcast(appContext, sessionId, intent, flags)
+            // Android closes TellyBari to replace it; the new version reopens itself (UpdateRelaunch) only while this
+            // mark is fresh, so installs from elsewhere (adb, a store, a file manager) never open the app by themselves.
+            prefs.edit().putLong(UpdateRelaunch.KEY_RELAUNCH_UNTIL, clock() + UpdateRelaunch.WINDOW_MS).commit()
             session.commit(pending.intentSender)
         }
         return true
@@ -429,7 +434,11 @@ class GitHubUpdateRepository(
         private val SHA256 = Regex("^[0-9a-fA-F]{64}$")
 
         /** Manifest → update, or null when anything is missing or malformed (then nothing is offered). */
-        internal fun parseManifest(m: UpdateManifest, repository: String): AppUpdate? {
+        /**
+         * [language] picks the viewer-facing notes: Bengali notes when the app speaks Bengali and the release has them,
+         * else the English notes. Notes are plain sentences from `Release-note:` commit trailers (empty = no "What's new").
+         */
+        internal fun parseManifest(m: UpdateManifest, repository: String, language: String = "en"): AppUpdate? {
             val match = TAG.matchEntire("v" + m.versionName.trim()) ?: return null
             val code = match.groupValues[3].toIntOrNull() ?: return null
             if (code != m.versionCode) return null
@@ -439,7 +448,7 @@ class GitHubUpdateRepository(
             return AppUpdate(
                 versionName = m.versionName.trim(),
                 versionCode = code,
-                notes = cleanNotes(m.notes.orEmpty()),
+                notes = cleanNotes(m.notesBn?.takeIf { language == "bn" && it.isNotBlank() } ?: m.notes.orEmpty()),
                 apkUrl = base + m.apk,
                 apkSizeBytes = m.apkSizeBytes,
                 sha256Url = base + m.apk + ".sha256",
@@ -501,5 +510,6 @@ internal data class UpdateManifest(
     val sha256: String,
     val apkSizeBytes: Long = 0,
     val notes: String? = null,
+    @SerialName("notes_bn") val notesBn: String? = null,
 )
 

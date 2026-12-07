@@ -66,6 +66,16 @@ class ReleaseParsingTest {
     }
 
     @Test
+    fun manifestPicksBengaliNotesForBengaliViewers() {
+        val m = UpdateManifest("1.0.95", 95, "TellyBari-1.0.95.apk", goodSha, 3_300_000, "- Bigger text", "- বড় লেখা")
+        assertEquals("বড় লেখা", GitHubUpdateRepository.parseManifest(m, "o/r", "bn")!!.notes)
+        assertEquals("Bigger text", GitHubUpdateRepository.parseManifest(m, "o/r", "en")!!.notes)
+        val englishOnly = m.copy(notesBn = null)
+        assertEquals("Bigger text", GitHubUpdateRepository.parseManifest(englishOnly, "o/r", "bn")!!.notes)
+        assertEquals("", GitHubUpdateRepository.parseManifest(m.copy(notes = null, notesBn = null), "o/r", "en")!!.notes)
+    }
+
+    @Test
     fun manifestRejectsInconsistentOrUnsafeValues() {
         fun parse(m: UpdateManifest) = GitHubUpdateRepository.parseManifest(m, "o/r")
         assertNull(parse(UpdateManifest("1.0.95", 96, "TellyBari-1.0.95.apk", goodSha)))            // code mismatch

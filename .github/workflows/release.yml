@@ -106,12 +106,18 @@ jobs:
         run: |
           PREV=$(git describe --tags --abbrev=0 --match 'v*.*.*' 2>/dev/null || true)
           if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
+          VIEWER=$(git log $RANGE --no-merges --format='%(trailers:key=Release-note,valueonly,separator=%x0A)' | sed '/^[[:space:]]*$/d' | awk '!seen[$0]++' | head -12 | sed 's/^/- /' || true)
           {
             echo "## TellyBari ${{ steps.version.outputs.name }}"
             echo
             echo "Free, open-source live TV & IPTV player for **Android phones, tablets, Android TV and Google TV** — one APK for all of them."
             echo
-            echo "### What's new"
+            if [ -n "$VIEWER" ]; then
+              echo "### For viewers"
+              echo "$VIEWER"
+              echo
+            fi
+            echo "### Changes"
             git log $RANGE --no-merges --pretty='- %s' -n 30 | grep -viE '^- (docs|test|ci|build|lint)[:(]' | cut -c1-200 || true
             echo
             echo "### Install"
@@ -131,10 +137,17 @@ jobs:
           SIZE=$(stat -c %s "dist/$APK")
           PREV=$(git describe --tags --abbrev=0 --match 'v*.*.*' 2>/dev/null || true)
           if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="HEAD"; fi
-          NOTES=$(git log $RANGE --no-merges --pretty='- %s' -n 8 | grep -viE '^- (docs|test|ci|build|lint)[:(]' | cut -c1-140 || true)
+          # Notes shown in the app's update popup: plain sentences for viewers from "Release-note:" (and
+          # "Release-note-bn:" for Bengali) commit trailers. No trailers = no "What's new" section in the popup.
+          trailer() {
+            git log $RANGE --no-merges --format="%(trailers:key=$1,valueonly,separator=%x0A)" \
+              | sed '/^[[:space:]]*$/d' | awk '!seen[$0]++' | head -8 | cut -c1-160 | sed 's/^/- /' || true
+          }
+          NOTES=$(trailer Release-note)
+          NOTES_BN=$(trailer Release-note-bn)
           jq -n --arg v "$NAME" --argjson c "${{ steps.version.outputs.build }}" --arg apk "$APK" \
-                --arg sha "$SHA" --argjson size "$SIZE" --arg notes "$NOTES" \
-                '{versionName:$v, versionCode:$c, apk:$apk, sha256:$sha, apkSizeBytes:$size, notes:$notes}' > dist/update.json
+                --arg sha "$SHA" --argjson size "$SIZE" --arg notes "$NOTES" --arg notes_bn "$NOTES_BN" \
+                '{versionName:$v, versionCode:$c, apk:$apk, sha256:$sha, apkSizeBytes:$size, notes:$notes, notes_bn:$notes_bn}' > dist/update.json
           cat dist/update.json
 
       - name: Publish GitHub Release

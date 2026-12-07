@@ -161,3 +161,9 @@ The first channel banner of the first three launches (Simple Mode off, some key 
 "Bigger and simpler: [▶] Options › Simple Mode", written for the viewer's own mapping. Never a dialog (zero
 configuration). The count is `AppSettings.simpleModeTipShown` (additive): AppSettings is the only persisted store in the
 contract; it travels with backups and resets with "Restore defaults", where showing the tip again is harmless.
+
+### D29 — Update notes for viewers come from commit trailers (2026-12-07)
+The update popup is read by elderly viewers, often in Bengali, so it must not show commit subjects. CI builds the
+popup's notes only from `Release-note:` and `Release-note-bn:` commit trailers (plain sentences, see CONTRIBUTING.md);
+the app shows the Bengali notes when it runs in Bengali and hides "What's new" when a release has none. The GitHub
+release page keeps the full commit list for everyone else.

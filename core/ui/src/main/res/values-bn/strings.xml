@@ -243,7 +243,7 @@
     <string name="update_downloading_percent">হালনাগাদ ডাউনলোড হচ্ছে… %1$d%%</string>
     <string name="update_keep_watching_hint">এক মিনিট লাগবে। এর মধ্যে টিভি চলতে থাকবে।</string>
     <string name="update_installing">ইনস্টল হচ্ছে…</string>
-    <string name="update_confirm_hint">Android নিশ্চিত করতে বলবে। "হালনাগাদ" বা "ইনস্টল" বেছে নিন।</string>
+    <string name="update_confirm_hint">Android নিশ্চিত করতে বলতে পারে: "হালনাগাদ" বা "ইনস্টল" বেছে নিন। এরপর হালনাগাদের জন্য TellyBari বন্ধ হবে। নিজে থেকে আবার না খুললে হোম স্ক্রিন থেকে খুলুন।</string>
     <string name="update_failed">হালনাগাদ ইনস্টল করা যায়নি। পরে আবার চেষ্টা করুন।</string>
     <string name="update_failed_network">ইন্টারনেট সংযোগ নেই। পরে আবার চেষ্টা করুন।</string>
     <string name="update_failed_verify">ডাউনলোড করা ফাইলটি যাচাই করা যায়নি, তাই ইনস্টল করা হয়নি।</string>
