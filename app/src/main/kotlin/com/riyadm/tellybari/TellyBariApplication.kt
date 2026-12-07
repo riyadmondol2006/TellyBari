@@ -11,6 +11,7 @@ import coil3.disk.DiskCache
 import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.allowHardware
 import coil3.request.allowRgb565
 import coil3.request.crossfade
 import com.riyadm.tellybari.core.playback.DeviceMemory
@@ -53,8 +54,10 @@ class TellyBariApplication : Application(), AppGraphOwner, WorkConfiguration.Pro
 
     /**
      * Channel logos: shared OkHttp connection pool, bounded caches, no crossfade on TV (cheap boxes, instant focus).
-     * Low-RAM devices (1 GB TV sticks) keep half as many decoded logos and decode JPEG logos (never transparent) as
-     * RGB_565; PNG/WebP logos keep their alpha. See docs/performance.md.
+     * Low-RAM devices (1 GB TV sticks) keep half as many decoded logos, decode JPEG logos (never transparent) as
+     * RGB_565 (PNG/WebP logos keep their alpha) and use ordinary bitmaps: a hardware bitmap is a separate graphics
+     * buffer and file descriptor per ~40 px logo, and allocating them was the largest part of logo decoding in traces.
+     * See docs/performance.md.
      */
     override fun newImageLoader(context: PlatformContext): ImageLoader {
         val isTv = (getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION)
@@ -70,6 +73,7 @@ class TellyBariApplication : Application(), AppGraphOwner, WorkConfiguration.Pro
             .diskCache { DiskCache.Builder().directory(cacheDir.resolve("logos")).maxSizeBytes(64L * 1024 * 1024).build() }
             .crossfade(!isTv)
             .allowRgb565(lowRam)
+            .allowHardware(!lowRam)
             .build()
     }
 }
