@@ -207,6 +207,7 @@ fun TvGuide(
             times = times,
             ready = initialized,
             playingChannelId = watch.channel?.id,
+            playingChannelNumber = watch.channel?.number,
             guideVm = guideVm,
             onTune = { onTune(it, state.filter) },
             detailsOpen = details != null,
@@ -277,6 +278,7 @@ private fun GuideBody(
     times: TvTimeFormat,
     ready: Boolean,
     playingChannelId: Long?,
+    playingChannelNumber: Int?,
     guideVm: GuideViewModel,
     onTune: (Channel) -> Unit,
     detailsOpen: Boolean,
@@ -293,14 +295,15 @@ private fun GuideBody(
     val listState = rememberLazyListState()
     val current by rememberUpdatedState(state)
 
-    // Start on the playing channel (or the first row) at the current time, once per list: when the guide opens and
-    // whenever the viewer picks another list. Waits for the rows that belong to the chosen list.
+    // Start on the playing channel at the current time, once per list: when the guide opens and whenever the viewer
+    // picks another list. A list without the playing channel (a channel hidden while it does not work) starts at the
+    // nearest number, never simply at the top. Waits for the rows that belong to the chosen list.
     LaunchedEffect(ready, state.filter, state.channelsFilter, state.channels) {
         if (!ready || state.channels.isEmpty() || state.channelsFilter != state.filter) return@LaunchedEffect
         val key = state.filter.toString()
         if (positionedFor == key) return@LaunchedEffect
         positionedFor = key
-        cursorRow = state.channels.indexOfFirst { it.id == playingChannelId }.coerceAtLeast(0)
+        cursorRow = GuideLayout.startRow(state.channels, playingChannelId, playingChannelNumber)
         anchor = state.nowMillis
         listState.scrollToItem((cursorRow - 2).coerceAtLeast(0))
     }

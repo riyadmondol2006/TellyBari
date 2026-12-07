@@ -1,5 +1,6 @@
 package com.riyadm.tellybari.feature.tv.guide
 
+import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.Program
 
 /*
@@ -104,4 +105,17 @@ object GuideLayout {
 
     /** How many 30-minute slots fit [availableDp] with at least [minSlotDp] per slot, between 2 and 6. */
     fun slotsThatFit(availableDp: Float, minSlotDp: Float): Int = (availableDp / minSlotDp).toInt().coerceIn(2, 6)
+
+    /**
+     * The row the guide starts on: the playing channel; when [channels] does not contain it, the first channel numbered
+     * at or above it (else the last row); the first row when nothing is playing.
+     */
+    fun startRow(channels: List<Channel>, playingId: Long?, playingNumber: Int?): Int {
+        if (channels.isEmpty()) return 0
+        val exact = channels.indexOfFirst { it.id == playingId }
+        if (exact >= 0) return exact
+        if (playingNumber == null) return 0
+        val above = channels.withIndex().filter { it.value.number >= playingNumber }.minByOrNull { it.value.number }?.index
+        return above ?: channels.withIndex().maxBy { it.value.number }.index
+    }
 }

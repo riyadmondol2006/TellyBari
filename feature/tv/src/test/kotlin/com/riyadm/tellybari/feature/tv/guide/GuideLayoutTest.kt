@@ -105,4 +105,18 @@ class GuideLayoutTest {
         assertEquals(2, GuideLayout.slotsThatFit(200f, 160f))
         assertEquals(6, GuideLayout.slotsThatFit(2000f, 160f))
     }
+
+    // --- TV review 3, M1: every list opens on the playing channel ---------------------------------------------------
+
+    private fun ch(id: Long, number: Int) = com.riyadm.tellybari.core.model.Channel(id = id, key = "k$id", number = number, name = "C$id")
+
+    @Test
+    fun startRow_isThePlayingChannel_orTheNearestNumberWhenTheListLacksIt() {
+        val list = listOf(ch(1, 1), ch(2, 5), ch(3, 1180), ch(4, 1185))
+        assertEquals(2, GuideLayout.startRow(list, playingId = 3, playingNumber = 1180))
+        assertEquals("not in the list: next number up", 3, GuideLayout.startRow(list, playingId = 99, playingNumber = 1182))
+        assertEquals("above every number: the last", 3, GuideLayout.startRow(list, playingId = 99, playingNumber = 9000))
+        assertEquals("nothing playing", 0, GuideLayout.startRow(list, playingId = null, playingNumber = null))
+        assertEquals(0, GuideLayout.startRow(emptyList(), playingId = 3, playingNumber = 1180))
+    }
 }
