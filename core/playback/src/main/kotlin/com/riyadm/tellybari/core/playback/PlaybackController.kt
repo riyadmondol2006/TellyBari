@@ -57,6 +57,19 @@ interface PlaybackController {
     /** Apply new settings; takes effect on the next stream start where a restart would be needed. */
     fun updateConfig(config: PlaybackConfig)
 
+    /**
+     * Receives "next/previous" requests that arrive through the media session (Bluetooth/headset buttons,
+     * TV media keys routed by the system, Picture-in-Picture actions). +1 = next channel, -1 = previous.
+     * The shared watch ViewModel registers itself here; null clears it.
+     */
+    fun setChannelSkipHandler(handler: ((direction: Int) -> Unit)?)
+
+    /**
+     * Activity to open when the user taps the system media notification / TV "now playing" surface.
+     * Called by :app once the activity exists.
+     */
+    fun setSessionActivity(intent: android.app.PendingIntent)
+
     /** Release the player for good (app shutdown). */
     fun release()
 }
