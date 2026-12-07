@@ -132,8 +132,8 @@ CPU per frame (software GL), the main thread 2–8 ms. The same build's sidebar 
 
 Idle redraws (`dumpsys gfxinfo`, frames rendered in 10 s with no key pressed, final build): full screen **0**; channel
 sidebar open on the playing channel **519**; sidebar open with the playing row scrolled away **0**. The animated
-now-playing bars alone keep the whole window redrawing at ~52 frames/s while visible. Not changed here (it is a visual
-decision); see recommendations.
+now-playing bars alone keep the whole window redrawing at ~52 frames/s while visible. Changed after this pass by the
+UI owner (recommendation 2): on TV the bars now step every 166 ms (~6 redraws/s instead of ~52); not re-measured.
 
 Compose: compiler reports (strong skipping on) show the hot rows (`TvChannelRow`, `SidebarRow`, `GuideRow`,
 `GuideCellView`) as skippable; `Channel` is unstable (from `:core:model`, compared by instance), which is fine because
@@ -209,6 +209,7 @@ channel list, quick actions → guide, zapping; no crash or ANR.
 1. Keep the Baseline Profile current: regenerate after UI or library upgrades (commands above).
 2. Now-playing bars (`NowPlayingIndicator`): ~52 full-window redraws per second whenever visible. Options for the UI
    owners: draw them static on TV, animate them at a low frame rate, or only for a few seconds after the list opens.
+   **Done:** low frame rate on TV (one step every 166 ms; phones keep the smooth animation; static under reduced motion).
 3. `SidebarRow`: pass the lineup's `Channel` instance and a "hide favourite mark" flag instead of `copy()`; no
    measurable gain on the emulator, but it removes needless recomposition on slower CPUs.
 4. First launch: the language pass (`index.language.m3u`, 2.7 MB download + 11k-row update) runs while the first channel
@@ -217,3 +218,4 @@ channel list, quick actions → guide, zapping; no crash or ANR.
 5. Logo crossfade on TV: `ChannelLogo` sets a 200 ms crossfade (`Telly.motion.medium`) on every request although the
    TV image loader disables crossfade; every logo loaded from disk or network then animates while the list scrolls
    (memory-cache hits do not). A visual decision for the UI owners; not measured separately.
+   **Done:** `ChannelLogo` no longer sets a crossfade on TV; phones keep it.

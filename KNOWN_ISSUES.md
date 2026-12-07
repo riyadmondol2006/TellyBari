@@ -40,8 +40,8 @@ shown in the app (AGENTS.md rule 6).
   stream's buffer plus bounded caches (logos, Coil's disk-cache index, TLS trust anchors). See docs/performance.md.
   A multi-hour soak has still not been run.
 - **Low-end TV performance** was measured only on an emulator (1 GB, 2 cores, software GPU), not on a real TV stick.
-  The animated now-playing bars keep the whole UI redrawing (~52 frames/s on that emulator) while the channel list
-  is open on the playing channel; not changed (visual decision), see docs/performance.md.
+  The now-playing bars used to keep the whole UI redrawing (~52 frames/s on that emulator) while the channel list was
+  open on the playing channel; on TV they now step ~6 times a second (not re-measured on the emulator yet).
 - **Physical Android TV hardware, Android 8–12 and TalkBack** have not been tested at all (TEST_REPORT.md §7).
 
 ## TV interface (`:feature:tv`)

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +52,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 
 /** "● LIVE" on the live colour. The dot + word carry the meaning; the red is supplementary. */
 @Composable
@@ -142,6 +145,10 @@ fun FavoriteMark(modifier: Modifier = Modifier, size: Dp = if (Telly.isTv) 24.dp
 /**
  * Three equaliser bars marking the channel that is playing right now. Animated (one [Telly.motion] ambient cycle)
  * unless reduced motion is on, in which case the bars are static. Announced as "Now playing".
+ *
+ * On TV the bars step about six times a second instead of animating at display rate: a smooth loop redraws the whole
+ * window every frame (measured: 519 frames in 10 s with no key pressed, docs/performance.md), which is expensive for
+ * the weak GPUs of cheap TV boxes, and the stepped motion reads the same from the sofa.
  */
 @Composable
 fun NowPlayingIndicator(
@@ -153,6 +160,8 @@ fun NowPlayingIndicator(
     val description = stringResource(R.string.telly_now_playing)
     val phase: State<Float> = if (motion.reduced) {
         remember { mutableFloatStateOf(-1f) }
+    } else if (Telly.isTv) {
+        steppedPhase(motion.ambient)
     } else {
         rememberInfiniteTransition(label = "nowPlaying").animateFloat(
             initialValue = 0f,
@@ -182,6 +191,26 @@ fun NowPlayingIndicator(
         }
     }
 }
+
+/** A 0..1 phase that advances in [TV_STEP_MILLIS] steps; only the step changes cause a redraw. */
+@Composable
+private fun steppedPhase(periodMillis: Int): State<Float> {
+    val phase = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(periodMillis) {
+        val steps = (periodMillis / TV_STEP_MILLIS).toInt().coerceAtLeast(1)
+        var step = 0
+        while (true) {
+            // Honours the infinite-animation policy (tests, accessibility) exactly like rememberInfiniteTransition.
+            withInfiniteAnimationFrameNanos { }
+            phase.floatValue = step.toFloat() / steps
+            step = (step + 1) % steps
+            delay(TV_STEP_MILLIS)
+        }
+    }
+    return phase
+}
+
+private const val TV_STEP_MILLIS = 166L
 
 private val StaticBarHeights = floatArrayOf(0.55f, 1f, 0.75f)
 private val BarPhaseOffsets = floatArrayOf(0f, 0.35f, 0.7f)

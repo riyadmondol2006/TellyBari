@@ -108,10 +108,12 @@ fun ChannelLogo(
             if (slow && !loaded) Monogram(name = name, size = size)
             val context = LocalPlatformContext.current
             val motion = Telly.motion
-            val request = remember(safeUrl, context, motion.reduced) {
+            val isTv = Telly.isTv
+            val request = remember(safeUrl, context, motion.reduced, isTv) {
                 ImageRequest.Builder(context)
                     .data(safeUrl)
-                    .crossfade(motion.duration(motion.medium))
+                    // No crossfade on TV (as in the TV ImageLoader): cheap boxes, logos appear at once while scrolling.
+                    .crossfade(if (isTv) 0 else motion.duration(motion.medium))
                     .build()
             }
             AsyncImage(
