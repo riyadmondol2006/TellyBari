@@ -2,6 +2,7 @@ package com.riyadm.tellybari.feature.tv.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +57,9 @@ fun TvDialog(
             modifier = Modifier
                 .semantics { paneTitle = title }
                 .widthIn(max = maxWidth)
-                .background(c.surfaceHigh, RoundedCornerShape(Telly.radius.xl))
+                // `surface` (not surfaceHigh) so secondary buttons, which use surfaceHigh, stay visible on the panel.
+                .background(c.surface, RoundedCornerShape(Telly.radius.xl))
+                .border(1.dp, c.outlineStrong, RoundedCornerShape(Telly.radius.xl))
                 .padding(Telly.spacing.xl)
                 .focusRequester(group)
                 .containFocus(),

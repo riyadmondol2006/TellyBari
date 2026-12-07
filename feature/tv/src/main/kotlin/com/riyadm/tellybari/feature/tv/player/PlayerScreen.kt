@@ -328,6 +328,7 @@ fun PlayerScreen(
                 onFavorite = { vm.toggleFavorite() },
                 onInfo = { player.dialog = PlayerDialog.ChannelInfo(ch.id) },
                 onGuide = { nav.push(TvRoute.Guide) },
+                refocusToken = player.dialog == null,
             )
         }
 
@@ -500,6 +501,7 @@ private fun QuickActionsHost(
         screenWidth = screenWidth,
         initialItem = player.quickFocusedItem,
         onFocusedItem = { player.quickFocusedItem = it },
+        refocusToken = player.dialog == null,
         callbacks = QuickActionsCallbacks(
             onFavorite = { vm.toggleFavorite() },
             onLastChannel = {

@@ -177,8 +177,11 @@ class TvKeyMapperTest {
         val overlays = listOf(PlayerLayer.CONTROLS, PlayerLayer.SIDEBAR, PlayerLayer.QUICK_ACTIONS, PlayerLayer.ERROR)
         for (layer in overlays) {
             for (code in TvKeys.DPAD + TvKeys.OK) {
-                val a = map(down(code), layer)
-                assertTrue("$code in $layer gave $a", a == TvKeyAction.Consumed)
+                // Left to Compose focus navigation inside the overlay (consuming them would block it); never a zap.
+                for (key in listOf(down(code), down(code, 3), up(code))) {
+                    val a = map(key, layer)
+                    assertEquals("$key in $layer", TvKeyAction.NotHandled, a)
+                }
             }
         }
         for (layer in listOf(PlayerLayer.DIALOG, PlayerLayer.STARTUP)) {

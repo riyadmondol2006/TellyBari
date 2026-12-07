@@ -173,7 +173,7 @@ private fun HomeRow(title: String?, content: androidx.compose.foundation.lazy.La
     Column(Modifier.fillMaxWidth()) {
         if (title != null) SectionHeader(title)
         LazyRow(
-            contentPadding = PaddingValues(horizontal = Telly.spacing.xs, vertical = Telly.spacing.listFocusPadding),
+            contentPadding = PaddingValues(horizontal = Telly.spacing.listFocusPadding, vertical = Telly.spacing.listFocusPadding),
             horizontalArrangement = Arrangement.spacedBy(Telly.spacing.lg),
             content = content,
         )

@@ -70,6 +70,7 @@ fun PlaybackControls(
     onInfo: () -> Unit,
     onGuide: () -> Unit,
     modifier: Modifier = Modifier,
+    refocusToken: Any? = Unit,
 ) {
     val c = Telly.colors
     val paused = (playback as? PlaybackState.Playing)?.isPaused == true
@@ -177,7 +178,7 @@ fun PlaybackControls(
             }
         }
     }
-    FocusOnShow(requesters[initialButton] ?: requesters.getValue(KEY_PLAY))
+    FocusOnShow(requesters[initialButton] ?: requesters.getValue(KEY_PLAY), refocusToken)
 }
 
 private data class ControlButton(

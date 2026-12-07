@@ -177,7 +177,7 @@ fun ChannelSidebar(
     BackHandler(enabled = filtersOpen && facetPage == FacetPage.ROOT && data.lineup.isNotEmpty()) { focusList(lastFocusedId) }
 
     val listWidth = screenWidth * widthFraction
-    val filterWidth = (screenWidth * FILTER_FRACTION).coerceIn(220.dp, 300.dp)
+    val filterWidth = (screenWidth * FILTER_FRACTION).coerceIn(260.dp, 340.dp)
 
     Row(
         modifier
@@ -220,7 +220,7 @@ fun ChannelSidebar(
                 Modifier
                     .fillMaxSize()
                     .background(c.scrimStrong)
-                    .padding(start = if (filtersOpen) Telly.spacing.md else Telly.spacing.xl, top = Telly.spacing.tvSafeVertical)
+                    .padding(start = if (filtersOpen) Telly.spacing.sm else Telly.spacing.lg, top = Telly.spacing.tvSafeVertical)
                     .onPreviewKeyEvent { e ->
                         val code = e.key.nativeKeyCode
                         val down = e.type == KeyEventType.KeyDown
@@ -290,7 +290,7 @@ fun ChannelSidebar(
 
 internal enum class FacetPage { ROOT, CATEGORIES, COUNTRIES, LANGUAGES }
 
-private const val FILTER_FRACTION = 0.26f
+private const val FILTER_FRACTION = 0.3f
 private const val LINEUP_SETTLE_MS = 120L
 private const val VISIBLE_DEBOUNCE_MS = 150L
 
@@ -347,7 +347,7 @@ private fun ChannelList(
     }
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.lg, top = Telly.spacing.sm, bottom = Telly.spacing.tvSafeVertical + 64.dp),
+        contentPadding = PaddingValues(start = Telly.spacing.xs, end = Telly.spacing.sm, top = Telly.spacing.sm, bottom = Telly.spacing.tvSafeVertical + 64.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         items(data.lineup, key = { it.id }, contentType = { 0 }) { channel ->
@@ -403,19 +403,20 @@ private fun SidebarRow(
             nowTitle = nowTitle,
             isPlaying = isPlaying,
             compact = compact,
+            dense = true,
             modifier = Modifier
                 .weight(1f)
                 .focusRequester(rowFocus)
                 .onFocusChanged { if (it.isFocused) onFocused() },
         )
-        Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.width(46.dp), contentAlignment = Alignment.Center) {
             if (hasFocus) {
                 TellyIconButton(
                     icon = if (channel.isFavorite) TellyIcons.Star else TellyIcons.StarOutline,
                     contentDescription = stringResource(if (channel.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite),
                     onClick = onToggleFavorite,
                     selected = channel.isFavorite,
-                    size = 44.dp,
+                    size = 40.dp,
                     modifier = Modifier.onFocusChanged { onStarFocus(it.isFocused) },
                 )
             } else if (channel.isFavorite) {

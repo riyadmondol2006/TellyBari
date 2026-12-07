@@ -1,5 +1,6 @@
 package com.riyadm.tellybari.feature.tv.settings
 
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -25,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,6 +103,11 @@ fun TvSettings(
     var dialog by remember { mutableStateOf<SettingsDialogState?>(null) }
     var parentalUnlocked by remember { mutableStateOf(false) }
     var rightHasFocus by remember { mutableStateOf(false) }
+    var lastRightKey by remember { mutableStateOf<String?>(null) }
+    var dialogWasOpen by remember { mutableStateOf(false) }
+    // Sections follow focus only when the viewer moves with Up/Down. When a focused row disappears (a sub-page or
+    // dialog opens/closes) Compose re-assigns focus by itself; that must never switch the section.
+    var lastSectionKeyAt by remember { mutableLongStateOf(0L) }
     val sectionFocus = remember { SettingsSection.entries.associateWith { FocusRequester() } }
     val rightEntry = remember { FocusRequester() }
 
@@ -153,7 +160,11 @@ fun TvSettings(
                     .width(320.dp)
                     .fillMaxHeight()
                     .onPreviewKeyEvent { e ->
-                        if (e.type == KeyEventType.KeyDown && e.key.nativeKeyCode == KeyEvent.KEYCODE_DPAD_RIGHT) rightEntry.tryRequestFocus() else false
+                        val code = e.key.nativeKeyCode
+                        if (e.type == KeyEventType.KeyDown && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
+                            lastSectionKeyAt = SystemClock.uptimeMillis()
+                        }
+                        if (e.type == KeyEventType.KeyDown && code == KeyEvent.KEYCODE_DPAD_RIGHT) rightEntry.tryRequestFocus() else false
                     },
             ) {
                 itemsIndexed(sections, key = { _, s -> s.name }) { _, s ->
@@ -165,7 +176,8 @@ fun TvSettings(
                         modifier = Modifier
                             .focusRequester(sectionFocus.getValue(s))
                             .onFocusChanged {
-                                if (it.isFocused && s != section) {
+                                val byViewer = SystemClock.uptimeMillis() - lastSectionKeyAt < SECTION_FOLLOW_WINDOW_MS
+                                if (it.isFocused && s != section && byViewer) {
                                     sectionName = s.name
                                     pages.clear()
                                     returnKeys.clear()
@@ -202,6 +214,7 @@ fun TvSettings(
                         },
                         onOpen = { item, p -> openPage(p, item.key) },
                         onOpenChoice = { item -> openPage(SettingsPage.Choice(page.section, item.key), item.key) },
+                        onItemFocused = { lastRightKey = it },
                     )
                     is SettingsPage.Choice -> {
                         val item = sectionItems(page.section, env).firstOrNull { it.key == page.itemKey } as? SettingItem.Choice
@@ -252,6 +265,7 @@ fun TvSettings(
                             restoreKey = restoreKey,
                             onOpen = { item, p -> openPage(p, item.key) },
                             onOpenChoice = {},
+                            onItemFocused = { lastRightKey = it },
                         )
                     }
                     is SettingsPage.FavoriteGroup -> {
@@ -276,6 +290,7 @@ fun TvSettings(
                             restoreKey = restoreKey,
                             onOpen = { item, p -> openPage(p, item.key) },
                             onOpenChoice = {},
+                            onItemFocused = { lastRightKey = it },
                         )
                     }
                     is SettingsPage.ReorderGroup -> ReorderPage(page.id, browseVm, rightEntry)
@@ -295,7 +310,7 @@ fun TvSettings(
                                 icon = TellyIcons.Playlist,
                             ) { dialog = SettingsDialogState.Playlist(p) }
                         }
-                        ItemsPage(stringResource(R.string.settings_playlists), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {})
+                        ItemsPage(stringResource(R.string.settings_playlists), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {}, onItemFocused = { lastRightKey = it })
                     }
                     SettingsPage.EpgSources -> {
                         val sources by vm.epgSources.collectAsStateWithLifecycle()
@@ -314,7 +329,7 @@ fun TvSettings(
                                 icon = TellyIcons.Guide,
                             ) { dialog = SettingsDialogState.Epg(e) }
                         }
-                        ItemsPage(stringResource(R.string.settings_epg_sources), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {})
+                        ItemsPage(stringResource(R.string.settings_epg_sources), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {}, onItemFocused = { lastRightKey = it })
                     }
                     SettingsPage.LockedCategories -> {
                         val categories by vm.categories.collectAsStateWithLifecycle()
@@ -323,7 +338,7 @@ fun TvSettings(
                                 vm.update { s -> s.copy(restrictedCategories = if (on) s.restrictedCategories + f.id else s.restrictedCategories - f.id) }
                             }
                         }
-                        ItemsPage(stringResource(R.string.settings_parental_categories), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {})
+                        ItemsPage(stringResource(R.string.settings_parental_categories), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {}, onItemFocused = { lastRightKey = it })
                     }
                     SettingsPage.Libraries -> {
                         val license = stringResource(TvR.string.tv_apache_license)
@@ -334,6 +349,7 @@ fun TvSettings(
                             restoreKey,
                             onOpen = { _, _ -> },
                             onOpenChoice = {},
+                            onItemFocused = { lastRightKey = it },
                         )
                     }
                 }
@@ -357,6 +373,20 @@ fun TvSettings(
         }
     }
 
+    // A closed dialog took its focused button with it: put focus back on the row that opened it.
+    LaunchedEffect(dialog == null) {
+        if (dialog != null) {
+            dialogWasOpen = true
+            return@LaunchedEffect
+        }
+        if (!dialogWasOpen) return@LaunchedEffect
+        dialogWasOpen = false
+        repeat(4) {
+            awaitFrame()
+            if (rightEntry.tryRequestFocus()) return@LaunchedEffect
+        }
+    }
+
     dialog?.let { d ->
         SettingsDialogHost(
             dialog = d,
@@ -366,8 +396,8 @@ fun TvSettings(
             onUnlocked = { parentalUnlocked = true },
             onGroupDeleted = { popPage() },
             onDismiss = {
+                restoreKey = lastRightKey
                 dialog = null
-                rightEntry.tryRequestFocus()
             },
         )
     }
@@ -383,18 +413,20 @@ private fun ItemsPage(
     onOpen: (SettingItem, SettingsPage) -> Unit,
     onOpenChoice: (SettingItem.Choice) -> Unit,
     header: (@Composable () -> Unit)? = null,
+    onItemFocused: (String) -> Unit = {},
 ) {
     PageTitle(title)
     val entryIndex = items.indexOfFirst { it.key == restoreKey }.coerceAtLeast(0)
     LazyColumn(
-        contentPadding = PaddingValues(start = Telly.spacing.listFocusPadding, end = Telly.spacing.listFocusPadding, bottom = 48.dp),
+        contentPadding = PaddingValues(start = Telly.spacing.listFocusPadding, end = Telly.spacing.listFocusPadding, top = Telly.spacing.listFocusPadding, bottom = 48.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         if (header != null) item(key = "header") { header() }
         itemsIndexed(items, key = { _, it -> it.key }) { i, item ->
             SettingRow(
                 item = item,
-                modifier = if (i == entryIndex) Modifier.focusRequester(entry) else Modifier,
+                modifier = (if (i == entryIndex) Modifier.focusRequester(entry) else Modifier)
+                    .onFocusChanged { if (it.isFocused) onItemFocused(item.key) },
                 onOpen = { onOpen(item, it) },
                 onOpenChoice = { onOpenChoice(item as SettingItem.Choice) },
             )
@@ -485,7 +517,7 @@ private fun ChoicePage(item: SettingItem.Choice, entry: FocusRequester, onChoose
     val listState = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (selectedIndex - 3).coerceAtLeast(0))
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = Telly.spacing.listFocusPadding, end = Telly.spacing.listFocusPadding, bottom = 48.dp),
+        contentPadding = PaddingValues(start = Telly.spacing.listFocusPadding, end = Telly.spacing.listFocusPadding, top = Telly.spacing.listFocusPadding, bottom = 48.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
         itemsIndexed(item.options, key = { _, o -> o.first }) { i, (id, label) ->
@@ -576,3 +608,5 @@ private fun ReorderPage(groupId: Long, browseVm: TvBrowseViewModel, entry: Focus
         }
     }
 }
+
+private const val SECTION_FOLLOW_WINDOW_MS = 700L

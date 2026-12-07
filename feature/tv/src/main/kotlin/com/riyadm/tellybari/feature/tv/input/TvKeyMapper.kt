@@ -208,9 +208,10 @@ class TvKeyMapper {
     private fun mapOverlay(key: RemoteKey, layer: PlayerLayer, s: AppSettings): TvKeyAction {
         val code = key.code
         val down = key.phase == KeyPhase.DOWN
-        // D-pad and OK belong to the overlay. Anything that bubbles up to the player (end of a list, a single row
-        // of buttons) is swallowed so it can never zap or reach a hidden element.
-        if (code in TvKeys.DPAD || code in TvKeys.OK) return TvKeyAction.Consumed
+        // D-pad and OK belong to the overlay: they reach the player only on their way to Compose's own focus
+        // navigation (which runs after key handlers), so they must not be consumed here — and they never zap.
+        // Overlays keep focus inside themselves (focus groups that refuse to exit), so nothing escapes.
+        if (code in TvKeys.DPAD || code in TvKeys.OK) return TvKeyAction.NotHandled
         if (code in TvKeys.CHANNEL_UP || code in TvKeys.CHANNEL_DOWN) {
             if (layer == PlayerLayer.SIDEBAR) return TvKeyAction.NotHandled // the list pages with them
             if (!down) return TvKeyAction.Consumed

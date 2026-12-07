@@ -320,6 +320,15 @@ private fun GuideBody(
         }
     }
 
+    // Back from the details dialog: the grid takes focus again (after the dialog has left composition).
+    LaunchedEffect(details == null) {
+        if (details != null) return@LaunchedEffect
+        repeat(4) {
+            awaitFrame()
+            if (gridFocus.tryRequestFocus()) return@LaunchedEffect
+        }
+    }
+
     details?.let { (ch, p) ->
         ProgramDetailsDialog(
             channel = ch,
@@ -332,10 +341,7 @@ private fun GuideBody(
                 details = null
                 onTune(ch)
             },
-            onDismiss = {
-                details = null
-                gridFocus.tryRequestFocus()
-            },
+            onDismiss = { details = null },
             context = context,
         )
     }

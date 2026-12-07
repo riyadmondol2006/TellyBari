@@ -54,7 +54,6 @@ import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.languageLabel
 import com.riyadm.tellybari.feature.tv.components.FocusOnShow
 import com.riyadm.tellybari.feature.tv.components.containFocus
-import kotlin.math.ceil
 
 /** Sleep timer choices in minutes (0 = off). */
 val SleepTimerChoices = listOf(0, 15, 30, 45, 60, 90, 120)
@@ -99,13 +98,15 @@ fun QuickActionsPanel(
     onFocusedItem: (String) -> Unit,
     callbacks: QuickActionsCallbacks,
     modifier: Modifier = Modifier,
+    /** Changes when focus must be put back on the remembered row (e.g. a dialog opened from here closed). */
+    refocusToken: Any? = Unit,
 ) {
     val c = Telly.colors
     var page by remember { mutableStateOf(QuickPage.ROOT) }
     var rootFocusKey by remember { mutableStateOf(initialItem ?: ITEM_FAVORITE) }
     BackHandler(enabled = page != QuickPage.ROOT) { page = QuickPage.ROOT }
 
-    val width = (screenWidth * 0.36f).coerceIn(340.dp, 460.dp)
+    val width = (screenWidth * 0.4f).coerceIn(360.dp, 480.dp)
     val title = stringResource(R.string.quick_actions_title)
     Row(modifier.fillMaxHeight()) {
         VideoScrim(ScrimEdge.End, Modifier.width(48.dp).fillMaxHeight())
@@ -115,11 +116,11 @@ fun QuickActionsPanel(
                 .fillMaxHeight()
                 .background(c.scrimStrong)
                 .semantics { paneTitle = title }
-                .padding(start = Telly.spacing.lg, end = Telly.spacing.tvSafeHorizontal, top = Telly.spacing.tvSafeVertical)
+                .padding(start = Telly.spacing.lg, end = Telly.spacing.xxl, top = Telly.spacing.tvSafeVertical)
                 .containFocus(),
         ) {
             when (page) {
-                QuickPage.ROOT -> RootPage(data, rootFocusKey, callbacks, onOpen = { key, p ->
+                QuickPage.ROOT -> RootPage(data, rootFocusKey, callbacks, refocusToken, onOpen = { key, p ->
                     rootFocusKey = key
                     page = p
                 }, onFocused = {
@@ -196,8 +197,9 @@ private data class QuickItem(
 @Composable
 private fun sleepSummary(data: QuickActionsData): String {
     val ends = data.sleepEndsAt ?: return stringResource(R.string.sleep_off)
-    val minutes = ceil((ends - data.nowMillis).coerceAtLeast(0) / 60_000.0).toInt()
-    return stringResource(R.string.sleep_remaining, minutes)
+    // Rounded to the nearest minute: the clock ticks every few seconds, so ceil() would over-count by one.
+    val minutes = ((ends - data.nowMillis).coerceAtLeast(0) + 30_000L) / 60_000L
+    return stringResource(R.string.sleep_remaining, minutes.toInt())
 }
 
 @Composable
@@ -211,6 +213,7 @@ private fun RootPage(
     data: QuickActionsData,
     focusKey: String,
     cb: QuickActionsCallbacks,
+    refocusToken: Any?,
     onOpen: (String, QuickPage) -> Unit,
     onFocused: (String) -> Unit,
 ) {
@@ -286,7 +289,7 @@ private fun RootPage(
             )
         }
     }
-    FocusOnShow(requester)
+    FocusOnShow(requester, refocusToken)
 }
 
 private data class Choice(val id: String?, val label: String, val selected: Boolean)
