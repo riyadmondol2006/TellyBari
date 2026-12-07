@@ -29,4 +29,10 @@ TellyBari cannot prevent that and does not hide it.
 ## Permissions
 - `INTERNET`, `ACCESS_NETWORK_STATE` — download lists and streams, notice when the connection returns.
 - `POST_NOTIFICATIONS` — only for program reminders you set; asked the first time you set one.
+- `WAKE_LOCK` — keeps Wi-Fi/CPU awake only while a stream is playing (and for scheduled refresh work).
+
+## Backup files
+A backup file contains your favorites, settings, the addresses of channel lists and guides you added (which may
+include provider credentials) and the salted hash of your parental PIN. Keep it private. On TVs without a file
+picker, TellyBari saves it to the device's public Downloads folder.
 - No location, contacts, camera, microphone, storage or phone permissions.

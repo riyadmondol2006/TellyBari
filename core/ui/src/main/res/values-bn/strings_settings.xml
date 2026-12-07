@@ -163,12 +163,13 @@
     <string name="settings_backup">প্রিয় চ্যানেল ও সেটিংসের ব্যাকআপ নিন</string>
     <string name="settings_restore">ব্যাকআপ থেকে ফিরিয়ে আনুন</string>
     <string name="settings_backup_done">ব্যাকআপ সংরক্ষিত হয়েছে</string>
+    <string name="settings_backup_private_note">ব্যাকআপে আপনার চ্যানেল তালিকার ঠিকানা থাকে। ফাইলটি গোপন রাখুন।</string>
     <string name="settings_restore_done">ব্যাকআপ ফিরিয়ে আনা হয়েছে</string>
     <string name="settings_restore_failed">এটি TellyBari-র সঠিক ব্যাকআপ ফাইল নয়। কিছুই বদলানো হয়নি।</string>
     <string name="settings_clear_cache">ছবির ক্যাশ মুছুন</string>
     <string name="settings_cache_cleared">ছবির ক্যাশ মোছা হয়েছে</string>
     <string name="settings_restore_defaults">আগের অবস্থায় ফেরান</string>
-    <string name="settings_restore_defaults_confirm">সব সেটিংস আগের অবস্থায় ফিরিয়ে নেবেন? প্রিয় চ্যানেল ও চ্যানেল তালিকা থেকে যাবে।</string>
+    <string name="settings_restore_defaults_confirm">সব সেটিংস আগের অবস্থায় ফিরিয়ে নেবেন? প্রিয় চ্যানেল, চ্যানেল তালিকা ও অভিভাবক নিয়ন্ত্রণ থেকে যাবে।</string>
     <string name="settings_restore_defaults_done">সেটিংস আগের অবস্থায় ফেরানো হয়েছে</string>
 
     <string name="about_version">সংস্করণ %1$s</string>

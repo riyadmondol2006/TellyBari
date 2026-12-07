@@ -126,6 +126,25 @@ class EpgRepositoryTest {
         assertEquals(before, env.db.programDao().count())
     }
 
+    /** Regression test for review finding L3: a guide cut off mid-way must not change any stored programme. */
+    @Test
+    fun truncatedGuideDoesNotPartiallyOverwriteStoredProgrammes() = runBlocking {
+        env.server.enqueue(ok(guide))
+        env.epg.refresh()
+        val bbc = env.channels.getChannelByKey("bbcnews.uk@africa")!!
+        val before = env.db.programDao().count()
+        assertEquals("BBC News", env.epg.observeNowNext(bbc.id).first().now!!.title)
+
+        // Same programmes with a changed title, then the connection "drops" before the document ends.
+        val changed = guide.replace(">BBC News<", ">CHANGED<")
+        val truncated = changed.substring(0, changed.lastIndexOf("</programme>") + "</programme>".length)
+        env.server.enqueue(ok(truncated))
+        assertEquals(RefreshFailure.INVALID_CONTENT, (env.epg.refresh(force = true) as RefreshResult.Failed).reason)
+
+        assertEquals(before, env.db.programDao().count())
+        assertEquals("BBC News", env.epg.observeNowNext(bbc.id).first().now!!.title)
+    }
+
     @Test
     fun userSourcesAreValidatedAndDisablingDropsTheirData() = runBlocking {
         assertTrue(env.epg.addSource("file:///sdcard/guide.xml").isFailure)

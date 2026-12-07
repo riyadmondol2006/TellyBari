@@ -136,7 +136,11 @@ class DefaultEpgRepository(
         val programDao = db.programDao()
         var stored = 0
         val matchedChannels = HashSet<Long>()
+        // Programmes are kept in memory and written in one transaction only after the whole document parsed, so a
+        // dropped connection or truncated file never leaves a half-updated guide. Only an unusually large guide
+        // (more than MAX_BUFFERED_PROGRAMMES matches) falls back to writing in batches while parsing.
         val batch = ArrayList<ProgramEntity>(config.batchSize)
+        var streaming = false
         fun flush() {
             if (batch.isEmpty()) return
             val copy = ArrayList(batch)
@@ -177,11 +181,11 @@ class DefaultEpgRepository(
                                 importedAt = runStartedAt,
                             )
                             stored++
-                            if (batch.size >= config.batchSize) flush()
+                            if (!streaming && batch.size >= MAX_BUFFERED_PROGRAMMES) streaming = true
+                            if (streaming && batch.size >= config.batchSize) flush()
                         }
                     },
                 )
-                flush()
                 stats
             }
         } catch (e: XmlPullParserException) {
@@ -209,8 +213,13 @@ class DefaultEpgRepository(
                     sourceDao.markEpgAttempt(source.id, runStartedAt, RefreshFailure.INVALID_CONTENT.name)
                     return RefreshResult.Failed(RefreshFailure.INVALID_CONTENT, "empty guide") to null
                 }
-                // Programmes of this source that were not in this download are gone from the guide.
-                programDao.deleteStaleFromSource(source.id, runStartedAt)
+                // Write everything, then drop programmes of this source that were not in this download, atomically.
+                val rows = ArrayList(batch)
+                batch.clear()
+                db.runInTransaction {
+                    rows.chunked(config.batchSize).forEach { programDao.insertAllBlocking(it) }
+                    programDao.deleteStaleFromSourceBlocking(source.id, runStartedAt)
+                }
                 sourceDao.updateEpg(
                     source.copy(
                         etag = outcome.etag,
@@ -317,5 +326,8 @@ class DefaultEpgRepository(
     private companion object {
         const val MINUTE = 60_000L
         const val CHUNK = 500
+
+        /** ~13k matched programmes today (a few MB); beyond this, write while parsing to bound memory. */
+        const val MAX_BUFFERED_PROGRAMMES = 60_000
     }
 }

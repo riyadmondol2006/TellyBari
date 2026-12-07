@@ -177,12 +177,13 @@
     <string name="settings_backup">Back up favorites and settings</string>
     <string name="settings_restore">Restore from backup</string>
     <string name="settings_backup_done">Backup saved</string>
+    <string name="settings_backup_private_note">The backup includes your channel-list addresses. Keep the file private.</string>
     <string name="settings_restore_done">Backup restored</string>
     <string name="settings_restore_failed">This file is not a valid TellyBari backup. Nothing was changed.</string>
     <string name="settings_clear_cache">Clear image cache</string>
     <string name="settings_cache_cleared">Image cache cleared</string>
     <string name="settings_restore_defaults">Restore default settings</string>
-    <string name="settings_restore_defaults_confirm">Reset all settings to their defaults? Favorites and channels are kept.</string>
+    <string name="settings_restore_defaults_confirm">Reset all settings to their defaults? Favorites, channels and parental controls are kept.</string>
     <string name="settings_restore_defaults_done">Settings restored to defaults</string>
 
     <!-- About -->

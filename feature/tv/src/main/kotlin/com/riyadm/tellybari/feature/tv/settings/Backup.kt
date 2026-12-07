@@ -130,9 +130,11 @@ class BackupController internal constructor(
             result.fold(
                 onSuccess = { savedName ->
                     toast.show(
-                        if (savedName != null) context.getString(R.string.tv_backup_saved_to, savedName)
-                        else context.getString(com.riyadm.tellybari.core.ui.R.string.settings_backup_done),
-                        6_000,
+                        (
+                            if (savedName != null) context.getString(R.string.tv_backup_saved_to, savedName)
+                            else context.getString(com.riyadm.tellybari.core.ui.R.string.settings_backup_done)
+                        ) + "\n" + context.getString(com.riyadm.tellybari.core.ui.R.string.settings_backup_private_note),
+                        9_000,
                     )
                     if (savedName != null) refreshDownloadsBackups()
                 },

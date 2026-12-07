@@ -130,8 +130,9 @@ fun PlayerScreen(
         player.overlay == PlayerOverlay.SIDEBAR -> PlayerLayer.SIDEBAR
         player.overlay == PlayerOverlay.QUICK_ACTIONS -> PlayerLayer.QUICK_ACTIONS
         player.overlay == PlayerOverlay.CONTROLS -> PlayerLayer.CONTROLS
-        failed != null || nothingPlaying -> PlayerLayer.ERROR
+        // Typed digits own OK (commit) and Back (cancel), also on top of the error panel.
         state.numberEntry != null -> PlayerLayer.NUMBER_ENTRY
+        failed != null || nothingPlaying -> PlayerLayer.ERROR
         else -> PlayerLayer.FULLSCREEN
     }
     val currentLayer by rememberUpdatedState(layer)

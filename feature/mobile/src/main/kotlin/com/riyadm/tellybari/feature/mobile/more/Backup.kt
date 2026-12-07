@@ -67,7 +67,14 @@ fun rememberBackupController(settingsVm: SettingsViewModel, showMessage: (String
                     pendingUri = null
                     if (uri != null) {
                         val ok = withContext(Dispatchers.IO) { write(context, uri, e.json) }
-                        showMessage(resources.getString(if (ok) UiR.string.settings_backup_done else R.string.mobile_backup_failed))
+                        showMessage(
+                            if (ok) {
+                                resources.getString(UiR.string.settings_backup_done) + ". " +
+                                    resources.getString(UiR.string.settings_backup_private_note)
+                            } else {
+                                resources.getString(R.string.mobile_backup_failed)
+                            },
+                        )
                     }
                 }
             }

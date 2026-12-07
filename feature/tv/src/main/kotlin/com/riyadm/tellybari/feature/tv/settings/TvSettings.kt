@@ -103,6 +103,8 @@ fun TvSettings(
     var restoreKey by remember { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<SettingsDialogState?>(null) }
     var parentalUnlocked by remember { mutableStateOf(false) }
+    // Unblocking a channel while a PIN is set asks for the PIN first (blocking is a parental control).
+    var pendingUnblock by remember { mutableStateOf<Long?>(null) }
     var rightHasFocus by remember { mutableStateOf(false) }
     var lastRightKey by remember { mutableStateOf<String?>(null) }
     var dialogWasOpen by remember { mutableStateOf(false) }
@@ -256,7 +258,14 @@ fun TvSettings(
                         emptyText = stringResource(R.string.settings_none_blocked),
                         actionLabel = stringResource(R.string.action_unblock_channel),
                         entry = rightEntry,
-                        onAction = { vm.setBlocked(it, false) },
+                        onAction = { id ->
+                            if (settings.parentalPinHash != null && !parentalUnlocked) {
+                                pendingUnblock = id
+                                dialog = SettingsDialogState.Pin(PinFlow.UNLOCK)
+                            } else {
+                                vm.setBlocked(id, false)
+                            }
+                        },
                     )
                     SettingsPage.FavoriteGroups -> {
                         val groups by vm.favoriteGroups.collectAsStateWithLifecycle()
@@ -408,10 +417,15 @@ fun TvSettings(
             vm = vm,
             backup = backup,
             toast = toast,
-            onUnlocked = { parentalUnlocked = true },
+            onUnlocked = {
+                parentalUnlocked = true
+                pendingUnblock?.let { vm.setBlocked(it, false) }
+                pendingUnblock = null
+            },
             onGroupDeleted = { popPage() },
             onDismiss = {
                 // Hand focus back to the row that opened the dialog before the dialog leaves composition.
+                pendingUnblock = null
                 restoreKey = lastRightKey
                 rightGroup.tryRequestFocus()
                 dialog = null

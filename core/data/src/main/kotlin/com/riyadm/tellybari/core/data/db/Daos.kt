@@ -512,6 +512,9 @@ interface ProgramDao {
     @Query("DELETE FROM programs WHERE epg_source_id = :sourceId AND imported_at < :runStartedAt")
     suspend fun deleteStaleFromSource(sourceId: Long, runStartedAt: Long): Int
 
+    @Query("DELETE FROM programs WHERE epg_source_id = :sourceId AND imported_at < :runStartedAt")
+    fun deleteStaleFromSourceBlocking(sourceId: Long, runStartedAt: Long): Int
+
     @Query("DELETE FROM programs WHERE epg_source_id = :sourceId")
     suspend fun deleteForSource(sourceId: Long)
 
