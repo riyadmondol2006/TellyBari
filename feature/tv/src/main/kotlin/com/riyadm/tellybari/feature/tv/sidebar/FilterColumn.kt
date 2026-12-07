@@ -156,13 +156,14 @@ private fun rootEntries(
     val country = (f as? ChannelFilter.Country)?.let { countryLabel(it.code) }
     val language = (f as? ChannelFilter.Language)?.let { languageLabel(it.code) }
     return buildList {
+        // Search first: from anywhere in the channel list it is Left, Up, OK.
+        add(FilterEntry("search", stringResource(R.string.search_hint), TellyIcons.Search, onClick = onSearch))
         add(FilterEntry("all", stringResource(R.string.filter_all_channels), TellyIcons.ChannelList, selected = f == ChannelFilter.All) { onSelect(ChannelFilter.All) })
         addAll(favoriteEntries)
         add(FilterEntry("recent", stringResource(R.string.filter_recent), TellyIcons.History, selected = f == ChannelFilter.Recent) { onSelect(ChannelFilter.Recent) })
         add(FilterEntry("categories", stringResource(R.string.filter_categories), TellyIcons.Category, supporting = category, selected = if (category != null) true else null, opensPage = true) { onPage(FacetPage.CATEGORIES) })
         add(FilterEntry("countries", stringResource(R.string.filter_countries), TellyIcons.Globe, supporting = country, selected = if (country != null) true else null, opensPage = true) { onPage(FacetPage.COUNTRIES) })
         add(FilterEntry("languages", stringResource(R.string.filter_languages), TellyIcons.Language, supporting = language, selected = if (language != null) true else null, opensPage = true) { onPage(FacetPage.LANGUAGES) })
-        add(FilterEntry("search", stringResource(R.string.action_search), TellyIcons.Search, onClick = onSearch))
     }
 }
 

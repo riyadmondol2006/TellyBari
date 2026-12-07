@@ -1,20 +1,27 @@
 package com.riyadm.tellybari.feature.tv.sidebar
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import com.riyadm.tellybari.core.designsystem.theme.TellyBariTheme
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.MotionPreference
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -25,6 +32,7 @@ import org.robolectric.annotation.Config
  * H1 (TV review 2): focus is never left nowhere when rows leave the channel list. Robolectric + Compose focus, at the
  * 1080p TV canvas.
  */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w960dp-h540dp-television-xhdpi")
 class ChannelSidebarFocusTest {
@@ -37,10 +45,12 @@ class ChannelSidebarFocusTest {
     )
 
     private var lineup by mutableStateOf(emptyList<Channel>())
+    private var backDispatcher: OnBackPressedDispatcher? = null
 
     private fun show(initial: List<Channel>, focusId: Long) {
         lineup = initial
         compose.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
             TellyBariTheme(AppSettings(motion = MotionPreference.REDUCED), isTv = true) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
                     ChannelSidebar(
@@ -89,5 +99,21 @@ class ChannelSidebarFocusTest {
         compose.waitForIdle()
 
         compose.onNode(hasText("Third", substring = true) and isFocused()).assertExists()
+    }
+
+    @Test
+    fun backOnAChannelGoesToTheSearchBar_thenBackClosesAndDownReturns() {
+        show(listOf(ch(1, "First"), ch(2, "Second"), ch(3, "Third")), focusId = 2)
+        compose.onNode(hasText("Second", substring = true) and isFocused()).assertExists()
+
+        compose.runOnIdle { backDispatcher!!.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNode(hasText("Search channels") and isFocused()).assertExists()
+        // The sidebar no longer takes Back: the next Back reaches the player, which closes the list.
+        compose.runOnIdle { assertFalse(backDispatcher!!.hasEnabledCallbacks()) }
+
+        compose.onNode(isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        compose.waitForIdle()
+        compose.onNode(hasText("Second", substring = true) and isFocused()).assertExists()
     }
 }

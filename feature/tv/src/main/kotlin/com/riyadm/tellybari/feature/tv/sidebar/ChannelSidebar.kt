@@ -16,13 +16,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -54,7 +59,10 @@ import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
 import com.riyadm.tellybari.core.designsystem.component.FavoriteMark
 import com.riyadm.tellybari.core.designsystem.component.ScrimEdge
+import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
 import com.riyadm.tellybari.core.designsystem.component.TellyIconButton
+import com.riyadm.tellybari.core.designsystem.component.TellySurface
+import com.riyadm.tellybari.core.designsystem.component.TellySurfaceDefaults
 import com.riyadm.tellybari.core.designsystem.component.VideoScrim
 import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
@@ -66,10 +74,12 @@ import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.Program
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.text.filterLabel
+import com.riyadm.tellybari.feature.tv.R as TvR
 import com.riyadm.tellybari.feature.tv.components.KEY_OK
 import com.riyadm.tellybari.feature.tv.components.KeyHint
 import com.riyadm.tellybari.feature.tv.components.KeyHintItem
 import com.riyadm.tellybari.feature.tv.components.TvChannelRow
+import com.riyadm.tellybari.feature.tv.components.backCloseHint
 import com.riyadm.tellybari.feature.tv.components.containFocus
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
 import com.riyadm.tellybari.feature.tv.input.TvKeys
@@ -78,7 +88,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import com.riyadm.tellybari.feature.tv.R as TvR
 
 /** Everything the sidebar shows. Plain data so the panel can be previewed and screenshot-tested with fakes. */
 data class SidebarData(
@@ -102,7 +111,8 @@ data class SidebarData(
  *    slides in when the viewer presses Left in the list and slides away again with Right or Back.
  *
  * Moving focus never changes the channel; OK tunes; long-press OK or the star next to the focused row toggles the
- * favourite. Back closes the filter column first, then the sidebar. A "[◀] Lists" hint at the left edge and a footer
+ * favourite. A "Search channels" bar sits above the list. Back closes the filter column first; on a channel, Back moves
+ * to the search bar, and Back there closes the sidebar. A "[◀] Lists" hint at the left edge and a footer
  * that follows the focused row ("[OK] Hold to add to Favorites" / "… remove from Favorites", or with the star focused
  * "[OK] Remove from Favorites") say how to reach both, so nothing has to be discovered by accident. The footer is
  * hidden while focus is in the Lists column.
@@ -143,6 +153,8 @@ fun ChannelSidebar(
     // The lineup on screen when a filter was chosen: the new one has arrived once this changes.
     var lineupWhenChosen by remember { mutableStateOf<List<Channel>?>(null) }
     val filterFocus = remember { FocusRequester() }
+    val searchFocus = remember { FocusRequester() }
+    var searchBarFocused by remember { mutableStateOf(false) }
     val currentData by rememberUpdatedState(data)
     val scope = rememberCoroutineScope()
     val paneTitle = filterLabel(data.filter)
@@ -212,6 +224,8 @@ fun ChannelSidebar(
 
     BackHandler(enabled = filtersOpen && facetPage != FacetPage.ROOT) { facetPage = FacetPage.ROOT }
     BackHandler(enabled = filtersOpen && facetPage == FacetPage.ROOT && data.lineup.isNotEmpty()) { focusList(lastFocusedId) }
+    // Back on a channel goes to the search bar first; Back there closes the list (the player's own Back handling).
+    BackHandler(enabled = !filtersOpen && !searchBarFocused) { searchFocus.tryRequestFocus() }
 
     // The configured share of the screen (30-40 %), but never so narrow that names cannot be read on small canvases.
     val listWidth = (screenWidth * widthFraction).coerceAtLeast(minOf(MIN_LIST_WIDTH, screenWidth * 0.6f))
@@ -291,6 +305,28 @@ fun ChannelSidebar(
             ) {
                 TellyBariLockup(height = 28.dp, modifier = Modifier.padding(start = Telly.spacing.md, bottom = Telly.spacing.md))
                 ListHeader(data, showListsCue = !filtersOpen)
+                // Always visible, so viewers can see that channels can be searched. Back from any channel (or Up from the
+                // first one, or Left then Search at the top of the Lists column) reaches it; Down goes back to the channel
+                // that was focused; Back again closes the list.
+                SidebarSearchBar(
+                    onClick = onSearch,
+                    modifier = Modifier
+                        .padding(start = Telly.spacing.xs, end = Telly.spacing.lg, bottom = Telly.spacing.xs)
+                        .focusRequester(searchFocus)
+                        .onFocusChanged {
+                            searchBarFocused = it.isFocused
+                            if (it.isFocused) listOwnsFocus = false
+                        }
+                        .onPreviewKeyEvent { e ->
+                            val lineup = currentData.lineup
+                            if (e.type == KeyEventType.KeyDown && e.key.nativeKeyCode == KeyEvent.KEYCODE_DPAD_DOWN && lineup.isNotEmpty()) {
+                                focusList(lastFocusedId?.takeIf { id -> lineup.any { it.id == id } } ?: lineup.first().id)
+                                true
+                            } else {
+                                false
+                            }
+                        },
+                )
                 if (data.lineup.isEmpty()) {
                     Text(
                         text = stringResource(
@@ -307,7 +343,7 @@ fun ChannelSidebar(
                 } else {
                     // What OK does on the focused row: follows the row (add / remove) and is hidden off the list.
                     val focusedChannel = data.lineup.firstOrNull { it.id == lastFocusedId }
-                    val footer = focusedChannel?.takeIf { listHasFocus && !filtersOpen }?.let { ch ->
+                    val footer = if (searchBarFocused) backCloseHint() else focusedChannel?.takeIf { listHasFocus && !filtersOpen }?.let { ch ->
                         if (starFocused) {
                             KeyHint(listOf(KEY_OK), stringResource(if (ch.isFavorite) R.string.action_remove_favorite else R.string.action_add_favorite))
                         } else {
@@ -380,14 +416,15 @@ private fun ListHeader(data: SidebarData, showListsCue: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
     ) {
         // "[◀] Lists": Left opens All / Favorites / Categories / Countries / Languages / Search. A hint, not a button.
-        if (showListsCue) KeyHintItem(KeyHint(listOf("◀"), stringResource(TvR.string.tv_lists)), style = Telly.type.label)
-        // The list's name gets the whole width; the count goes underneath, so neither is cut short.
+        if (showListsCue) KeyHintItem(KeyHint(listOf("◀"), stringResource(TvR.string.tv_lists_and_search)), style = Telly.type.label)
+        // The list's name gets the rest of the width and may take two lines (long country / category names, Bengali);
+        // the count goes underneath, so neither is cut short.
         Column(Modifier.weight(1f)) {
             Text(
                 text = filterLabel(data.filter, groupName),
                 style = Telly.type.title,
                 color = c.textPrimary,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
@@ -396,6 +433,31 @@ private fun ListHeader(data: SidebarData, showListsCue: Boolean) {
                 color = c.textSecondary,
                 maxLines = 1,
             )
+        }
+    }
+}
+
+/** A search field look-alike: OK opens channel search with the keyboard ready. */
+@Composable
+private fun SidebarSearchBar(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val label = stringResource(R.string.search_hint)
+    TellySurface(
+        onClick = onClick,
+        modifier = modifier.fillMaxWidth(),
+        variant = TellyFocusVariant.Row,
+        shape = CircleShape,
+        colors = TellySurfaceDefaults.cardColors(),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+        ) {
+            Icon(TellyIcons.Search, contentDescription = null, modifier = Modifier.size(26.dp))
+            Text(text = label, style = Telly.type.body, color = LocalContentColor.current, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }

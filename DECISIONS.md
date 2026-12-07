@@ -167,3 +167,11 @@ The update popup is read by elderly viewers, often in Bengali, so it must not sh
 popup's notes only from `Release-note:` and `Release-note-bn:` commit trailers (plain sentences, see CONTRIBUTING.md);
 the app shows the Bengali notes when it runs in Bengali and hides "What's new" when a release has none. The GitHub
 release page keeps the full commit list for everyone else.
+
+### D30 — A search bar in the TV channel list; Back reaches it first (2026-12-07, owner request)
+The owner found no search in the TV channel list: it was the last entry of the Lists column. The list now shows a
+"Search channels" bar above the rows, Search is the first entry of the Lists column, and the cue reads "Lists and
+search". Back on a channel moves focus to the search bar and Back there closes the list (the owner's choice), so search
+is one key away from anywhere in an 11k-row list. *Trade-off:* closing the list from a channel takes two Back presses
+instead of one; the footer shows "[Back] Close" on the search bar so the second press is expected.
+
