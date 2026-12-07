@@ -36,8 +36,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
 import com.riyadm.tellybari.core.designsystem.brand.TellyBariLogo
-import com.riyadm.tellybari.core.designsystem.component.ErrorPanel
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonSize
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
 import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
@@ -45,6 +43,8 @@ import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.watch.StartupState
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.MobileErrorPanel
 
 /**
  * Full-screen branded start-up states. Never an endless spinner: every waiting state shows what is happening and
@@ -81,7 +81,7 @@ fun StartupScreen(
                 message = stringResource(UiR.string.startup_finding_channel_progress, startup.attempt, startup.total),
                 progress = null,
                 action = {
-                    TellyButton(
+                    MobileButton(
                         text = stringResource(UiR.string.action_cancel),
                         onClick = onCancelSearch,
                         style = TellyButtonStyle.Secondary,
@@ -90,20 +90,20 @@ fun StartupScreen(
                     )
                 },
             )
-            StartupState.NoInternet -> ErrorPanel(
+            StartupState.NoInternet -> MobileErrorPanel(
                 title = stringResource(UiR.string.startup_no_internet_title),
                 message = stringResource(UiR.string.startup_no_internet_message),
                 primaryActionLabel = stringResource(UiR.string.action_retry),
                 onPrimaryAction = onRetry,
                 icon = TellyIcons.WifiOff,
             )
-            StartupState.LoadFailed -> ErrorPanel(
+            StartupState.LoadFailed -> MobileErrorPanel(
                 title = stringResource(UiR.string.startup_load_failed_title),
                 message = stringResource(UiR.string.startup_load_failed_message),
                 primaryActionLabel = stringResource(UiR.string.action_retry),
                 onPrimaryAction = onRetry,
             )
-            StartupState.NoWorkingChannel -> ErrorPanel(
+            StartupState.NoWorkingChannel -> MobileErrorPanel(
                 title = stringResource(UiR.string.startup_no_working_channel_title),
                 message = stringResource(UiR.string.startup_no_working_channel_message),
                 primaryActionLabel = stringResource(UiR.string.action_retry),

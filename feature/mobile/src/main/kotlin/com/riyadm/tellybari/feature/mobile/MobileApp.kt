@@ -63,6 +63,7 @@ import com.riyadm.tellybari.feature.mobile.app.MobileBottomBar
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.app.MobileRail
 import com.riyadm.tellybari.feature.mobile.app.MoreRoute
+import com.riyadm.tellybari.feature.mobile.app.NAV_LABEL_MAX_FONT_SCALE
 import com.riyadm.tellybari.feature.mobile.app.OrientationLock
 import com.riyadm.tellybari.feature.mobile.app.StartupScreen
 import com.riyadm.tellybari.feature.mobile.app.rememberMobileAppState
@@ -191,7 +192,9 @@ fun MobileApp() {
             )
             val type = Telly.type
             val fontScale = density.fontScale
-            val bottomBarHeight = max(80f, 64f + type.label.lineHeight.value * fontScale)
+            // Room for the navigation labels: one line, two at large text sizes (two-word labels may wrap).
+            val navLabelLines = if (fontScale * type.body.fontSize.value / 15f >= 1.3f) 2 else 1
+            val bottomBarHeight = max(80f, 60f + navLabelLines * type.label.lineHeight.value * minOf(fontScale, NAV_LABEL_MAX_FONT_SCALE))
             val miniBarHeight = max(72f, 28f + (type.rowTitle.lineHeight.value + type.caption.lineHeight.value) * fontScale)
             val g = remember(w, h, insets, app.tab, fullscreen, hasChannel, bottomBarHeight, miniBarHeight) {
                 MobileGeometry.compute(

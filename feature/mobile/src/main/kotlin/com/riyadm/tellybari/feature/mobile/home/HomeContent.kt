@@ -30,7 +30,6 @@ import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogoPlate
 import com.riyadm.tellybari.core.designsystem.component.ChannelNumberBadge
 import com.riyadm.tellybari.core.designsystem.component.SectionHeader
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyCard
 import com.riyadm.tellybari.core.designsystem.component.TellyFilterChip
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
@@ -50,6 +49,7 @@ import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.channels.FacetKind
 import com.riyadm.tellybari.feature.mobile.channels.FacetPickerSheet
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.layout.MobileTab
 
 private const val CHIP_PREVIEW = 12
@@ -199,7 +199,7 @@ private fun ContinueCard(channel: Channel, onWatch: () -> Unit) {
                 ChannelNumberBadge(channel.number, emphasized = true)
                 Text(channel.name, style = Telly.type.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            TellyButton(text = stringResource(UiR.string.action_watch), onClick = onWatch, icon = TellyIcons.Play)
+            MobileButton(text = stringResource(UiR.string.action_watch), onClick = onWatch, icon = TellyIcons.Play)
         }
     }
 }

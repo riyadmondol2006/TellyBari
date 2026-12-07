@@ -3,7 +3,6 @@ package com.riyadm.tellybari.feature.mobile.common
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,7 +14,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -26,6 +27,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -226,6 +228,66 @@ fun MobileListItem(
                         .background(contentAwareAccent(Telly.colors.accentBright), CircleShape),
                 )
             }
+        }
+    }
+}
+
+/**
+ * Full error state for phones: icon, plain-language title and message, a large primary action and an optional
+ * secondary one, stacked full width. Same look as the design system's ErrorPanel, but the buttons grow with the
+ * text (large system fonts never clip their labels).
+ */
+@Composable
+fun MobileErrorPanel(
+    title: String,
+    message: String,
+    primaryActionLabel: String,
+    onPrimaryAction: () -> Unit,
+    modifier: Modifier = Modifier,
+    icon: ImageVector = TellyIcons.Warning,
+    secondaryActionLabel: String? = null,
+    onSecondaryAction: (() -> Unit)? = null,
+) {
+    val c = Telly.colors
+    Column(
+        modifier = modifier
+            .widthIn(max = 480.dp)
+            .padding(Telly.spacing.xl),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
+    ) {
+        Box(
+            Modifier
+                .size(72.dp)
+                .background(c.surfaceRaised, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = null, tint = c.warning, modifier = Modifier.size(36.dp))
+        }
+        Text(
+            text = title,
+            style = Telly.type.headline,
+            color = c.textPrimary,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(text = message, style = Telly.type.body, color = c.textSecondary, textAlign = TextAlign.Center)
+        MobileButton(
+            text = primaryActionLabel,
+            onClick = onPrimaryAction,
+            size = TellyButtonSize.Large,
+            modifier = Modifier
+                .padding(top = Telly.spacing.md)
+                .fillMaxWidth(),
+        )
+        if (secondaryActionLabel != null && onSecondaryAction != null) {
+            MobileButton(
+                text = secondaryActionLabel,
+                onClick = onSecondaryAction,
+                style = TellyButtonStyle.Secondary,
+                size = TellyButtonSize.Large,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }

@@ -22,7 +22,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.AppLanguage
@@ -54,6 +53,7 @@ import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.app.MoreRoute
 import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ConfirmDialog
+import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import com.riyadm.tellybari.feature.mobile.common.PinDialog
 import com.riyadm.tellybari.feature.mobile.common.SearchField
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
@@ -206,7 +206,7 @@ private fun StartupChannelPicker(favoritesOnly: Boolean, onPick: (Channel) -> Un
         if (favoritesOnly && favorites.isEmpty()) SettingsNote(stringResource(R.string.mobile_favorites_empty))
         LazyColumn(Modifier.heightIn(max = sheetListMaxHeight())) {
             items(list, key = { it.id }) { ch ->
-                TellyListItem(
+                MobileListItem(
                     headline = ch.name,
                     supporting = ch.number.toString(),
                     onClick = {
@@ -732,7 +732,7 @@ fun ParentalSettings(s: SettingsContext) {
             LazyColumn(Modifier.heightIn(max = sheetListMaxHeight())) {
                 items(categories, key = { it.id }) { facet ->
                     val checked = facet.id in locked
-                    TellyListItem(
+                    MobileListItem(
                         headline = categoryLabel(facet.id),
                         onClick = {
                             s.update {

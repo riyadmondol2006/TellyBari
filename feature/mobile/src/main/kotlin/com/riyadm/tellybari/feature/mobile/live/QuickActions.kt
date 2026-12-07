@@ -31,10 +31,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
 import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
-import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.component.TellyMobileSurface
 import com.riyadm.tellybari.core.designsystem.component.contentAwareAccent
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
@@ -51,11 +49,13 @@ import com.riyadm.tellybari.core.ui.text.currentLocale
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.QuickSheet
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
-import com.riyadm.tellybari.feature.mobile.common.textScale
 import com.riyadm.tellybari.feature.mobile.common.guideZone
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.sheetListMaxHeight
+import com.riyadm.tellybari.feature.mobile.common.textScale
 import com.riyadm.tellybari.feature.mobile.player.diagnosticsLines
 import com.riyadm.tellybari.feature.mobile.player.sleepMinutesLeft
 
@@ -236,7 +236,7 @@ private fun OptionsSheet(vm: WatchViewModel, onDismiss: () -> Unit, onOpen: (Qui
 
 @Composable
 fun OptionRow(icon: ImageVector, label: String, supporting: String? = null, onClick: () -> Unit) {
-    TellyListItem(
+    MobileListItem(
         headline = label,
         supporting = supporting,
         onClick = onClick,
@@ -259,7 +259,7 @@ private fun GuideNowSheet(vm: WatchViewModel, onDismiss: () -> Unit, onOpenGuide
             verticalArrangement = Arrangement.spacedBy(Telly.spacing.md),
         ) {
             NowNextDetails(nowNext, settings.guideZone(), settings.epgEnabled)
-            TellyButton(
+            MobileButton(
                 text = stringResource(R.string.mobile_full_guide),
                 icon = TellyIcons.Guide,
                 onClick = onOpenGuideTab,
@@ -321,7 +321,7 @@ private fun TracksSheet(vm: WatchViewModel, audio: Boolean, onDismiss: () -> Uni
                 )
             }
             if (audio && list.size > 1) {
-                TellyListItem(
+                MobileListItem(
                     headline = stringResource(UiR.string.track_auto),
                     selected = list.none { it.isSelected },
                     onClick = {
@@ -331,7 +331,7 @@ private fun TracksSheet(vm: WatchViewModel, audio: Boolean, onDismiss: () -> Uni
                 )
             }
             if (!audio && list.isNotEmpty()) {
-                TellyListItem(
+                MobileListItem(
                     headline = stringResource(UiR.string.track_off),
                     selected = tracks.subtitlesOff,
                     onClick = {
@@ -342,7 +342,7 @@ private fun TracksSheet(vm: WatchViewModel, audio: Boolean, onDismiss: () -> Uni
             }
             if (!empty) {
                 list.forEachIndexed { i, t ->
-                    TellyListItem(
+                    MobileListItem(
                         headline = trackLabel(t, i, locale),
                         selected = t.isSelected && !(!audio && tracks.subtitlesOff),
                         onClick = {
@@ -373,7 +373,7 @@ private fun PictureSheet(vm: WatchViewModel, onDismiss: () -> Unit) {
     TellySheet(onDismiss = onDismiss, title = stringResource(UiR.string.quick_aspect)) {
         Column(Modifier.padding(start = Telly.spacing.sm, end = Telly.spacing.sm, bottom = Telly.spacing.lg)) {
             for (mode in AspectMode.entries) {
-                TellyListItem(
+                MobileListItem(
                     headline = stringResource(Labels.aspectRes(mode)),
                     supporting = stringResource(aspectHint(mode)),
                     selected = settings.aspectMode == mode,
@@ -410,7 +410,7 @@ private fun SleepSheet(vm: WatchViewModel, onDismiss: () -> Unit) {
                 .padding(start = Telly.spacing.sm, end = Telly.spacing.sm, bottom = Telly.spacing.lg),
         ) {
             for (minutes in SleepChoices) {
-                TellyListItem(
+                MobileListItem(
                     headline = if (minutes == 0) {
                         stringResource(UiR.string.sleep_off)
                     } else {
@@ -486,7 +486,7 @@ private fun DiagnosticsSheet(vm: WatchViewModel, onDismiss: () -> Unit, onOpenPa
             verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
         ) {
             for ((label, value) in diagnosticsLines(d)) InfoLine(label, value)
-            TellyButton(
+            MobileButton(
                 text = stringResource(UiR.string.diag_log),
                 onClick = onOpenPage,
                 style = TellyButtonStyle.Secondary,

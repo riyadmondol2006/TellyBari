@@ -45,7 +45,6 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.ui.R as UiR
@@ -87,7 +86,7 @@ fun TellySheet(
                     text = title,
                     style = Telly.type.title,
                     color = c.textPrimary,
-                    maxLines = 2,
+                    maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
@@ -176,7 +175,7 @@ fun <T> ChoiceList(
             ),
         ) {
             items(shown, key = { it.value.toString() + "|" + it.label }) { choice ->
-                TellyListItem(
+                MobileListItem(
                     headline = choice.label,
                     supporting = choice.supporting,
                     selected = choice.value == selected,

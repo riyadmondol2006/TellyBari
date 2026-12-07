@@ -31,9 +31,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
 import com.riyadm.tellybari.core.designsystem.component.ChannelNumberBadge
-import com.riyadm.tellybari.core.designsystem.component.TellyButton
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
-import com.riyadm.tellybari.core.designsystem.component.TellyListItem
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
@@ -44,6 +42,8 @@ import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.channels.channelCountText
 import com.riyadm.tellybari.feature.mobile.common.ConfirmDialog
+import com.riyadm.tellybari.feature.mobile.common.MobileButton
+import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import com.riyadm.tellybari.feature.mobile.common.PinDialog
 import com.riyadm.tellybari.feature.mobile.common.TextInputDialog
 import com.riyadm.tellybari.feature.mobile.common.redactUrl
@@ -95,7 +95,7 @@ fun BlockedChannelsPage(s: SettingsContext) {
 
 @Composable
 private fun ManagedChannelRow(channel: Channel, action: String, icon: ImageVector, onAction: () -> Unit) {
-    TellyListItem(
+    MobileListItem(
         headline = channel.name,
         onClick = onAction,
         leading = {
@@ -134,7 +134,7 @@ fun PlaylistsPage(s: SettingsContext) {
                 onRemove = if (src.isBuiltIn || src.id == PlaylistSource.DEFAULT_ID) null else { { removing = src.id } },
             )
         }
-        TellyButton(
+        MobileButton(
             text = stringResource(UiR.string.settings_add_playlist),
             icon = TellyIcons.Plus,
             style = TellyButtonStyle.Secondary,
@@ -190,7 +190,7 @@ fun EpgSourcesPage(s: SettingsContext) {
                 onRemove = { removing = src.id },
             )
         }
-        TellyButton(
+        MobileButton(
             text = stringResource(UiR.string.settings_add_epg),
             icon = TellyIcons.Plus,
             style = TellyButtonStyle.Secondary,
@@ -233,7 +233,7 @@ private fun SourceRow(
 ) {
     val on = stringResource(UiR.string.settings_on)
     val off = stringResource(UiR.string.settings_off)
-    TellyListItem(
+    MobileListItem(
         headline = title,
         supporting = listOfNotNull(url?.let { redactUrl(it) }, detail).joinToString(" · ").ifEmpty { null },
         onClick = { onToggle(!enabled) },
