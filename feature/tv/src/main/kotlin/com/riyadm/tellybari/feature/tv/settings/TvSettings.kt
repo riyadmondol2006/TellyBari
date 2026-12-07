@@ -4,6 +4,8 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -120,6 +123,11 @@ fun TvSettings(
     var screenHasFocus by remember { mutableStateOf(false) }
     var screenHadFocus by remember { mutableStateOf(false) }
     var rightWasFocused by remember { mutableStateOf(false) }
+    // When the viewer last pressed a D-pad direction, and when code last meant to focus the sections (Back / Left /
+    // opening the screen). A section that takes focus at any other moment got it from Compose because the focused row
+    // on the right disappeared (a source deleted, PIN rows replaced): focus goes back to the right pane instead.
+    var lastDirectionKeyAt by remember { mutableLongStateOf(0L) }
+    var sectionsIntentAt by remember { mutableLongStateOf(0L) }
 
     LaunchedEffect(Unit) { backup.refreshDownloadsBackups() }
 
@@ -130,6 +138,8 @@ fun TvSettings(
      * it in the middle rather than jumping it to the top, so the list does not seem to move under the viewer.
      */
     fun focusSections() {
+        sectionsIntentAt = SystemClock.uptimeMillis()
+        rightWasFocused = false
         if (sectionFocus[section]?.tryRequestFocus() == true) return
         scope.launch {
             sectionsState.scrollToItem((sections.indexOf(section) - 2).coerceAtLeast(0))
@@ -181,17 +191,34 @@ fun TvSettings(
                 .onFocusChanged {
                     screenHasFocus = it.hasFocus
                     if (it.hasFocus) screenHadFocus = true
+                }
+                .onPreviewKeyEvent { e ->
+                    if (e.type == KeyEventType.KeyDown && e.key.nativeKeyCode in DpadDirectionCodes) lastDirectionKeyAt = SystemClock.uptimeMillis()
+                    false
                 },
             horizontalArrangement = Arrangement.spacedBy(Telly.spacing.xl),
         ) {
-            // Left: sections.
+            // Left: sections. The list scrolls to follow focus only while the viewer moves with Up/Down: when a sub-page
+            // or dialog replaces the focused row, Compose briefly parks focus on a section, and following that made the
+            // list jump between sub-pages.
+            val defaultSpec = LocalBringIntoViewSpec.current
+            val sectionSpec = remember(defaultSpec) {
+                object : BringIntoViewSpec {
+                    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+                        if (SystemClock.uptimeMillis() - lastSectionKeyAt < SECTION_FOLLOW_WINDOW_MS) {
+                            defaultSpec.calculateScrollDistance(offset, size, containerSize)
+                        } else {
+                            0f
+                        }
+                }
+            }
+            CompositionLocalProvider(LocalBringIntoViewSpec provides sectionSpec) {
             LazyColumn(
                 state = sectionsState,
                 contentPadding = PaddingValues(Telly.spacing.listFocusPadding),
                 modifier = Modifier
                     .width(320.dp)
                     .fillMaxHeight()
-                    .onFocusChanged { if (it.hasFocus) rightWasFocused = false }
                     .onPreviewKeyEvent { e ->
                         val code = e.key.nativeKeyCode
                         if (e.type == KeyEventType.KeyDown && (code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN)) {
@@ -209,8 +236,19 @@ fun TvSettings(
                         modifier = Modifier
                             .focusRequester(sectionFocus.getValue(s))
                             .onFocusChanged {
-                                val byViewer = SystemClock.uptimeMillis() - lastSectionKeyAt < SECTION_FOLLOW_WINDOW_MS
-                                if (it.isFocused && s != section && byViewer) {
+                                if (!it.isFocused) return@onFocusChanged
+                                val now = SystemClock.uptimeMillis()
+                                val intended = now - lastDirectionKeyAt < SECTION_FOLLOW_WINDOW_MS || now - sectionsIntentAt < SECTIONS_INTENT_MS
+                                if (!intended && rightWasFocused && dialog == null) {
+                                    scope.launch {
+                                        awaitFrame()
+                                        if (!rightEntry.tryRequestFocus()) rightGroup.tryRequestFocus()
+                                    }
+                                    return@onFocusChanged
+                                }
+                                if (intended) rightWasFocused = false
+                                val byViewer = now - lastSectionKeyAt < SECTION_FOLLOW_WINDOW_MS
+                                if (s != section && byViewer) {
                                     sectionName = s.name
                                     pages.clear()
                                     returnKeys.clear()
@@ -218,6 +256,7 @@ fun TvSettings(
                             },
                     )
                 }
+            }
             }
             // Right: the section or a sub-page.
             Column(
@@ -423,8 +462,11 @@ fun TvSettings(
         }
     }
 
-    // Start with the selected section focused.
+    // Start with the selected section focused (brought into view first: the list only follows focus for Up/Down).
     LaunchedEffect(Unit) {
+        sectionsIntentAt = SystemClock.uptimeMillis()
+        val index = sections.indexOf(section)
+        if (sectionsState.layoutInfo.visibleItemsInfo.none { it.index == index }) sectionsState.scrollToItem((index - 2).coerceAtLeast(0))
         repeat(8) {
             awaitFrame()
             if (sectionFocus.getValue(section).tryRequestFocus()) return@LaunchedEffect
@@ -447,6 +489,7 @@ fun TvSettings(
         repeat(8) {
             awaitFrame()
             if (screenHasFocus) return@LaunchedEffect
+            sectionsIntentAt = SystemClock.uptimeMillis() // a fallback onto the sections is deliberate here
             val ok = if (rightWasFocused) {
                 rightEntry.tryRequestFocus() || sectionFocus.getValue(section).tryRequestFocus()
             } else {
@@ -711,6 +754,8 @@ private fun ReorderPage(groupId: Long, browseVm: TvBrowseViewModel, entry: Focus
 }
 
 private const val SECTION_FOLLOW_WINDOW_MS = 700L
+private const val SECTIONS_INTENT_MS = 1_500L
+private val DpadDirectionCodes = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
 
 /** Setting summaries wrap rather than being cut short at the larger TV caption size. */
 private const val SUMMARY_LINES = 3
@@ -741,3 +786,4 @@ private fun epgStatus(e: com.riyadm.tellybari.core.model.EpgSource, refresh: Ref
         else -> stringResource(R.string.settings_refresh_never)
     }
 }
+

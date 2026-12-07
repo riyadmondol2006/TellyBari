@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
@@ -70,6 +71,12 @@ fun TvTextField(
     startEditing: Boolean = false,
     /** Where D-pad Down goes from the field (e.g. a dialog's Save button), instead of the nearest thing below. */
     downTarget: FocusRequester? = null,
+    /**
+     * Fixed text shown in front of the value, at rest and while typing (e.g. "https://"). It is not part of the value,
+     * so typing can never duplicate or delete it; [showPrefix] hides it when the value brings its own.
+     */
+    prefix: String? = null,
+    showPrefix: (String) -> Boolean = { true },
 ) {
     val c = Telly.colors
     val outer = focusRequester ?: remember { FocusRequester() }
@@ -123,8 +130,9 @@ fun TvTextField(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
                 ) {
+                    val shownPrefix = prefix?.takeIf { showPrefix(value) }.orEmpty()
                     Text(
-                        text = value.ifEmpty { placeholder.orEmpty() },
+                        text = if (value.isEmpty() && shownPrefix.isEmpty()) placeholder.orEmpty() else shownPrefix + value,
                         style = Telly.type.body,
                         color = if (value.isEmpty()) secondaryContentColor() else LocalContentColor.current,
                         maxLines = 1,
@@ -150,6 +158,18 @@ fun TvTextField(
                     textStyle = Telly.type.body.copy(color = c.onSurfaceFocused),
                     cursorBrush = SolidColor(c.focus),
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false),
+                    decorator = if (prefix == null) {
+                        null
+                    } else {
+                        TextFieldDecorator { inner ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (showPrefix(textState.text.toString())) {
+                                    Text(text = prefix, style = Telly.type.body, color = c.onSurfaceFocused.copy(alpha = 0.72f))
+                                }
+                                Box(Modifier.weight(1f)) { inner() }
+                            }
+                        }
+                    },
                     onKeyboardAction = {
                         // Submit after the field has handed focus back, so onSubmit may move focus elsewhere.
                         pendingSubmit = true

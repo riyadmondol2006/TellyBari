@@ -187,8 +187,8 @@ private enum class PinStep { VERIFY, NEW, CONFIRM }
 @Composable
 private fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewModel, onDone: () -> Unit) {
     var name by remember { mutableStateOf(state.initial) }
-    // Pre-filled, so the scheme is visible while typing and a viewer only types the rest of the address.
-    var url by remember { mutableStateOf(URL_PREFIX) }
+    // Only what the viewer types; "https://" is shown in front of it by the field and added on Save when missing.
+    var url by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<Int?>(null) }
     val title = stringResource(
         when (state.kind) {
@@ -231,12 +231,14 @@ private fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewMod
             TvTextField(
                 value = url,
                 onValueChange = {
-                    url = withoutRepeatedScheme(it).take(MAX_URL)
+                    // Never rewritten while typing (that races the keyboard); cleaned up on Save.
+                    url = it.take(MAX_URL)
                     error = null
                 },
                 label = stringResource(R.string.settings_playlist_url),
-                placeholder = URL_PREFIX,
                 keyboardType = KeyboardType.Uri,
+                prefix = URL_PREFIX,
+                showPrefix = { typed -> SCHEMES.none { s -> typed.trimStart().startsWith(s, ignoreCase = true) } },
                 focusRequester = if (wantsName) null else firstField,
                 // Down from the address goes straight to Save.
                 downTarget = saveButton,
@@ -257,7 +259,7 @@ private const val MAX_NAME = 60
 private const val MAX_URL = 2048
 private const val URL_PREFIX = "https://"
 
-/** "https://https://x" or "https://http://x" (typed or pasted after the pre-filled scheme) keeps only the typed one. */
+/** "https://https://x" or "https://http://x" (a scheme typed twice) keeps only the last one. */
 internal fun withoutRepeatedScheme(raw: String): String {
     var u = raw.trimStart()
     while (true) {

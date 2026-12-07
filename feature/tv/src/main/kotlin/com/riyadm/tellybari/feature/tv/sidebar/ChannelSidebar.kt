@@ -123,6 +123,8 @@ fun ChannelSidebar(
     var focusRequestId by remember { mutableStateOf<Long?>(null) }
     var starFocused by remember { mutableStateOf(false) }
     var awaitingLineupFor by remember { mutableStateOf<ChannelFilter?>(null) }
+    // The lineup on screen when a filter was chosen: the new one has arrived once this changes.
+    var lineupWhenChosen by remember { mutableStateOf<List<Channel>?>(null) }
     val filterFocus = remember { FocusRequester() }
     val currentData by rememberUpdatedState(data)
     val scope = rememberCoroutineScope()
@@ -154,11 +156,13 @@ fun ChannelSidebar(
         }
     }
 
-    // After a filter is chosen, move into the new list as soon as it arrives (or after a short safety delay).
+    // After a filter is chosen, move into the new list as soon as it arrives. A big list (11k channels) can take a
+    // while: focusing earlier would land on a row of the old list. Choosing the list already shown changes nothing,
+    // hence the safety timeout.
     LaunchedEffect(awaitingLineupFor, data.lineup) {
         val wanted = awaitingLineupFor ?: return@LaunchedEffect
         if (data.filter != wanted) return@LaunchedEffect
-        delay(LINEUP_SETTLE_MS)
+        delay(if (data.lineup === lineupWhenChosen) LINEUP_WAIT_MAX_MS else LINEUP_SETTLE_MS)
         awaitingLineupFor = null
         if (currentData.lineup.isNotEmpty()) {
             focusList(currentData.playingChannelId)
@@ -200,6 +204,7 @@ fun ChannelSidebar(
                 focusRequester = filterFocus,
                 onSelect = { f ->
                     facetPage = FacetPage.ROOT
+                    lineupWhenChosen = data.lineup
                     awaitingLineupFor = f
                     onSelectFilter(f)
                 },
@@ -302,6 +307,7 @@ internal enum class FacetPage { ROOT, CATEGORIES, COUNTRIES, LANGUAGES }
 private const val FILTER_FRACTION = 0.3f
 private val MIN_LIST_WIDTH = 320.dp
 private const val LINEUP_SETTLE_MS = 120L
+private const val LINEUP_WAIT_MAX_MS = 3_000L
 private const val VISIBLE_DEBOUNCE_MS = 150L
 
 @Composable
@@ -315,20 +321,22 @@ private fun ListHeader(data: SidebarData, showListsCue: Boolean) {
     ) {
         // "◀ Lists": Left opens All / Favorites / Categories / Countries / Languages / Search.
         if (showListsCue) KeyHintChip(stringResource(R.string.key_hint_lists), style = Telly.type.label)
-        Text(
-            text = filterLabel(data.filter, groupName),
-            style = Telly.type.title,
-            color = c.textPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = pluralStringResource(R.plurals.channel_count, data.lineup.size, data.lineup.size),
-            style = Telly.type.caption,
-            color = c.textSecondary,
-            maxLines = 1,
-        )
+        // The list's name gets the whole width; the count goes underneath, so neither is cut short.
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = filterLabel(data.filter, groupName),
+                style = Telly.type.title,
+                color = c.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = pluralStringResource(R.plurals.channel_count, data.lineup.size, data.lineup.size),
+                style = Telly.type.caption,
+                color = c.textSecondary,
+                maxLines = 1,
+            )
+        }
     }
 }
 

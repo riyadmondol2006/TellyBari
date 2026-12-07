@@ -8,7 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +31,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -73,6 +73,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.ChannelLogo
 import com.riyadm.tellybari.core.designsystem.component.ChannelNumberBadge
 import com.riyadm.tellybari.core.designsystem.component.TellyButton
+import com.riyadm.tellybari.core.designsystem.component.TellyButtonSize
 import com.riyadm.tellybari.core.designsystem.component.TellyButtonStyle
 import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
 import com.riyadm.tellybari.core.designsystem.component.TellyListItem
@@ -94,6 +95,7 @@ import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
 import com.riyadm.tellybari.feature.tv.components.TvDialog
 import com.riyadm.tellybari.feature.tv.components.TvScreen
 import com.riyadm.tellybari.feature.tv.components.TvTimeFormat
+import com.riyadm.tellybari.feature.tv.components.rememberNowMillis
 import com.riyadm.tellybari.feature.tv.components.rememberTimeFormat
 import com.riyadm.tellybari.feature.tv.components.tryRequestFocus
 import com.riyadm.tellybari.feature.tv.input.TvKeys
@@ -160,6 +162,8 @@ fun TvGuide(
     var details by remember { mutableStateOf<Pair<Channel, Program>?>(null) }
     val gridFocus = remember { FocusRequester() }
     val filterButton = remember { FocusRequester() }
+    // The header clock ticks on its own: the guide's state may still be loading when the screen opens.
+    val clock by rememberNowMillis()
     Box(Modifier.fillMaxSize()) {
     TvScreen(
         title = stringResource(R.string.guide_title),
@@ -172,7 +176,16 @@ fun TvGuide(
                     Text(text = stringResource(R.string.guide_loading), style = Telly.type.caption, color = Telly.colors.textSecondary)
                 }
             }
-            Text(text = times.time(state.nowMillis), style = Telly.type.headline, color = Telly.colors.textPrimary)
+            // Which channels the guide lists; OK opens the choice. Up from the day buttons reaches it.
+            TellyButton(
+                filterLabel(state.filter),
+                onClick = { choosingFilter = true },
+                style = TellyButtonStyle.Secondary,
+                size = TellyButtonSize.Regular,
+                icon = if (state.filter is ChannelFilter.Favorites) TellyIcons.Star else TellyIcons.ChannelList,
+                modifier = Modifier.focusRequester(filterButton),
+            )
+            Text(text = times.time(clock), style = Telly.type.headline, color = Telly.colors.textPrimary)
         },
     ) {
         GuideBody(
@@ -184,9 +197,7 @@ fun TvGuide(
             onTune = { onTune(it, state.filter) },
             detailsOpen = details != null,
             onShowDetails = { details = it },
-            onChooseFilter = { choosingFilter = true },
             gridFocus = gridFocus,
-            filterButton = filterButton,
         )
     }
     if (choosingFilter) {
@@ -248,9 +259,7 @@ private fun GuideBody(
     onTune: (Channel) -> Unit,
     detailsOpen: Boolean,
     onShowDetails: (Pair<Channel, Program>) -> Unit,
-    onChooseFilter: () -> Unit,
     gridFocus: FocusRequester,
-    filterButton: FocusRequester,
 ) {
     val scope = rememberCoroutineScope()
     val nowButton = remember { FocusRequester() }
@@ -366,7 +375,7 @@ private fun GuideBody(
     // On a 640 x 360 dp canvas (1280 x 720 at xhdpi) the summary keeps to one line so a few rows stay visible.
     val compactSummary = maxHeight < COMPACT_GUIDE_HEIGHT
     Column(Modifier.fillMaxSize()) {
-        DayButtons(guideVm, state, times, nowButton, filterButton, onChooseFilter)
+        DayButtons(guideVm, state, times, nowButton)
         FocusedProgramSummary(
             channel = cursorChannel,
             program = cursorCell?.program,
@@ -401,8 +410,10 @@ private fun GuideBody(
                         .focusable(),
                 ) {
                     if (state.channels.isEmpty()) {
+                        // Until the chosen list has arrived, say so: "No channels here yet" would be untrue.
+                        val loading = !ready || state.channelsFilter != state.filter
                         Text(
-                            text = stringResource(R.string.list_empty),
+                            text = stringResource(if (loading) R.string.guide_loading else R.string.list_empty),
                             style = Telly.type.body,
                             color = Telly.colors.textSecondary,
                             modifier = Modifier.padding(Telly.spacing.lg),
@@ -443,51 +454,46 @@ private fun GuideBody(
 }
 
 /**
- * [Lists ▾] [◀ Earlier] [Now] [Tomorrow] [weekday] [weekday] [Later ▶]. The middle buttons scroll sideways when they
- * do not fit (Simple Mode's larger type, 640 dp canvases), so labels are never cut short ("Th…") and Earlier / Later
- * always stay on screen.
+ * [◀ Earlier] [Now] [Tomorrow] [weekday] [weekday] [Later ▶]. A flow row: when the buttons do not fit (Simple Mode's
+ * larger type, 640 dp canvases) they wrap onto a second line instead of being cut short ("Th…") or pushing Earlier /
+ * Later off the screen.
  */
 @Composable
-private fun DayButtons(
-    guideVm: GuideViewModel,
-    state: GuideUiState,
-    times: TvTimeFormat,
-    nowButton: FocusRequester,
-    filterButton: FocusRequester,
-    onChooseFilter: () -> Unit,
-) {
+private fun DayButtons(guideVm: GuideViewModel, state: GuideUiState, times: TvTimeFormat, nowButton: FocusRequester) {
     val day = 24 * 60 * 60_000L
-    Row(
+    val size = TellyButtonSize.Regular
+    FlowRow(
         Modifier.fillMaxWidth().padding(bottom = Telly.spacing.sm),
         horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
+        verticalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         TellyButton(
-            filterLabel(state.filter),
-            onClick = onChooseFilter,
-            style = TellyButtonStyle.Secondary,
-            icon = if (state.filter is ChannelFilter.Favorites) TellyIcons.Star else TellyIcons.ChannelList,
-            modifier = Modifier.focusRequester(filterButton),
+            stringResource(R.string.guide_earlier),
+            onClick = { guideVm.shiftWindow(-(state.windowSpanMillis / SLOT_MS).toInt()) },
+            style = TellyButtonStyle.Quiet,
+            size = size,
+            icon = TellyIcons.ChevronLeft,
         )
-        TellyButton(stringResource(R.string.guide_earlier), onClick = { guideVm.shiftWindow(-(state.windowSpanMillis / SLOT_MS).toInt()) }, style = TellyButtonStyle.Quiet, icon = TellyIcons.ChevronLeft)
-        Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(vertical = Telly.spacing.xs),
-            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TellyButton(
-                stringResource(R.string.guide_now),
-                onClick = guideVm::jumpToNow,
-                style = TellyButtonStyle.Secondary,
-                icon = TellyIcons.Clock,
-                modifier = Modifier.focusRequester(nowButton),
-            )
-            TellyButton(stringResource(R.string.guide_tomorrow), onClick = { guideVm.jumpToDay(1) }, style = TellyButtonStyle.Secondary)
-            for (offset in 2..3) {
-                TellyButton(times.weekday(state.nowMillis + offset * day), onClick = { guideVm.jumpToDay(offset) }, style = TellyButtonStyle.Secondary)
-            }
+        TellyButton(
+            stringResource(R.string.guide_now),
+            onClick = guideVm::jumpToNow,
+            style = TellyButtonStyle.Secondary,
+            size = size,
+            icon = TellyIcons.Clock,
+            modifier = Modifier.focusRequester(nowButton),
+        )
+        TellyButton(stringResource(R.string.guide_tomorrow), onClick = { guideVm.jumpToDay(1) }, style = TellyButtonStyle.Secondary, size = size)
+        for (offset in 2..3) {
+            TellyButton(times.weekday(state.nowMillis + offset * day), onClick = { guideVm.jumpToDay(offset) }, style = TellyButtonStyle.Secondary, size = size)
         }
-        TellyButton(stringResource(R.string.guide_later), onClick = { guideVm.shiftWindow((state.windowSpanMillis / SLOT_MS).toInt()) }, style = TellyButtonStyle.Quiet, icon = TellyIcons.ChevronRight)
+        TellyButton(
+            stringResource(R.string.guide_later),
+            onClick = { guideVm.shiftWindow((state.windowSpanMillis / SLOT_MS).toInt()) },
+            style = TellyButtonStyle.Quiet,
+            size = size,
+            icon = TellyIcons.ChevronRight,
+        )
     }
 }
 
@@ -712,6 +718,8 @@ private fun GuideCellView(
         modifier
             .tellyFocusIndicator(indication, shape)
             .background(container, shape)
+            // Focus on an empty row is drawn as a ring inside the cell (never only by the fill, never clipped).
+            .then(if (empty && focused) Modifier.border(Telly.focus.ringWidth, c.focus, shape) else Modifier)
             .padding(horizontal = Telly.spacing.sm, vertical = Telly.spacing.xs),
         contentAlignment = Alignment.CenterStart,
     ) {
