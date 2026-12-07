@@ -97,11 +97,32 @@ shown in the app (AGENTS.md rule 6).
   two channel rows; Settings uses a text-only section list. Nothing essential is cut, but the guide is cramped.
 - **Emulator only:** after changing the display size at runtime (`adb shell wm size` / `wm density`) the Google TV
   emulator has twice stopped delivering D-pad arrow events to the app (Menu, digits, OK and Back still arrived); a
-  cold boot fixed it both times, and arrows kept working through later activity restarts. Cause not determined; not
-  seen with a fixed display size.
+  cold boot fixed it both times, and arrows kept working through later activity restarts. It happened a third time on
+  2026-12-07 (TV review 3 run) with a fixed display size, about ten minutes after a virtual `uinput` keyboard had been
+  registered and removed for the held-key test: arrows reached no app, not even the system "Set up Google TV" screen;
+  a cold boot fixed it again. Cause not determined.
 - **`:feature:mobile` guide screenshots** (`guide_phone_font13`, `guide_phone_font15`, `guide_phoneLandscape_font20`)
   render the device clock's programme times, so they fail `-Proborazzi.verify=true` at some times of day (seen on
   2026-12-07 ~20:05: only the times differed). Owned by the phone UI. The `:core:designsystem` baselines pass again.
+
+- **Up/Down through all channels (D31):** while the Up/Down list cannot be used (fewer than two channels, or none
+  known to work) Up/Down and the automatic skip go through all channels and say so once per list. Whether a favourite
+  works again is known from the database's "not working right now" mark; the Favorites list re-reads it whenever the
+  channel table changes (stream results, refreshes), not on a timer, so the favourites may take over again a little
+  later than the mark's expiry.
+- **Toasts over the channel banner:** in full screen a toast (for example the D31 message) is bottom-centre and covers
+  the lower part of the channel banner for its few seconds. Only the channel list and Options are avoided (D36).
+- **"Check for updates" result** is written under the row only while Settings stays open (it is not stored), and only
+  for a check started from that row. Not visible in debug builds (they cannot update themselves).
+- **Search layout above the keyboard** was arranged for the Google TV emulator's keyboard (a panel in the lower half
+  of the screen); a TV whose keyboard covers more of the screen shows fewer results while typing.
+- **Held Up/Down acceleration** (D34) was tuned and checked with the emulator's auto-repeat through a virtual
+  keyboard; real remotes repeat at different rates (not tested on hardware).
+- **Phone (owned by the phone UI):** the shared `settings_simple_mode_summary` ("… and favorites first") no longer
+  describes Simple Mode exactly; TV uses the new shared `settings_simple_mode_summary_zapping`, which the phone can
+  adopt. The phone's section is still called "Accessibility" (`settings_section_accessibility`); the plain name is the
+  new shared `settings_section_easier`. The plainer Bengali words (TV review 3: ভিডিও চালানো, আরও স্পষ্ট রং, নেই, …)
+  are shared strings and show on the phone too.
 
 ### Not tested (see docs/tv-ui.md › Testing)
 - Real Android TV / Google TV hardware and physical remotes (true auto-repeat timing, CH+/CH−, Guide, Last-channel and
@@ -111,6 +132,8 @@ shown in the app (AGENTS.md rule 6).
 - A real document picker; favourite-group create/rename/delete/reorder; custom channel numbers; adding guide sources by
   URL (adding / deleting channel lists by URL was tested on 2026-12-07); the sleep timer running out (goodnight
   screen); the playback-details overlay.
+- The TV review 3 changes at 640 × 360 dp and 720p tvdpi on the emulator (only 1080p was run); the "every favourite
+  known not to work" fallback with two or more favourites on the emulator (unit-tested only).
 - 720p at tvdpi (1280 × 720 at 213 dpi) on the emulator for the 2026-12-07 changes (only the 320 dpi variant and the
   960 × 540 dp Roborazzi renders were checked); Bengali at 640 × 360 dp.
 
