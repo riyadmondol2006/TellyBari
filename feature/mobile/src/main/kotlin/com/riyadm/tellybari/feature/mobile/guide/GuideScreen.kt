@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -83,6 +84,9 @@ import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.channels.FilterFacets
 import com.riyadm.tellybari.feature.mobile.channels.LineupFilterRow
+import com.riyadm.tellybari.feature.mobile.channels.COMPACT_HEIGHT_DP
+import com.riyadm.tellybari.feature.mobile.common.Choice
+import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
 import com.riyadm.tellybari.feature.mobile.common.TimeFormatter
 import com.riyadm.tellybari.feature.mobile.common.rememberTimeFormatter
@@ -158,24 +162,20 @@ fun GuideScreen(
             .fillMaxSize()
             .padding(start = padding.left.dp, top = padding.top.dp, end = padding.right.dp),
     ) {
-        // --- header --------------------------------------------------------------------------------------------
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = Telly.spacing.lg, end = Telly.spacing.xs, top = Telly.spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                stringResource(UiR.string.guide_title),
-                style = Telly.type.headline,
-                color = c.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { heading() },
-            )
-            if (g.refreshing) TellyLoadingIndicator(size = 24.dp, modifier = Modifier.padding(end = Telly.spacing.sm))
+        // --- header ---------------------------------------------------------------------------------------------
+        val currentDay by remember(g.zone) { derivedStateOf { GuideMath.dayOffset(viewStart.toLong() + HOUR_MS / 2, System.currentTimeMillis(), g.zone) } }
+        val dayLabel: @Composable (Int) -> String = { day ->
+            when (day) {
+                0 -> stringResource(UiR.string.guide_today)
+                1 -> stringResource(UiR.string.guide_tomorrow)
+                else -> fmt.weekday(GuideMath.dayStart(day, now, g.zone))
+            }
+        }
+        val pickDay: (Int) -> Unit = { day ->
+            guideVm.jumpToDay(day, g.zone)
+            viewStart = GuideMath.dayStart(day, System.currentTimeMillis(), g.zone).toDouble()
+        }
+        val timeButtons: @Composable () -> Unit = {
             IconButton(onClick = { viewStart = (viewStart - HOUR_MS) }) {
                 Icon(TellyIcons.ChevronLeft, contentDescription = stringResource(UiR.string.guide_earlier))
             }
@@ -191,36 +191,69 @@ fun GuideScreen(
                 Icon(TellyIcons.ChevronRight, contentDescription = stringResource(UiR.string.guide_later))
             }
         }
-        val currentDay by remember(g.zone) { derivedStateOf { GuideMath.dayOffset(viewStart.toLong() + HOUR_MS / 2, System.currentTimeMillis(), g.zone) } }
-        Row(
-            Modifier
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.xs),
-            horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
-        ) {
-            for (day in 0..3) {
-                val label = when (day) {
-                    0 -> stringResource(UiR.string.guide_today)
-                    1 -> stringResource(UiR.string.guide_tomorrow)
-                    else -> fmt.weekday(GuideMath.dayStart(day, now, g.zone))
-                }
-                TellyFilterChip(
-                    label = label,
-                    selected = currentDay == day,
-                    leadingIcon = TellyIcons.Calendar,
-                    onClick = {
-                        guideVm.jumpToDay(day, g.zone)
-                        viewStart = GuideMath.dayStart(day, System.currentTimeMillis(), g.zone).toDouble()
-                    },
+        val filters: @Composable (Modifier) -> Unit = { m ->
+            LineupFilterRow(
+                filter = g.filter,
+                facets = FilterFacets(categories, countries, languages, groups),
+                onFilter = guideVm::setFilter,
+                modifier = m,
+            )
+        }
+        // Phone held sideways: day, filters and time buttons share one row so more channels fit.
+        val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
+        if (compact) {
+            var dayPicker by rememberSaveable { mutableStateOf(false) }
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = Telly.spacing.lg, end = Telly.spacing.xs, top = Telly.spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TellyFilterChip(label = dayLabel(currentDay), selected = false, leadingIcon = TellyIcons.Calendar, onClick = { dayPicker = true })
+                filters(Modifier.weight(1f))
+                timeButtons()
+            }
+            if (dayPicker) {
+                ChoiceSheet(
+                    title = stringResource(UiR.string.guide_title),
+                    choices = (0..3).map { Choice(it, dayLabel(it)) },
+                    selected = currentDay,
+                    onSelect = pickDay,
+                    onDismiss = { dayPicker = false },
                 )
             }
+        } else {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = Telly.spacing.lg, end = Telly.spacing.xs, top = Telly.spacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(UiR.string.guide_title),
+                    style = Telly.type.headline,
+                    color = c.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .semantics { heading() },
+                )
+                if (g.refreshing) TellyLoadingIndicator(size = 24.dp, modifier = Modifier.padding(end = Telly.spacing.sm))
+                timeButtons()
+            }
+            Row(
+                Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = Telly.spacing.lg, vertical = Telly.spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+            ) {
+                for (day in 0..3) {
+                    TellyFilterChip(label = dayLabel(day), selected = currentDay == day, leadingIcon = TellyIcons.Calendar, onClick = { pickDay(day) })
+                }
+            }
+            filters(Modifier.padding(vertical = Telly.spacing.xs))
         }
-        LineupFilterRow(
-            filter = g.filter,
-            facets = FilterFacets(categories, countries, languages, groups),
-            onFilter = guideVm::setFilter,
-            modifier = Modifier.padding(vertical = Telly.spacing.xs),
-        )
 
         val loadedEmpty = g.loadedChannelIds.isNotEmpty() && g.loadedChannelIds.all { g.programs[it].isNullOrEmpty() }
         if (loadedEmpty) {

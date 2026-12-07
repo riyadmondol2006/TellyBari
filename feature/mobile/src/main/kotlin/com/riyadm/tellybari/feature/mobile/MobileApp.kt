@@ -198,6 +198,12 @@ fun MobileApp() {
             app.suppressAutoFullscreen = false
             if (!tablet && !multiWindow && !landscape) app.orientationLock = OrientationLock.LANDSCAPE
         }
+        // The portrait hold after leaving fullscreen only matters on Live TV (where sideways means fullscreen).
+        LaunchedEffect(app.tab) {
+            if (app.tab != MobileTab.LIVE && app.orientationLock == OrientationLock.PORTRAIT_UNTIL_UPRIGHT) {
+                app.orientationLock = OrientationLock.NONE
+            }
+        }
         LaunchedEffect(landscape) {
             app.suppressAutoFullscreen = false
             if (!landscape && !tablet && app.orientationLock != OrientationLock.LANDSCAPE) app.userFullscreen = false

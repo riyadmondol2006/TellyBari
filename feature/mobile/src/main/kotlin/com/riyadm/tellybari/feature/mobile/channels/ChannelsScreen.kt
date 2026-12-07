@@ -1,6 +1,8 @@
 package com.riyadm.tellybari.feature.mobile.channels
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +17,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
@@ -37,6 +41,9 @@ import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.common.SearchField
 import com.riyadm.tellybari.feature.mobile.common.imeOverlapPadding
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
+
+/** Windows lower than this (a phone held sideways) use the compact one-row header. */
+const val COMPACT_HEIGHT_DP = 480
 
 /**
  * Channels tab: search as you type, the lineup filter chips (shared with Live TV: picking a filter here is also
@@ -79,22 +86,40 @@ fun ChannelsScreen(vm: WatchViewModel, padding: EdgesDp, nav: MobileNav, belowCo
             .imeOverlapPadding(belowContent)
             .padding(start = padding.left.dp, top = padding.top.dp, end = padding.right.dp),
     ) {
-        SearchField(
-            value = query,
-            onValueChange = search::setQuery,
-            hint = stringResource(UiR.string.search_hint),
-            onSearch = { focus.clearFocus() },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = Telly.spacing.lg, end = Telly.spacing.lg, top = Telly.spacing.md),
-        )
-        if (!searching) {
+        // Phone held sideways: search and filters share one row so more channels fit.
+        val compact = LocalConfiguration.current.screenHeightDp < COMPACT_HEIGHT_DP
+        val search: @Composable (Modifier) -> Unit = { m ->
+            SearchField(
+                value = query,
+                onValueChange = search::setQuery,
+                hint = stringResource(UiR.string.search_hint),
+                onSearch = { focus.clearFocus() },
+                modifier = m,
+            )
+        }
+        val filters: @Composable (Modifier) -> Unit = { m ->
             LineupFilterRow(
                 filter = filter,
                 facets = FilterFacets(categories, countries, languages, groups),
                 onFilter = vm::setLineupFilter,
-                modifier = Modifier.padding(vertical = Telly.spacing.sm),
+                modifier = m,
             )
+        }
+        if (compact) {
+            Row(
+                Modifier.padding(start = Telly.spacing.lg, top = Telly.spacing.sm, bottom = Telly.spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                search(Modifier.width(280.dp))
+                if (!searching) filters(Modifier.weight(1f))
+            }
+        } else {
+            search(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = Telly.spacing.lg, end = Telly.spacing.lg, top = Telly.spacing.md),
+            )
+            if (!searching) filters(Modifier.padding(vertical = Telly.spacing.sm))
         }
         LazyColumn(
             state = listState,
