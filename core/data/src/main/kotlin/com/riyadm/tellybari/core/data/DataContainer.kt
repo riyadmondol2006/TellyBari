@@ -12,6 +12,7 @@ import com.riyadm.tellybari.core.data.epg.DefaultEpgRepository
 import com.riyadm.tellybari.core.data.net.AndroidNetworkMonitor
 import com.riyadm.tellybari.core.data.net.HttpClients
 import com.riyadm.tellybari.core.data.net.MetadataDownloader
+import com.riyadm.tellybari.core.data.playlist.CuratedCategories
 import com.riyadm.tellybari.core.data.playlist.DefaultPlaylistRepository
 import com.riyadm.tellybari.core.data.playlist.LanguageEnricher
 import com.riyadm.tellybari.core.data.reminders.DefaultReminderRepository
@@ -87,6 +88,7 @@ class DataContainer(context: Context, private val appScope: CoroutineScope) {
             clock = clock,
             appScope = appScope,
             languageEnricher = LanguageEnricher(database, downloader, clock),
+            curatedCategories = CuratedCategories.fromAssets(appContext, dispatchers.io),
             onPlaylistsUpdated = {
                 if (settingsImpl.settings.value.epgEnabled) {
                     // Let the first channel start playing before parsing a large guide.
