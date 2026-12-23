@@ -33,6 +33,9 @@ internal object UrlRedactor {
         return "${match.groupValues[1].lowercase()}://${match.groupValues[2]}/…"
     }
 
+    /** Free text of other people's code, which may quote what a server sent: of every URL in it only the host is kept. */
+    fun hostsOnly(text: String): String = URL_IN_TEXT.replace(text) { redactToHost(it.value) }
+
     /** Redacts every URL embedded in free text (exception messages, log lines). */
     fun redactText(text: String): String = URL_IN_TEXT.replace(text) { redact(it.value) }
 

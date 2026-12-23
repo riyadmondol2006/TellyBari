@@ -53,10 +53,8 @@ internal object FailureClassifier {
         val root = chain.last()
         fun detail(extra: String? = null): String {
             val rootText = if (root === error) "" else " / ${root.javaClass.simpleName}"
-            // A parser quotes the line it stumbled over, which may be a signed address without its host.
-            val quotesContent = chain.any { it is ParserException }
-            val message = root.message?.takeUnless { quotesContent }?.let { ": " + UrlRedactor.redactText(it).replace('\n', ' ') }.orEmpty()
-            val base = extra?.let { "$name: $it" } ?: "$name$rootText$message"
+            // Never the message of the exception: libraries quote what the server sent, which may be a signed address.
+            val base = extra?.let { "$name: $it" } ?: "$name$rootText"
             return base.take(MAX_DETAIL)
         }
 

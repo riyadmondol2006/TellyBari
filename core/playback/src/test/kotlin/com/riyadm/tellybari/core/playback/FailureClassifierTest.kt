@@ -155,7 +155,7 @@ class FailureClassifierTest {
         val detail = classify(e).detail
         assertFalse(detail, detail.contains("SECRET"))
         assertFalse(detail, detail.contains("user:pw"))
-        assertTrue(detail, detail.contains("https://h.example/…/index.m3u8"))
+        assertTrue("what kind of error it was", detail.contains("IOException"))
     }
 
     @Test

@@ -53,6 +53,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 
 /**
@@ -796,7 +797,7 @@ class ExoPlaybackController internal constructor(
         val userAgent = stream.userAgent?.trim()?.takeIf { it.isNotEmpty() && isSafeHeaderValue(it) } ?: defaultUserAgent
         val client = if (stream.fromAccount || madeForThisStart) {
             mediaClient.newBuilder()
-                .addNetworkInterceptor(LoginStaysEncrypted)
+                .addNetworkInterceptor(LoginStaysEncrypted(stream.url.trim().toHttpUrlOrNull()))
                 // The HTTP client would also repeat a broken request by itself.
                 .retryOnConnectionFailure(!madeForThisStart)
                 .build()

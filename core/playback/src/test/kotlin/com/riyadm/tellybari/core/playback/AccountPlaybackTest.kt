@@ -13,24 +13,28 @@ import org.robolectric.RobolectricTestRunner
 /** What is typed for an account stays out of clear text and out of the log. */
 @RunWith(RobolectricTestRunner::class)
 class AccountPlaybackTest {
-    private val asked = "https://tv.example/panel/live/maria/s3cr%2Ft/12.ts".toHttpUrl()
-
-    private fun carries(to: String) = LoginStaysEncrypted.carriesLogin(asked, to.toHttpUrl())
+    private fun inClear(to: String, account: String = "https://tv.example/panel/live/maria/s3cr%2Ft/12.ts") =
+        LoginStaysEncrypted(account.toHttpUrl()).sendsLoginInClear(to.toHttpUrl())
 
     @Test
-    fun `a redirect that repeats the login is recognised wherever the login is`() {
-        assertTrue(carries("http://edge.example/live/maria/s3cr%2Ft/12.ts"))
-        assertTrue(carries("http://edge.example/maria/other/12.ts"))
-        assertTrue(carries("http://edge.example/12.ts?username=maria&password=s3cr%2Ft"))
-        assertTrue(carries("http://maria:x@edge.example/12.ts"))
+    fun `a request that repeats the login is recognised wherever the login is`() {
+        assertTrue(inClear("http://edge.example/live/maria/s3cr%2Ft/12.ts"))
+        assertTrue(inClear("http://edge.example/maria/other/12.ts"))
+        assertTrue(inClear("http://edge.example/12.ts?username=maria&password=s3cr%2Ft"))
+        assertTrue(inClear("http://maria:x@edge.example/12.ts"))
+        // A user or a password called like the folder.
+        assertTrue(inClear("http://edge.example/x/live/pw/1.ts", account = "https://tv.example/live/live/pw/1.ts"))
+        assertTrue(inClear("http://edge.example/get/anna/1.ts", account = "https://tv.example/live/anna/live/1.ts"))
     }
 
     @Test
-    fun `a redirect with a ticket of the server is fine`() {
-        assertFalse(carries("http://edge.example/play/8f3a9c/12.ts"))
-        assertFalse(carries("http://edge.example/panel/live/12.ts?token=8f3a9c"))
-        // Not an account address at all: nothing to protect.
-        assertFalse(LoginStaysEncrypted.carriesLogin("https://a.example/live/x.m3u8".toHttpUrl(), "http://b.example/live/x.m3u8".toHttpUrl()))
+    fun `tickets of the server, encrypted requests and accounts typed with http are fine`() {
+        assertFalse(inClear("http://edge.example/play/8f3a9c/12.ts"))
+        assertFalse(inClear("http://edge.example/panel/live/12.ts?token=8f3a9c"))
+        assertFalse(inClear("https://edge.example/live/maria/s3cr%2Ft/12.ts"))
+        assertFalse(inClear("http://edge.example/live/maria/pw/12.ts", account = "http://tv.example/live/maria/pw/12.ts"))
+        // Not the address of an account's stream: nothing to protect.
+        assertFalse(inClear("http://b.example/live/x.m3u8", account = "https://a.example/live/x.m3u8"))
     }
 
     @Test
@@ -39,6 +43,16 @@ class AccountPlaybackTest {
         val c = FailureClassifier.classify(error, isOnline = true)
         assertFalse(c.retryable)
         assertTrue(c.detail, "https to http" in c.detail)
+    }
+
+    @Test
+    fun `what a server said is not quoted`() {
+        val cause = java.net.ProtocolException("Unexpected status line: http://edge.example/play/TICKET.ts moved")
+        val error = PlaybackException("Source error", cause, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+        val detail = FailureClassifier.classify(error, isOnline = true).detail
+        assertFalse(detail, "TICKET" in detail)
+        assertTrue(detail, "ProtocolException" in detail)
+        assertFalse("TICKET" in RedactingMedia3Log.text("Loading http://edge.example/play/TICKET.ts failed", cause))
     }
 
     @Test
