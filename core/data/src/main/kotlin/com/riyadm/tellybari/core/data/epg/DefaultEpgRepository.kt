@@ -335,7 +335,8 @@ class DefaultEpgRepository(
     override suspend fun setSourceEnabled(id: Long, enabled: Boolean) {
         db.withTransaction {
             db.sourceDao().setEpgEnabled(id, enabled)
-            if (!enabled) discard(id)
+            // In both cases: a guide switched off with an older version has no programmes but still its validators.
+            discard(id)
         }
     }
 

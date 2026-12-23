@@ -32,12 +32,15 @@ class AccountPlaybackTest {
         for (mac in listOf("00:1A:79:AA:BB:CC", "00%3A1a%3A79%3Aaa%3Abb%3Acc", "00-1a-79-aa-bb-cc", "001A79AABBCC")) {
             assertTrue(mac, inClear("http://portal.example/play/live.php?mac=$mac&stream=5&play_token=T", "00:1A:79:AA:BB:CC"))
         }
+        assertTrue("as a file name", inClear("http://portal.example/ch/001A79AABBCC.m3u8", "00:1A:79:AA:BB:CC"))
+        assertTrue("inside a value", inClear("http://portal.example/ch/1.ts?id=box_00:1a:79:aa:bb:cc_5", "00:1A:79:AA:BB:CC"))
         assertFalse(inClear("http://portal.example/play/live.php?mac=00:1A:79:00:00:01&stream=5", "00:1A:79:AA:BB:CC"))
     }
 
     @Test
     fun `tickets of the server, encrypted requests and accounts typed with http are fine`() {
         assertFalse(inClear("http://edge.example/play/8f3a9c/12.ts"))
+        assertFalse("only similar", inClear("http://edge.example/channels/mariana.ts"))
         assertFalse(inClear("http://edge.example/panel/live/12.ts?token=8f3a9c"))
         assertFalse(inClear("https://edge.example/live/maria/s3cr%2Ft/12.ts"))
         assertFalse(LoginStaysEncrypted(null).sendsLoginInClear("http://edge.example/live/maria/pw/12.ts".toHttpUrl()))

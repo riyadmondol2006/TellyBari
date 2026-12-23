@@ -18,14 +18,22 @@ class AccountStreamResolver(
     override fun needsResolving(stream: StreamSource): Boolean = stream.fromAccount || clients.any { it.needsResolving(stream) }
 
     override suspend fun resolve(stream: StreamSource): StreamSource {
-        // A retry comes with the stream as it was when the channel was chosen. Since then a refresh may have moved it to another
-        // channel, for example behind the parental lock.
-        db.streamDao().get(stream.id)?.takeIf { it.inPlaylist && it.channelId == stream.channelId }
-            ?: throw StreamResolveException(FailureKind.NOT_FOUND, "the account no longer lists this stream for this channel")
+        checkListed(stream)
         val client = clients.firstOrNull { it.needsResolving(stream) }
         val source = db.sourceDao().playlist(stream.sourceId)
             ?.takeIf { it.enabled && it.sourceType() != SourceType.M3U && (client == null || it.sourceType() == client.type) }
             ?: throw StreamResolveException(FailureKind.NOT_FOUND, "the account of this stream was removed or switched off")
-        return client?.resolve(source.toLogin(), stream) ?: stream
+        if (client == null) return stream
+        // The portal may take seconds to answer, and a refresh may have run meanwhile.
+        return client.resolve(source.toLogin(), stream).also { checkListed(stream) }
+    }
+
+    /**
+     * A retry comes with the stream as it was when the channel was chosen. Since then a refresh may have moved it to another
+     * channel, for example behind the parental lock.
+     */
+    private suspend fun checkListed(stream: StreamSource) {
+        db.streamDao().get(stream.id)?.takeIf { it.inPlaylist && it.channelId == stream.channelId }
+            ?: throw StreamResolveException(FailureKind.NOT_FOUND, "the account no longer lists this stream for this channel")
     }
 }

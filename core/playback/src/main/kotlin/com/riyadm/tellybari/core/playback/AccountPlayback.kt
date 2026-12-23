@@ -21,7 +21,14 @@ internal class LoginInClearException : IOException("refused https to http redire
  * those that a playlist of the server leads to.
  */
 internal class LoginStaysEncrypted(login: EncryptedOnly?) : Interceptor {
-    private val parts: Set<String> = login?.parts.orEmpty().mapTo(HashSet(), ::plain)
+    private val macs: List<String>
+    private val names: Set<String>
+
+    init {
+        val (mac, other) = login?.parts.orEmpty().partition(MAC::matches)
+        macs = mac.map(::digits)
+        names = other.toSet()
+    }
 
     override fun intercept(chain: Interceptor.Chain): Response {
         if (sendsLoginInClear(chain.request().url)) throw LoginInClearException()
@@ -29,13 +36,14 @@ internal class LoginStaysEncrypted(login: EncryptedOnly?) : Interceptor {
     }
 
     internal fun sendsLoginInClear(url: HttpUrl): Boolean {
-        if (parts.isEmpty() || url.isHttps) return false
-        val sent = url.pathSegments + url.queryParameterNames.flatMap { url.queryParameterValues(it) } + listOf(url.username, url.password)
-        return sent.any { it != null && plain(it) in parts }
+        if (url.isHttps || (macs.isEmpty() && names.isEmpty())) return false
+        val sent = (url.pathSegments + url.queryParameterNames.flatMap { url.queryParameterValues(it) } + listOf(url.username, url.password)).filterNotNull()
+        // A name must be a whole part of the address, or its file name: "anna" is no reason to refuse "/channels/annapurna.ts".
+        // A MAC address is recognised anywhere and however it is written: 00:1A:79…, 00-1a-79…, 001a79….
+        return sent.any { part -> part in names || part.substringBeforeLast('.') in names || macs.any { it in digits(part) } }
     }
 
-    /** MAC addresses are written in many ways: 00:1A:79…, 00-1a-79…, 001a79…. */
-    private fun plain(text: String): String = if (MAC.matches(text)) text.filter { it.isLetterOrDigit() }.lowercase() else text
+    private fun digits(text: String): String = text.filter { it.isLetterOrDigit() }.lowercase()
 
     private companion object {
         val MAC = Regex("(?:[0-9A-Fa-f]{2}[:-]?){5}[0-9A-Fa-f]{2}")
