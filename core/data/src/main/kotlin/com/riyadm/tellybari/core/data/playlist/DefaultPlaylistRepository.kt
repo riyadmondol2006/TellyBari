@@ -153,6 +153,7 @@ class DefaultPlaylistRepository(
                 sourceDao.updatePlaylist(
                     (sourceDao.playlist(source.id) ?: source).copy(lastAttemptAt = started, lastSuccessAt = started, lastError = null),
                 )
+                merger.dropSurplusEpgSources(source.id)
                 RefreshResult.NotModified
             }
             is DownloadOutcome.Failed -> {
@@ -188,6 +189,8 @@ class DefaultPlaylistRepository(
                         merger.merge(source.id, channels, parsed.result.header.epgUrls, clock.nowMillis())
                         if (curated != null) db.metaDao().put(MetaEntity(KEY_CATEGORIES_VERSION, curated.version))
                     }
+                } else {
+                    merger.dropSurplusEpgSources(source.id)
                 }
                 val current = sourceDao.playlist(source.id) ?: source
                 sourceDao.updatePlaylist(

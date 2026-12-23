@@ -127,7 +127,8 @@ class M3uParser(private val limits: M3uLimits = M3uLimits()) {
                     trimmed.startsWith("#EXTM3U", ignoreCase = true) -> {
                         sawHeader = true
                         val attrs = LinkedHashMap<String, String>()
-                        AttributeParser.parse(trimmed, 7, attrs, limits.maxAttributeValueLength, limits.maxAttributesPerEntry)
+                        // One value can list many guides; cutting it would leave half an address at the end.
+                        AttributeParser.parse(trimmed, 7, attrs, limits.maxLineLength, limits.maxAttributesPerEntry)
                         for ((k, v) in attrs) headerAttrs.putIfAbsent(k, v)
                         for (key in EPG_HEADER_KEYS) {
                             attrs[key]?.split(',')?.forEach { candidate ->

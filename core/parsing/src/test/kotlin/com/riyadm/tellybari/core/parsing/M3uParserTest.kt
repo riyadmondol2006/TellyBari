@@ -184,6 +184,14 @@ class M3uParserTest {
         assertEquals(listOf(0, 1), entries.map { it.index })
     }
 
+    /** A public list declared over 100 guides in one attribute; the old 2,048 character cut left half an address. */
+    @Test
+    fun aLongListOfGuidesIsReadWithoutCuttingAnAddress() {
+        val guides = (1..100).map { "https://guides.example/files/epg_ripper_country_$it.xml.gz" }
+        val (_, result) = parse("#EXTM3U x-tvg-url=\"${guides.joinToString(",")}\"\n")
+        assertEquals(guides, result.header.epgUrls)
+    }
+
     @Test
     fun pagesOfVideoSitesAreSkippedAndCounted() {
         val pages = listOf(
