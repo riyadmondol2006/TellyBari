@@ -206,7 +206,7 @@ class DefaultEpgRepository(
                 stats
             }
         } catch (_: GuideNotWantedException) {
-            programDao.deleteForSource(source.id)
+            discard(source.id)
             return RefreshResult.NotModified to null
         } catch (e: XmlPullParserException) {
             DownloadOutcome.Failed(RefreshFailure.INVALID_CONTENT, "XML: ${e.message?.take(120)}")
@@ -246,7 +246,7 @@ class DefaultEpgRepository(
                     }
                 }
                 if (!wanted) {
-                    programDao.deleteForSource(source.id)
+                    discard(source.id)
                     return RefreshResult.NotModified to null
                 }
                 updateSource(source.id) {
@@ -274,6 +274,12 @@ class DefaultEpgRepository(
     /** On the row as it is now: the viewer may have switched the guide off during the download. */
     private suspend fun updateSource(id: Long, change: (EpgSourceEntity) -> EpgSourceEntity) = db.withTransaction {
         db.sourceDao().epgSources().firstOrNull { it.id == id }?.let { db.sourceDao().updateEpg(change(it)) }
+    }
+
+    /** The programmes of a guide that is not wanted any more. Should it be switched on again, "not modified" must not be the answer. */
+    private suspend fun discard(id: Long) = db.withTransaction {
+        db.programDao().deleteForSource(id)
+        updateSource(id) { it.copy(etag = null, lastModified = null, contentSha256 = null) }
     }
 
     private class GuideNotWantedException : RuntimeException()

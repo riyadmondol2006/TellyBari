@@ -104,12 +104,20 @@ class DefaultPlaylistRepository(
         _refreshState.value = RefreshState.Running(null)
         val sources = db.sourceDao().playlists().filter { it.enabled }
         val results = ArrayList<RefreshResult>(sources.size)
-        sources.forEachIndexed { index, source ->
-            val result = refreshSource(source, force) { fraction ->
-                _refreshState.value = RefreshState.Running(((index + fraction) / sources.size).coerceIn(0f, 1f))
+        // A switched-off list is not refreshed, so what an older version stored for it is cleaned up here.
+        db.sourceDao().playlists().filter { !it.enabled }.forEach { merger.dropSurplusEpgSources(it.id) }
+        sources.forEachIndexed { index, listed ->
+            // As it is now: it may have been changed, switched off or removed while the ones before it were downloaded.
+            val source = db.sourceDao().playlist(listed.id)?.takeIf { it.enabled }
+            val result = if (source == null) {
+                RefreshResult.NotModified
+            } else {
+                refreshSource(source, force) { fraction ->
+                    _refreshState.value = RefreshState.Running(((index + fraction) / sources.size).coerceIn(0f, 1f))
+                }
             }
             results += result
-            DataLog.i("Playlist", "source ${source.id} (${UrlRules.hostForLog(source.url)}): $result")
+            DataLog.i("Playlist", "source ${listed.id} (${UrlRules.hostForLog(listed.url)}): $result")
         }
         val overall = when {
             results.any { it is RefreshResult.Updated } -> RefreshResult.Updated(db.channelDao().countInPlaylist())
@@ -194,10 +202,12 @@ class DefaultPlaylistRepository(
                     }
                 }
                 val stored = store(source.id, imported = { current ->
+                    // Told to import in full again while this ran (see forgetSharedStreams), which this run did not do.
+                    val incomplete = unchanged && current.contentSha256 != source.contentSha256
                     current.copy(
-                        etag = outcome.etag,
-                        lastModified = outcome.lastModified,
-                        contentSha256 = outcome.sha256,
+                        etag = outcome.etag.takeUnless { incomplete },
+                        lastModified = outcome.lastModified.takeUnless { incomplete },
+                        contentSha256 = outcome.sha256.takeUnless { incomplete },
                         lastSuccessAt = clock.nowMillis(),
                         lastAttemptAt = started,
                         channelCount = count,
@@ -263,8 +273,9 @@ class DefaultPlaylistRepository(
         val unchanged = !force && source.channelCount > 0 && loaded.contentSha256 != null && loaded.contentSha256 == source.contentSha256
         progress(0.8f)
         val stored = store(source.id, imported = { current ->
+            val incomplete = unchanged && current.contentSha256 != source.contentSha256
             current.copy(
-                contentSha256 = loaded.contentSha256,
+                contentSha256 = loaded.contentSha256.takeUnless { incomplete },
                 lastSuccessAt = clock.nowMillis(),
                 lastAttemptAt = started,
                 channelCount = count,
@@ -305,12 +316,13 @@ class DefaultPlaylistRepository(
     }
 
     /**
-     * To be called after sources were added (typed in or restored from a backup). A refresh that was already running then
-     * does not know them: refresh once more.
+     * To be called after sources were added (typed in or restored from a backup) or have to be imported in full again. A
+     * refresh that was already running then does not know about it: refresh once more.
      */
     suspend fun refreshAdded() {
         refresh()
-        if (db.sourceDao().playlists().any { it.enabled && it.lastAttemptAt == null }) refresh()
+        val leftOver = db.sourceDao().playlists().any { it.enabled && (it.lastAttemptAt == null || (it.contentSha256 == null && it.lastError == null)) }
+        if (leftOver) refresh()
     }
 
     override fun observeSources(): Flow<List<PlaylistSource>> = db.sourceDao().observePlaylists().map { list ->
@@ -348,7 +360,7 @@ class DefaultPlaylistRepository(
             db.channelDao().recomputePresence()
             db.channelDao().markMissing(now)
             forgetSharedStreams(id)
-        }.also { othersAreIncomplete -> if (othersAreIncomplete) appScope.launch { refresh() } }
+        }.also { othersAreIncomplete -> if (othersAreIncomplete) appScope.launch { refreshAdded() } }
     }
 
     /**
@@ -378,7 +390,7 @@ class DefaultPlaylistRepository(
                 othersAreIncomplete = forgetSharedStreams(id)
             }
         }
-        if (enabled) appScope.launch { refresh(force = true) } else if (othersAreIncomplete) appScope.launch { refresh() }
+        if (enabled) appScope.launch { refresh(force = true) } else if (othersAreIncomplete) appScope.launch { refreshAdded() }
     }
 
     override fun schedulePeriodicRefresh() {

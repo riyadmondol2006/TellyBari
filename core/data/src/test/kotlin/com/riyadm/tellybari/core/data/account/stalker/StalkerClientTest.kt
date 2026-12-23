@@ -217,6 +217,26 @@ class StalkerClientTest {
 
     // --- Channels ------------------------------------------------------------------------------------------------
 
+    /** Which channels are censored may only be said by their genre. */
+    @Test
+    fun `an error in place of the genres is no list of channels without genres`() {
+        for (answer in listOf("""{"error":"busy"}""", "{}", "false", "null")) {
+            portal.genres = answer
+            assertTrue(answer, load() is AccountChannels.Failed)
+        }
+        portal.genres = "[]"
+        assertTrue(load() is AccountChannels.Loaded)
+    }
+
+    @Test
+    fun `the id of a censored channel stays the same and always counts as an id`() {
+        portal.allChannels = { js("""{"data":[${channel(3, "Gamma", ""","censored":"1"""")}]}""") }
+        fun key() = (load() as AccountChannels.Loaded).playlist.channels.single().key
+        val key = key()
+        assertEquals(key, key())
+        assertTrue(key, key.startsWith("adult:") && key.length < 60)
+    }
+
     @Test
     fun `channels are mapped like playlist entries`() {
         portal.allChannels = {

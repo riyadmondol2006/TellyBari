@@ -106,14 +106,19 @@ internal class PortalApi(sharedClient: OkHttpClient, private val io: CoroutineDi
     /** Genres by id. */
     suspend fun genres(session: PortalSession): Map<String, PortalGenre> = get(session, "itv", "get_genres") { reader ->
         val out = HashMap<String, PortalGenre>()
+        val isList = reader.peek() == JsonToken.BEGIN_ARRAY
+        var genres = 0
         reader.rows(setOf("id", "title", "censored")) { row ->
             val id = row["id"]
             val title = row["title"]?.trim()?.take(MAX_TITLE_LENGTH)
+            if (!id.isNullOrEmpty()) genres++
             // "*" is the portal's "All".
             if (!id.isNullOrEmpty() && id != "*" && !title.isNullOrEmpty() && out.size < MAX_GENRES) {
                 out[id] = PortalGenre(title, isTrue(row["censored"]))
             }
         }
+        // An error object instead of the genres is not "no genres": the censored ones would lose their mark.
+        if (genres == 0 && !isList) throw PortalException(PortalProblem.BAD_ANSWER, "no genre list", signedOut = true)
         out
     }
 

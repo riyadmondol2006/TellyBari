@@ -102,7 +102,8 @@ class DefaultChannelRepository(
         // Streams of an account that is switched off stay stored (the channel may be a favorite) but are not played: nothing
         // is sent to its provider then. Streams of switched-off playlists have always stayed usable for favorites.
         val accounts = db.sourceDao().playlists().filter { it.sourceType() != SourceType.M3U }.associateBy { it.id }
-        val usable = db.streamDao().forChannel(channelId).filter { accounts[it.sourceId]?.enabled != false }
+        // Nor are those its provider no longer lists: it may have moved the channel, for example behind the parental lock.
+        val usable = db.streamDao().forChannel(channelId).filter { s -> accounts[s.sourceId]?.let { it.enabled && s.inPlaylist } ?: true }
         return StreamHealthPolicy.order(usable, now).map { it.toModel(fromAccount = it.sourceId in accounts) }
     }
 

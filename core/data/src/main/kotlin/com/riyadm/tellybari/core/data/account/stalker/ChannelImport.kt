@@ -31,7 +31,7 @@ internal class ChannelImport(private val sourceId: Long, address: String, privat
             // Channels of two sources are the same one when their guide id is, or, without one, their name. A censored channel
             // must never become a stream of an ordinary one: it would lose its category, and with it the parental lock. So it
             // gets an id that nothing else has.
-            val guideId = if (adult) "$ADULT:${base.host}:${row["id"].orEmpty().take(MAX_ID_LENGTH).ifEmpty { name.take(MAX_ID_LENGTH) }}" else row["xmltv_id"]
+            val guideId = if (adult) censoredId(row["id"]?.ifEmpty { null } ?: name) else row["xmltv_id"]
             guideId?.let { put("tvg-id", it.take(limits.maxAttributeValueLength)) }
             row["logo"]?.let(::logo)?.let { put("tvg-logo", it) }
             listOfNotNull(genre?.title, ADULT.takeIf { adult }).joinToString(";").ifEmpty { null }?.let { put("group-title", it) }
@@ -61,6 +61,12 @@ internal class ChannelImport(private val sourceId: Long, address: String, privat
             if (link == null && "://" in cmd) return null
         }
         return StalkerAddress.streamUrl(sourceId, row["id"].orEmpty().take(MAX_ID_LENGTH), cmd)
+    }
+
+    /** The same for one channel of one portal at every refresh, and short: too long an id would not count as one. */
+    private fun censoredId(channel: String): String {
+        val hash = MessageDigest.getInstance("SHA-256").digest("${base.host}\u0000$channel".toByteArray())
+        return "$ADULT:" + hash.take(16).joinToString("") { "%02x".format(it) }
     }
 
     /** Bare file names are in the portal's logo folder. */

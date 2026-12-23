@@ -62,6 +62,30 @@ class PlaylistRefreshTest {
         assertEquals(2, env.channels.getStreams(arirang.id).size)
     }
 
+    /** The other list was found unchanged by a refresh that was running: it must not go on counting as complete. */
+    @Test
+    fun removingAListDuringARefreshStillKeepsWhatAnotherOneHas() = runBlocking {
+        val shared = playlistOf(base)
+        var whenBuiltInIsAsked: suspend () -> Unit = {}
+        env.server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): mockwebserver3.MockResponse {
+                if (request.url.encodedPath == "/index.m3u") runBlocking { whenBuiltInIsAsked() }
+                return ok(shared)
+            }
+        }
+        env.playlists.refresh()
+        val copy = env.playlists.addSource("Copy", env.url("/copy.m3u")).getOrThrow()
+        awaitCondition { env.db.sourceDao().playlist(copy.id)?.channelCount == 5 }
+        env.playlists.refresh()
+        whenBuiltInIsAsked = {
+            whenBuiltInIsAsked = {}
+            env.playlists.removeSource(copy.id)
+        }
+        env.playlists.refresh()
+        val arirang = env.channels.getChannelByKey("arirangtv.kr")!!
+        awaitCondition { env.channels.getStreams(arirang.id).size == 2 && env.db.channelDao().countInPlaylist() == 5 }
+    }
+
     /** An update of the app with new import rules must not wait for the file to change. */
     @Test
     fun aListImportedByAnOlderVersionIsImportedOnceMore() = runBlocking {

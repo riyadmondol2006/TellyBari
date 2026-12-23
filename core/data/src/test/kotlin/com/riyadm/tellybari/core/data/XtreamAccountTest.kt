@@ -343,6 +343,39 @@ class XtreamAccountTest {
     }
 
     @Test
+    fun `a stream of the account is opened as it is, but only while the account is on`() = runBlocking<Unit> {
+        streams = "[${row(5, "Mock News")}]"
+        val added = add()
+        val stream = env.channels.getStreams(lineup().single().id).single()
+        assertTrue(env.streamResolver.needsResolving(stream))
+        assertTrue("the very same: nothing was made for this start", env.streamResolver.resolve(stream) === stream)
+        env.playlists.setSourceEnabled(added.id, false)
+        assertTrue(runCatching { env.streamResolver.resolve(stream) }.exceptionOrNull() is com.riyadm.tellybari.core.model.StreamResolveException)
+    }
+
+    @Test
+    fun `the guide comes back when the account is switched on again`() = runBlocking<Unit> {
+        streams = "[" + row(1, "BBC News", ""","epg_channel_id":"BBCNews.uk"""") + "]"
+        guide = """<tv><channel id="BBCNews.uk"><display-name>BBC News</display-name></channel>
+            <programme start="20261206000000 +0000" stop="20261206020000 +0000" channel="BBCNews.uk"><title>Headlines</title></programme></tv>"""
+        val added = add()
+        var switchOff = false
+        answerInstead = { url ->
+            when {
+                url.encodedPath != "/xmltv.php" -> null
+                switchOff -> runBlocking { env.playlists.setSourceEnabled(added.id, false) }.let { ok(guide, etag = "\"g\"") }
+                else -> ok(guide, etag = "\"g\"")
+            }
+        }
+        env.epg.refresh()
+        assertEquals(1, env.db.programDao().count())
+        switchOff = true
+        env.epg.refresh(force = true)
+        assertEquals(0, env.db.programDao().count())
+        assertEquals(null, env.db.sourceDao().epgSources().single { it.playlistSourceId == added.id }.etag)
+    }
+
+    @Test
     fun `nothing is sent for an account that is switched off, not even for its guide`() = runBlocking<Unit> {
         streams = "[${row(5, "Mock News")}]"
         val added = add()

@@ -197,7 +197,8 @@ class AccountSourceTest {
         val playable = env.streamResolver.resolve(stream)
         assertEquals(stream.id, playable.id)
         assertTrue(playable.url.startsWith("http://portal.example/c/play/"))
-        assertFalse(env.streamResolver.needsResolving(playable))
+        // Also a playable one is looked at again before a retry: the account may be switched off by then.
+        assertTrue(env.streamResolver.needsResolving(playable))
 
         env.playlists.removeSource(added.id)
         try {
