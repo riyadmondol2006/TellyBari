@@ -28,6 +28,7 @@
     <string name="action_watch">দেখুন</string>
     <string name="action_search">খুঁজুন</string>
     <string name="action_save">সংরক্ষণ করুন</string>
+    <string name="action_add">যোগ করুন</string>
     <string name="action_delete">মুছে ফেলুন</string>
     <string name="action_rename">নাম বদলান</string>
     <string name="action_move_up">উপরে সরান</string>
@@ -227,7 +228,7 @@
     <string name="reminder_permission_lead_in">অনুষ্ঠান শুরু হলে মনে করিয়ে দিতে TellyBari-কে নোটিফিকেশন দেখানোর অনুমতি দিন।</string>
     <string name="reminder_set_for">%1$s-এর জন্য রিমাইন্ডার সেট হয়েছে</string>
     <string name="guide_focused_time">%1$s · %2$s</string>
-    <string name="settings_playlists_summary">নিজের চ্যানেল তালিকা যোগ করুন (M3U ঠিকানা)</string>
+    <string name="settings_playlists_summary">নিজের প্লেলিস্ট লিংক (M3U) বা টিভি সেবার অ্যাকাউন্ট যোগ করুন</string>
     <string name="source_status_loading">লোড হচ্ছে…</string>
     <string name="source_status_failed">লোড করা যায়নি</string>
     <string name="confirm_turn_off_builtin">অন্তর্নির্মিত চ্যানেল তালিকা বন্ধ করবেন? আবার চালু না করা পর্যন্ত এর চ্যানেলগুলো দেখা যাবে না।</string>

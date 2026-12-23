@@ -170,18 +170,67 @@
     <!-- Advanced -->
     <string name="settings_playlists">Extra channel lists</string>
     <string name="settings_playlist_builtin">IPTV-org (built in)</string>
+    <!-- Opens the choice between a playlist link, an Xtream account and a Stalker portal. -->
+    <string name="settings_add_source">Add channel list or account</string>
     <string name="settings_add_playlist">Add channel list</string>
-    <string name="settings_playlist_name">Name</string>
+    <string name="settings_playlist_name">Name (optional)</string>
     <string name="settings_playlist_url">Web address (http or https)</string>
     <string name="settings_invalid_url">Enter a web address starting with http:// or https://</string>
     <string name="settings_add_epg">Add guide source (XMLTV)</string>
+    <!-- Adding a source: first the kind. "Xtream" and "Stalker" are the names providers use; keep them. -->
+    <string name="add_source_title">What do you want to add?</string>
+    <string name="add_source_hint">These details come from your own TV provider. TellyBari does not include any account.</string>
+    <string name="source_kind_m3u">Playlist link (M3U)</string>
+    <string name="source_kind_m3u_summary">You have one web address for the whole channel list.</string>
+    <string name="source_kind_xtream">Xtream account</string>
+    <string name="source_kind_xtream_summary">You have a server address, a user name and a password.</string>
+    <string name="source_kind_stalker">Stalker portal</string>
+    <string name="source_kind_stalker_summary">You have a portal address and a MAC address.</string>
+    <!-- The account form -->
+    <string name="add_account_title_xtream">Add Xtream account</string>
+    <string name="add_account_title_stalker">Add Stalker portal</string>
+    <string name="add_account_hint">Type these details exactly as your TV provider gave them to you.</string>
+    <string name="add_account_server">Server address</string>
+    <string name="add_account_portal">Portal address</string>
+    <string name="add_account_username">User name</string>
+    <string name="add_account_password">Password</string>
+    <string name="add_account_mac">MAC address</string>
+    <string name="add_account_show_password">Show password</string>
+    <string name="add_account_hide_password">Hide password</string>
+    <!-- Spoken instead of the dots of a password that is not shown. -->
+    <string name="add_account_password_hidden">Typed, not shown</string>
+    <string name="add_account_portal_login">My portal also asks for a user name and password</string>
+    <string name="add_account_checking">Checking…</string>
+    <string name="add_account_checking_detail">TellyBari is signing in to your provider. This can take a little while.</string>
+    <string name="add_account_added">Account added. Its channels are being loaded now.</string>
+    <!-- Why it was not added, and what to correct -->
+    <string name="add_account_error_address">This address cannot be right. Check it for typing mistakes and spaces.</string>
+    <string name="add_account_error_missing_login">Type both the user name and the password.</string>
+    <string name="add_account_error_mac">A MAC address has 12 characters: numbers and the letters A to F, in six pairs. Check it for typing mistakes.</string>
+    <string name="add_account_error_already_added">This account is already in your list.</string>
+    <string name="add_account_error_login_rejected">The server refused this login. Check the user name and password. Capital and small letters matter.</string>
+    <string name="add_account_error_mac_rejected">The portal refused this MAC address. Check it, or ask your provider whether it is registered.</string>
+    <string name="add_account_error_portal_login_rejected">The portal refused this login. Check the MAC address, the user name and the password.</string>
+    <string name="add_account_error_not_xtream">There is no Xtream server at this address. Check the address, or go back and choose another kind.</string>
+    <string name="add_account_error_not_stalker">There is no Stalker portal at this address. Check the address, or go back and choose another kind.</string>
+    <string name="add_account_error_no_network">No internet connection. Check the connection, then try again.</string>
+    <string name="add_account_error_unreachable">The server does not answer. Check the address, or try again later.</string>
+    <!-- Under a source in the list: why its last update failed -->
+    <string name="source_error_login_rejected">Login refused. If the user name or password has changed, delete this account and add it again.</string>
+    <string name="source_error_mac_rejected">Login refused. Ask your provider whether your MAC address is still registered.</string>
+    <string name="source_error_expired">This account has expired or is switched off. Ask your provider.</string>
+    <string name="source_error_no_network">No internet connection at the last update.</string>
+    <string name="source_error_unreachable">The server did not answer at the last update.</string>
+    <string name="source_error_too_large">This channel list is too large to load.</string>
+    <string name="source_error_no_channels">The server sent no channels that can be played.</string>
+    <string name="confirm_delete_account">Delete this account from TellyBari? Its channels disappear from your list. Your account with the provider stays as it is.</string>
     <string name="settings_diagnostics_overlay">Show playback details on screen</string>
     <string name="settings_background_validation">Check channels in the background</string>
     <string name="settings_background_validation_summary">Occasionally checks a few channels so broken ones can be hidden. Uses a little data.</string>
     <string name="settings_backup">Back up favorites and settings</string>
     <string name="settings_restore">Restore from backup</string>
     <string name="settings_backup_done">Backup saved</string>
-    <string name="settings_backup_private_note">The backup includes your channel-list addresses. Keep the file private.</string>
+    <string name="settings_backup_private_note">The backup file contains your playlist links and account logins, so keep it private.</string>
     <string name="settings_restore_done">Backup restored</string>
     <string name="settings_restore_failed">This file is not a valid TellyBari backup. Nothing was changed.</string>
     <string name="settings_clear_cache">Clear image cache</string>
