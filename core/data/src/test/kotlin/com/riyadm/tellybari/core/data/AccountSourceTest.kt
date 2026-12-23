@@ -166,8 +166,11 @@ class AccountSourceTest {
         env.playlists.setSourceEnabled(added.id, true)
         awaitCondition { env.db.channelDao().countInPlaylist() == 3 }
         client.beforeAnswer = { env.playlists.removeSource(added.id) }
-        env.playlists.refresh(force = true)
-        assertTrue(env.playlists.observeSources().first().all { it.isBuiltIn })
+        // More than once: the refresh of switching it on may still be finishing, and a call then only waits for that one.
+        awaitCondition {
+            env.playlists.refresh(force = true)
+            env.playlists.observeSources().first().all { it.isBuiltIn }
+        }
         assertEquals(0, env.db.channelDao().countInPlaylist())
         assertEquals(0, env.db.streamDao().allEntities().size)
     }

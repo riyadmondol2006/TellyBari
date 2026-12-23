@@ -173,6 +173,9 @@ class EpgRepositoryTest {
         env.epg.refresh()
         val source = env.epg.observeSources().first().single()
         env.epg.setSourceEnabled(source.id, false)
+        // As an older version of the app left it.
+        val stored = env.db.sourceDao().epgSources().single()
+        env.db.sourceDao().updateEpg(stored.copy(etag = "\"g1\""))
         env.epg.setSourceEnabled(source.id, true)
         env.server.takeRequest()
         env.server.takeRequest()
