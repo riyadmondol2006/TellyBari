@@ -226,6 +226,12 @@ used**, so this shows that the app does what the protocols say, not that it work
 | Fast typing into a TV field | **Found here**: characters lost or repeated (`10.0.2.2:8765` arrived as `1010.0.2.2:8`), also in 1.0.232. Fixed: 9 of 9 attempts right (fast, slow, keyboard hidden); a test that types faster than frames fails on the old code and passes now. Once, text sent while the keyboard was still opening got one extra first character; not seen again in 9 attempts |
 | Release build (R8, signed with a local key), fresh install | Pass: 11,330 channels, first channel plays, both accounts added, one channel of each played (first frame 0.9 s after tuning), no crash, no login in the log |
 
+**Release 1.0.288 (official build from GitHub, same emulator):** updated from inside the official 1.0.232 (Settings › About ›
+Check for updates; Android asked once for the permission to install). Afterwards: 11,330 channels, the favorite, the guide
+and the last channel as before, no crash. Both accounts added, a channel of each played. With the Xtream account switched
+off (checked with the debug build of `81582bc`) its server got no request at all, and a channel both providers have played
+through the other one.
+
 Not checked on a device: the phone screens and the new swipes, exporting and restoring a backup with accounts (unit tests
 only), any real provider, a physical TV.
 
