@@ -315,4 +315,17 @@ class PlaylistRefreshTest {
         const val HOUR = 3_600_000L
         const val DAY = 24 * HOUR
     }
+
+    // --- Limits found with a real public list ---------------------------------------------------------------------
+
+    @Test
+    fun aListOfMostlyVideoPagesIsStillAcceptedOnceTheyAreSkipped() = runBlocking {
+        val playable = (1..30).map { E("Ch$it.us@SD", "Channel $it", "https://s.example/$it.m3u8") }
+        fun others(site: String) = (31..100).map { E("Ch$it.us@SD", "Channel $it", "https://$site/watch?v=$it") }
+        // Stand-in for what an earlier version imported from the same list.
+        env.server.enqueue(ok(m3u(playable + others("videos.example"))))
+        assertEquals(RefreshResult.Updated(100), env.playlists.refresh())
+        env.server.enqueue(ok(m3u(playable + others("www.youtube.com"))))
+        assertEquals(RefreshResult.Updated(30), env.playlists.refresh(force = true))
+    }
 }

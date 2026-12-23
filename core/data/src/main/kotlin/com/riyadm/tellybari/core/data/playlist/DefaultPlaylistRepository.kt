@@ -166,10 +166,11 @@ class DefaultPlaylistRepository(
                 DataLog.i(
                     "Playlist",
                     "parsed ${outcome.bytes} bytes: entries=${stats.entries} channels=$count malformed=${stats.malformed} " +
-                        "unsupported=${stats.unsupportedSchemes} duplicates=${parsed.playlist.duplicateUrls}",
+                        "unsupported=${stats.unsupportedSchemes} webPages=${stats.webPages} duplicates=${parsed.playlist.duplicateUrls}",
                 )
                 val previous = source.channelCount
-                val failure = implausible(previous, count)
+                // Pages of video sites counted as channels before they were skipped: their absence is no sign of a bad file.
+                val failure = implausible(previous, count, skipped = stats.webPages)
                 if (failure != null) {
                     sourceDao.markPlaylistAttempt(source.id, started, RefreshFailure.INVALID_CONTENT.name)
                     return RefreshResult.Failed(RefreshFailure.INVALID_CONTENT, failure)
@@ -207,9 +208,9 @@ class DefaultPlaylistRepository(
     }
 
     /** Why an import of [count] channels must not replace [previous] good ones, or null when it may. */
-    private fun implausible(previous: Int, count: Int): String? = when {
+    private fun implausible(previous: Int, count: Int, skipped: Int = 0): String? = when {
         count == 0 -> "no playable entries"
-        previous >= config.dropCheckMinChannels && count < previous * config.minRetainedFraction ->
+        previous >= config.dropCheckMinChannels && count + skipped < previous * config.minRetainedFraction ->
             "channel count dropped from $previous to $count"
         else -> null
     }
