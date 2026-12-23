@@ -220,9 +220,11 @@ shown in the app (AGENTS.md rule 6).
 
 ## Provider accounts: Xtream and Stalker (D50)
 - **Never tested with a real provider.** No real account was available: sign-in, channels, guide, links and errors were
-  tested against local imitation servers only. Panels and portals differ, so some may not work yet; please report the kind
+  tested against local imitation servers only (unit tests, and on the Google TV emulator with the remote; see
+  TEST_REPORT.md). Panels and portals differ, so some may not work yet; please report the kind
   of server and what the app said, **never your login**.
 - **Live channels only**: no films, series, catch-up or recordings.
+- An address typed into one form is not carried over when you go back and choose another kind of source.
 - **A login cannot be edited.** If it changes, delete the account and add it again (favorites come back with the channels).
 - **Stalker portals have no program guide yet**: they send it in a format of their own, not XMLTV. A guide address that
   has the same channel ids can be added separately. Xtream accounts load their guide.

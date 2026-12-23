@@ -204,6 +204,29 @@ TV, design-system or phone baseline changed. `./gradlew :feature:tv:lintDebug :c
 warnings in `:core:data` are in the update repository, which this branch does not touch. Recompiling the touched
 modules (`--rerun-tasks`): no compiler warnings.
 
+### Google TV emulator — provider accounts and the database update (debug builds, `develop`, 2026-12-23, issue #1)
+Remote keys only; text typed through `adb shell input text` into the real on-screen keyboard. The provider was a **local
+imitation** (Xtream panel and Stalker portal in one script, one-time links, tokens that expire). **No real provider was
+used**, so this shows that the app does what the protocols say, not that it works with every server.
+
+| Checked | Result |
+|---|---|
+| Update from the code of release 1.0.232 (database 1) to the new version (database 2) over real data | Pass: 11,330 channels and numbers, 2 favorites, 10,504 guide entries identical before and after; integrity check ok |
+| Xtream: wrong password | Pass: refused with a message at the password, everything typed kept, nothing saved |
+| Xtream: right password with `&`, a space and `/` in it | Pass: 6 channels (headline row skipped), guide requested, 3 channels played, Up/Down changes channel |
+| Stalker: address with `/c`, MAC typed as `001a79aabbcc` | Pass: 6 channels; every start asked for a new link; 4 of 4 one-time links played |
+| Stalker: the portal forgets the login | Pass: signed in again by itself, channel started |
+| 8 fast channel changes across both kinds | Pass: ended on the right channel, nothing stale played |
+| Stalker portal that also needs a user name and password | **Found by review**: no message and no focus. Fixed; now the fields open, focused, with an explanation; login then works |
+| Two quick OK presses on Add | **Found by review**: cancelled the sign-in. Fixed and checked |
+| On-screen keyboard | **Found here**: it covered the field being typed in when it floats. Fixed and checked |
+| A channel the portal marks as censored, with the same guide id as an ordinary one | **Found here**: merged, category lost. Fixed; covered by a unit test only |
+| Deleting an account | Pass: login, streams and guide address gone from the database, favorites untouched |
+| App log of the whole session | No password, user name, MAC address, token or link in it; no crash |
+
+Not checked on a device: the phone screens and the new swipes, exporting and restoring a backup with accounts (unit tests
+only), any real provider, a physical TV.
+
 ### Pixel 6 — release and debug builds
 - Mobile engineer's full pass (tabs, portrait/landscape/fullscreen without interruption, swipe zapping, slide-in panel,
   PiP auto-enter / next / close, search, filters, favorites incl. drag reorder persisted across restart, long-press
@@ -362,6 +385,7 @@ An independent reviewer (separate agent, code-only, no access to the lead's conc
 |---|---|---|---|---|
 | Fable 5.2, first review | pre-release develop | 7 | 6 | findings fixed in the TV/mobile UX passes (D16–D18) |
 | GPT, second opinion | pre-release develop | 8 | 7 | findings merged into the same passes |
+| Opus 5.5 (xhigh), issue #1 only (adding accounts, source lists, phone swipes): code and 30 renders, nothing run | `develop` 6159fa5 | 7 | 6 | 1 blocker on TV (portal that needs a login: no message, no focus), 1 to fix before release (double OK cancels), 5 minor. Fixed: the blocker, the double OK, 3 of the texts; left: a port number that wraps at the largest phone text, and the form's address not carried over to another kind. The reviewer expected about 8 / 7.5 after the first two fixes; not re-reviewed |
 | Opus 5.5 (xhigh), review 5 on emulator-5554 (1080p) after a cleared-data first launch, remote keys only + renders + code | release 1.0.211 | 7.5 | 7.5 | power users 8, TV navigation 7, readability 8, phone 7, accessibility 7.5, Bengali 8 (limited); 2 high (removing a favourite inside Favorites sends focus to the search bar; Simple Mode ignores favourites added after it was turned on), 7 medium, 9 low — fixed on `feature/tv-review5-fixes` (D43–D47, D6 / D33 / D34 / D41 updated), not yet re-reviewed |
 | GPT-6.2 Sol (xhigh), review 5 on emulator-5556 (720p low-end AVD: 1 GB, 2 cores) after a cleared-data first launch, remote keys only + renders + code | release 1.0.211 | 8 | 8.5 | power users 8.5, TV navigation 7.5, readability 8, phone 8, accessibility 7, Bengali 8.5, low-end/720p 8; 2 high (guide: no route from deep rows back to the day/list controls; focused programme has no accessibility action), 3 medium, 2 low — fixed on `feature/tv-review5-fixes`, not yet re-reviewed |
 | Fable 5.2, review 4 on emulator-5554 after a cleared-data first launch (remote keys only) + screenshots + code + DECISIONS | release 1.0.176 | 8 | 8 | power users 8, TV navigation 8.5, readability 8.5, phone 7.5, accessibility 7.5, Bengali 8; no blocker or high; 5 medium (controls may open on the Favorite button, tuning from the guide narrows Up/Down, text tops out at 1.15× on TV, Bengali "up to date" reads as "update available", Back depth in the list — disagrees with D30), 9 low — fixed on `feature/tv-review4-fixes` (D33 updated, D38–D41; D30 kept with a "[Back] Search" footer), not yet re-reviewed. It also saw the emulator's arrows and OK stop in every app after a language switch; the lead could not reproduce it (switched to Bengali and back, arrows/OK/Back worked in Settings, live TV and the exit dialog; no IME shown) |
