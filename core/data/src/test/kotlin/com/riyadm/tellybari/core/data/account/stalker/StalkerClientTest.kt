@@ -190,7 +190,8 @@ class StalkerClientTest {
         other.use {
             val elsewhere = other.url("/portal.php").newBuilder().host("127.0.0.1").build()
             portal.before = { redirect(elsewhere.toString()) }
-            assertEquals(AddSourceError.WRONG_SERVER_TYPE, check(SourceAccount.Stalker("", "http://localhost:${server.port}/c/", "001A79123456")))
+            val typed = SourceAccount.Stalker("", "http://localhost:${server.port}/c/", "001A79123456")
+            assertEquals(AddSourceError.WRONG_SERVER_TYPE, check(typed))
             assertEquals(0, other.requestCount)
         }
     }
@@ -224,7 +225,8 @@ class StalkerClientTest {
                 ${channel(1, "Alpha HD", ""","logo":"1.png","xmltv_id":"Alpha.uk"""")},
                 ${channel(2, "Beta", ""","logo":"http://logos.example/b.png","tv_genre_id":2""")},
                 ${channel(3, "Gamma", ""","logo":"/img/c.png","tv_genre_id":"77","censored":"1"""")},
-                ${channel(4, "Delta", ""","logo":"javascript:alert(1)","xmltv_id":null,"tv_genre_id":null""")},
+                {"id":4,"name":"Delta","cmd":"ffmpeg http://localhost/ch/4","logo":"javascript:alert(1)",
+                    "xmltv_id":null,"tv_genre_id":null},
                 {"id":5,"name":"","cmd":"ffmpeg http://localhost/ch/5"},{"id":6,"name":"No link"},"junk",null,[1]]}""",
             )
         }
@@ -286,7 +288,8 @@ class StalkerClientTest {
             val ids = ((p - 1) * 3 + 1)..minOf(p * 3, 8)
             js("""{"total_items":"8","max_page_items":3,"data":[${ids.joinToString(",") { channel(it, "Channel $it") }}]}""")
         }
-        val broken = listOf(status(500), ok(""), js("""{"data":[]}"""), js("false"), ok("""{"js":{"data":[${channel(1, "One")},{"id":"2","na"""))
+        val cutOff = ok("""{"js":{"data":[${channel(1, "One")},{"id":"2","na""")
+        val broken = listOf(status(500), ok(""), js("""{"data":[]}"""), js("false"), cutOff)
         for (answer in broken) {
             portal.allChannels = { answer }
             portal.requests.clear()
@@ -331,7 +334,9 @@ class StalkerClientTest {
     fun `hostile JSON is refused before it fills the memory`() {
         portal.page = { status(500) }
         val nested = "[".repeat(100_000)
-        for (list in listOf("""{"data":$nested""", """{"data":[{"name":"${"x".repeat(2_000_000)}"}]}""", """{"data":[${"1".repeat(2_000_000)}]}""")) {
+        val longText = """{"data":[{"name":"${"x".repeat(2_000_000)}"}]}"""
+        val longNumber = """{"data":[${"1".repeat(2_000_000)}]}"""
+        for (list in listOf("""{"data":$nested""", longText, longNumber)) {
             portal.allChannels = { js(list) }
             assertEquals(RefreshFailure.HTTP_ERROR, (load() as AccountChannels.Failed).reason) // of the page asked for next
         }
@@ -442,7 +447,8 @@ class StalkerClientTest {
             env.playlists.setSourceEnabled(PlaylistSource.DEFAULT_ID, false)
             val added = env.playlists.addAccount(account()) as AddSourceResult.Added
             awaitCondition { env.channels.count() == 2 }
-            assertEquals(AddSourceResult.Failed(AddSourceError.ALREADY_ADDED), env.playlists.addAccount(account("/portal.php", "001A79123456")))
+            val again = account("/portal.php", "001A79123456")
+            assertEquals(AddSourceResult.Failed(AddSourceError.ALREADY_ADDED), env.playlists.addAccount(again))
 
             val source = env.playlists.observeSources().first().single { it.id == added.source.id }
             assertEquals("00:1A:79:12:34:56", source.accountLabel)

@@ -293,6 +293,6 @@ internal class PortalApi(sharedClient: OkHttpClient, private val io: CoroutineDi
             "id", "name", "cmd", "logo", "xmltv_id", "tv_genre_id", "censored", "use_http_tmp_link", "use_load_balancing",
         )
 
-        fun isTrue(value: String?): Boolean = value != null && value != "0" && value.isNotEmpty() && !value.equals("false", ignoreCase = true)
+        fun isTrue(value: String?): Boolean = !value.isNullOrEmpty() && value != "0" && !value.equals("false", ignoreCase = true)
     }
 }

@@ -27,7 +27,10 @@ class FakePortal(var path: String = "/portal.php") : Dispatcher() {
     var genres = """[{"id":"*","title":"All"},{"id":"1","title":"News","censored":0},{"id":2,"title":"Night","censored":"1"}]"""
     var allChannels: () -> MockResponse = { js("""{"total_items":2,"data":[${channel(1, "One")},${channel(2, "Two")}]}""") }
     var page: (Int) -> MockResponse = { status(500) }
-    var link: (String) -> MockResponse = { js("""{"id":"1","cmd":"ffmpeg http://cdn.example/live/${it.substringAfterLast('/')}?play=${actions("create_link")}","error":""}""") }
+    var link: (String) -> MockResponse = {
+        val url = "http://cdn.example/live/${it.substringAfterLast('/')}?play=${actions("create_link")}"
+        js("""{"id":"1","cmd":"ffmpeg $url","error":""}""")
+    }
 
     /** Anything that must happen before the portal answers. */
     var before: (action: String) -> MockResponse? = { null }
