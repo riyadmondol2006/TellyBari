@@ -233,6 +233,9 @@ shown in the app (AGENTS.md rule 6).
   category, so the parental lock can cover them.
 - Kodi's client sends a portal regular "still here" requests while a channel plays; TellyBari does not. If a portal stops
   streams because of that, the player reconnects with a new link.
+- A channel does not play when the server answers an `https://` address with a redirect to `http://` that has the user name
+  or password in it: TellyBari does not send a login unencrypted that was typed for an encrypted address. If the provider
+  allows it, add the account with `http://` instead.
 - Some servers may only accept certain apps by their name (User-Agent); there is no setting for that.
 - Guides over 60 MB (400 MB unpacked) are not loaded; the channels still work.
 - Accounts limited to one connection may refuse the next channel for a moment after a quick change; the retry covers it.

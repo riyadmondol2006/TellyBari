@@ -416,12 +416,19 @@ a typing mistake is reported at the field it concerns and nothing is saved. Live
   which matters for accounts limited to one connection.
 - **Redirects.** Xtream servers may redirect to another host (providers spread load that way); the login is never added
   to the new address. A Stalker portal may only redirect within its own host, because the MAC address and token are
-  headers of every request. https → http is refused for both.
+  headers of every request (another port of that host is fine: cookies are not kept apart by port either). https → http is
+  refused for both. For the *streams* of an account it is refused only when the new address repeats the login: many
+  servers hand an encrypted request over to a plain one with a ticket, and those channels should play.
 - **Logins stay on the device**, in the app's private database in plain text like the logins inside playlist links
   (Android backup is off). They are never logged or shown again: screens show the kind, the host and the user name or MAC
   address, and guide addresses show the host only. The app's own backup file contains them, or restoring on another
   device would be useless; both apps say so next to the export button.
-- **Nothing is sent for an account that is switched off**, not even for its guide.
+- **Nothing is sent for an account that is switched off**, not even for its guide or for a favorite of it. Switching off or
+  deleting wins over a refresh that is running: whether the source is still wanted is checked in the transaction that
+  stores the result.
+- **Censored portal channels have an identity of their own** (`adult:<host>:<id>`). Otherwise they could become a second
+  stream of an ordinary channel with the same guide id or name, without the category the parental lock looks at. For the
+  same reason an error in place of the category list fails the refresh instead of counting as "no categories".
 
 ### D51 — Database version 2, and how the schema changes from now on (2026-12-23)
 Accounts needed new columns, the first schema change since the release. There is no destructive fallback: every change has
@@ -432,5 +439,10 @@ database would lose favorites. Released migrations are never edited.
 A public list declares 101 guide files, one of them 200 MB, and each was downloaded at every guide refresh: at most 8 per
 playlist are used now, in the order declared, and surplus ones stored by older versions are removed. Links to web pages of
 video sites (YouTube, Twitch, Dailymotion) cannot be played and showed up as dead channels: they are skipped at import.
-Links to media files or .m3u8 on any host are not affected.
+Links to media files or .m3u8 on any host are not affected. Import rules have a version (`IMPORT_RULES_VERSION`): lists
+imported by an older version are imported once more in full, or an unchanged file would keep the old result.
+
+A stream that two sources list is one stored row. It goes with the source imported last, so after such a source is deleted
+or switched off the others are imported again in full (they forget their validators); a table of owners would be exact, but
+the case is rare and the lists are small.
 
