@@ -224,7 +224,7 @@ class StalkerClientTest {
                 """{"data":[
                 ${channel(1, "Alpha HD", ""","logo":"1.png","xmltv_id":"Alpha.uk"""")},
                 ${channel(2, "Beta", ""","logo":"http://logos.example/b.png","tv_genre_id":2""")},
-                ${channel(3, "Gamma", ""","logo":"/img/c.png","tv_genre_id":"77","censored":"1"""")},
+                ${channel(3, "Gamma", ""","logo":"/img/c.png","tv_genre_id":"77","censored":"1","xmltv_id":"Alpha.uk"""")},
                 {"id":4,"name":"Delta","cmd":"ffmpeg http://localhost/ch/4","logo":"javascript:alert(1)",
                     "xmltv_id":null,"tv_genre_id":null},
                 {"id":5,"name":"","cmd":"ffmpeg http://localhost/ch/5"},{"id":6,"name":"No link"},"junk",null,[1]]}""",
@@ -243,6 +243,7 @@ class StalkerClientTest {
         assertEquals("censored genre", listOf("night", ChannelImport.ADULT), byName.getValue("Beta").categories)
         assertEquals("${base}img/c.png", byName.getValue("Gamma").logoUrl)
         assertEquals("censored channel without a known genre", listOf(ChannelImport.ADULT), byName.getValue("Gamma").categories)
+        assertNull("a censored channel never joins an ordinary one with the same guide id", byName.getValue("Gamma").tvgId)
         assertNull(byName.getValue("Delta").logoUrl)
         assertEquals(emptyList<String>(), byName.getValue("Delta").categories)
         assertEquals(emptyList<String>(), result.epgUrls)

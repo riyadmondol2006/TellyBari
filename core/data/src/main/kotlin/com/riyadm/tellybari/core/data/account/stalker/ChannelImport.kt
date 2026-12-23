@@ -28,7 +28,9 @@ internal class ChannelImport(private val sourceId: Long, address: String, privat
         val genre = genres[row["tv_genre_id"]]
         val adult = genre?.censored == true || PortalApi.isTrue(row["censored"])
         val attributes = buildMap {
-            row["xmltv_id"]?.let { put("tvg-id", it.take(limits.maxAttributeValueLength)) }
+            // The guide id also says which channels of two sources are the same one. A censored channel must not become a
+            // stream of an ordinary one: it would lose its category, and with it the parental lock.
+            row["xmltv_id"]?.takeUnless { adult }?.let { put("tvg-id", it.take(limits.maxAttributeValueLength)) }
             row["logo"]?.let(::logo)?.let { put("tvg-logo", it) }
             listOfNotNull(genre?.title, ADULT.takeIf { adult }).joinToString(";").ifEmpty { null }?.let { put("group-title", it) }
         }
