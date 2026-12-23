@@ -2,7 +2,7 @@ package com.riyadm.tellybari.core.data.epg
 
 import com.riyadm.tellybari.core.data.Clock
 import com.riyadm.tellybari.core.data.DataLog
-import com.riyadm.tellybari.core.data.withBackgroundPriority
+import com.riyadm.tellybari.core.data.account.sourceType
 import com.riyadm.tellybari.core.data.db.EpgSourceEntity
 import com.riyadm.tellybari.core.data.db.ProgramEntity
 import com.riyadm.tellybari.core.data.db.TellyBariDatabase
@@ -10,6 +10,7 @@ import com.riyadm.tellybari.core.data.net.DownloadLimits
 import com.riyadm.tellybari.core.data.net.DownloadOutcome
 import com.riyadm.tellybari.core.data.net.MetadataDownloader
 import com.riyadm.tellybari.core.data.tickerFlow
+import com.riyadm.tellybari.core.data.withBackgroundPriority
 import com.riyadm.tellybari.core.data.work.BackgroundScheduler
 import com.riyadm.tellybari.core.data.work.SingleFlight
 import com.riyadm.tellybari.core.model.EpgRepository
@@ -20,6 +21,7 @@ import com.riyadm.tellybari.core.model.RefreshFailure
 import com.riyadm.tellybari.core.model.RefreshResult
 import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.model.SettingsRepository
+import com.riyadm.tellybari.core.model.SourceType
 import com.riyadm.tellybari.core.parsing.EpgMatcher
 import com.riyadm.tellybari.core.parsing.EpgTarget
 import com.riyadm.tellybari.core.parsing.UrlRules
@@ -103,7 +105,7 @@ class DefaultEpgRepository(
         val now = clock.nowMillis()
         db.programDao().deleteEndedBefore(now - config.pastMillis)
         db.reminderDao().deleteStartedBefore(now - config.pastMillis)
-        val sources = db.sourceDao().epgSources().filter { it.enabled }
+        val sources = sourcesInUse()
         val targets = db.channelDao().epgTargets().map { EpgTarget(it.id, it.tvgId, it.name, it.countryCode) }
         val results = ArrayList<RefreshResult>()
         val stats = ArrayList<EpgImportStats>()
@@ -315,10 +317,19 @@ class DefaultEpgRepository(
         if (!s.epgEnabled) return false
         val now = clock.nowMillis()
         val interval = s.epgRefreshHours * 3_600_000L
-        return db.sourceDao().epgSources().filter { it.enabled && !it.wasTooLarge(now) }.any { src ->
+        return sourcesInUse().filter { !it.wasTooLarge(now) }.any { src ->
             val last = src.lastSuccessAt
             last == null || now - last >= interval || last > now
         }
+    }
+
+    /**
+     * A guide of a provider account is asked for with the login, so nothing is sent for an account that is switched off.
+     * Guides of switched-off playlists stay in use: other lists have the same channels.
+     */
+    private suspend fun sourcesInUse(): List<EpgSourceEntity> {
+        val offAccounts = db.sourceDao().playlists().filter { !it.enabled && it.sourceType() != SourceType.M3U }.map { it.id }
+        return db.sourceDao().epgSources().filter { it.enabled && (it.playlistSourceId == null || it.playlistSourceId !in offAccounts) }
     }
 
     /**

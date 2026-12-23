@@ -286,6 +286,21 @@ class XtreamAccountTest {
     }
 
     @Test
+    fun `nothing is sent for an account that is switched off, not even for its guide`() = runBlocking<Unit> {
+        streams = "[${row(5, "Mock News")}]"
+        val added = add()
+        env.playlists.setSourceEnabled(added.id, false)
+        requests.clear()
+        env.playlists.refresh(force = true)
+        env.epg.refresh(force = true)
+        assertEquals(emptyList<String>(), requests.map { it.encodedPath })
+
+        env.playlists.setSourceEnabled(added.id, true)
+        env.epg.refresh(force = true)
+        assertEquals(1, requests.count { it.encodedPath == "/xmltv.php" })
+    }
+
+    @Test
     fun `lists sent as objects and other formats are read too`() = runBlocking<Unit> {
         fun formats(value: String) = """{"user_info":{"auth":1,"allowed_output_formats":$value}}"""
         streams = """{"0":${row(1, "One", ""","category_id":"5"""")},"3":${row(2, "Two")}}"""
