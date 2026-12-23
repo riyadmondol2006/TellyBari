@@ -316,11 +316,12 @@ class DefaultPlaylistRepository(
     }
 
     /**
-     * To be called after sources were added (typed in or restored from a backup) or have to be imported in full again. A
+     * To be called after sources were added (typed in or restored from a backup), switched on or have to be imported in full
+     * again. A
      * refresh that was already running then does not know about it: refresh once more.
      */
-    suspend fun refreshAdded() {
-        refresh()
+    suspend fun refreshAdded(force: Boolean = false) {
+        refresh(force)
         val leftOver = db.sourceDao().playlists().any { it.enabled && (it.lastAttemptAt == null || (it.contentSha256 == null && it.lastError == null)) }
         if (leftOver) refresh()
     }
@@ -380,7 +381,8 @@ class DefaultPlaylistRepository(
         var othersAreIncomplete = false
         db.withTransaction {
             if (enabled) {
-                db.sourceDao().setPlaylistEnabled(id, true)
+                // As if it had never been imported: a refresh that is running and passed over it is then followed by another.
+                db.sourceDao().updatePlaylist(source.copy(enabled = true, etag = null, lastModified = null, contentSha256 = null, lastError = null))
             } else {
                 // Forget validators so re-enabling performs a full import instead of a 304.
                 db.sourceDao().updatePlaylist(source.copy(enabled = false, etag = null, lastModified = null, contentSha256 = null))
@@ -390,7 +392,7 @@ class DefaultPlaylistRepository(
                 othersAreIncomplete = forgetSharedStreams(id)
             }
         }
-        if (enabled) appScope.launch { refresh(force = true) } else if (othersAreIncomplete) appScope.launch { refreshAdded() }
+        if (enabled) appScope.launch { refreshAdded(force = true) } else if (othersAreIncomplete) appScope.launch { refreshAdded() }
     }
 
     override fun schedulePeriodicRefresh() {

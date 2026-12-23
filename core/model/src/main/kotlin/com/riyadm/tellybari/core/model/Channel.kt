@@ -62,7 +62,18 @@ data class StreamSource(
     val sourceId: Long = PlaylistSource.DEFAULT_ID,
     /** Belongs to an account of the viewer: its address may contain the login. */
     val fromAccount: Boolean = false,
+    /** The login of its account when that was typed for an https address: no unencrypted request may contain it. */
+    val encryptedOnly: EncryptedOnly? = null,
 )
+
+/** Parts of a login: user name, password, MAC address. `toString` and with it every log shows none of them. */
+class EncryptedOnly(val parts: Set<String>) {
+    override fun equals(other: Any?): Boolean = other is EncryptedOnly && other.parts == parts
+
+    override fun hashCode(): Int = parts.hashCode()
+
+    override fun toString(): String = "***"
+}
 
 /** What the channel list / zapping lineup is currently restricted to. */
 sealed interface ChannelFilter {

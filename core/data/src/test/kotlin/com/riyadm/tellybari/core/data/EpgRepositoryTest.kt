@@ -166,6 +166,29 @@ class EpgRepositoryTest {
         assertEquals(1, env.epg.observeSources().first().size)
     }
 
+    /** The programmes are gone with the switch: "not modified" must not be the answer when it is on again. */
+    @Test
+    fun aGuideSwitchedOffAndOnAgainIsDownloadedInFull() = runBlocking {
+        env.server.enqueue(okBytes(gzip(guide.toByteArray()), etag = "\"g1\""))
+        env.epg.refresh()
+        val source = env.epg.observeSources().first().single()
+        env.epg.setSourceEnabled(source.id, false)
+        env.epg.setSourceEnabled(source.id, true)
+        env.server.takeRequest()
+        env.server.takeRequest()
+        env.server.enqueue(okBytes(gzip(guide.toByteArray()), etag = "\"g1\""))
+        assertEquals(RefreshResult.Updated(8), env.epg.refresh())
+        assertNull(env.server.takeRequest().headers["If-None-Match"])
+    }
+
+    @Test
+    fun aBrokenGuideIsReportedWithoutQuotingIt() = runBlocking {
+        val broken = """<tv><channel id="a"><icon src="https://logos.example/x?sig=TICKET" <</channel></tv>"""
+        env.server.enqueue(ok(broken))
+        val failed = env.epg.refresh() as RefreshResult.Failed
+        assertTrue("${failed.detail}", failed.detail != null && "TICKET" !in failed.detail!!)
+    }
+
     @Test
     fun disabledGuideDoesNothing() = runBlocking {
         env.settings.update { it.copy(epgEnabled = false) }

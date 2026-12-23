@@ -104,7 +104,7 @@ class DefaultChannelRepository(
         val accounts = db.sourceDao().playlists().filter { it.sourceType() != SourceType.M3U }.associateBy { it.id }
         // Nor are those its provider no longer lists: it may have moved the channel, for example behind the parental lock.
         val usable = db.streamDao().forChannel(channelId).filter { s -> accounts[s.sourceId]?.let { it.enabled && s.inPlaylist } ?: true }
-        return StreamHealthPolicy.order(usable, now).map { it.toModel(fromAccount = it.sourceId in accounts) }
+        return StreamHealthPolicy.order(usable, now).map { it.toModel(account = accounts[it.sourceId]) }
     }
 
     override fun observeCategories(): Flow<List<Facet>> = facets(dao::observeCategoryFacets)

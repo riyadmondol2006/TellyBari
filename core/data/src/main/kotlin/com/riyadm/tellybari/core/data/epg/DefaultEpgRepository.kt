@@ -209,11 +209,12 @@ class DefaultEpgRepository(
             discard(source.id)
             return RefreshResult.NotModified to null
         } catch (e: XmlPullParserException) {
-            DownloadOutcome.Failed(RefreshFailure.INVALID_CONTENT, "XML: ${e.message?.take(120)}")
+            // Not its message: that quotes the line, which may hold a signed address.
+            DownloadOutcome.Failed(RefreshFailure.INVALID_CONTENT, "XML error in line ${e.lineNumber}")
         } catch (e: XmltvRejectedException) {
             DownloadOutcome.Failed(RefreshFailure.INVALID_CONTENT, e.message)
         } catch (e: IllegalStateException) {
-            DownloadOutcome.Failed(RefreshFailure.INVALID_CONTENT, e.message)
+            DownloadOutcome.Failed(RefreshFailure.INVALID_CONTENT, e.javaClass.simpleName)
         }
 
         val sourceDao = db.sourceDao()
@@ -332,8 +333,10 @@ class DefaultEpgRepository(
     }
 
     override suspend fun setSourceEnabled(id: Long, enabled: Boolean) {
-        db.sourceDao().setEpgEnabled(id, enabled)
-        if (!enabled) db.programDao().deleteForSource(id)
+        db.withTransaction {
+            db.sourceDao().setEpgEnabled(id, enabled)
+            if (!enabled) discard(id)
+        }
     }
 
     override fun schedulePeriodicRefresh() {

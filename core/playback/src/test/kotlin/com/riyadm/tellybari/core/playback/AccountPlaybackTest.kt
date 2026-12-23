@@ -2,6 +2,7 @@ package com.riyadm.tellybari.core.playback
 
 import androidx.media3.common.ParserException
 import androidx.media3.common.PlaybackException
+import com.riyadm.tellybari.core.model.EncryptedOnly
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,18 +14,25 @@ import org.robolectric.RobolectricTestRunner
 /** What is typed for an account stays out of clear text and out of the log. */
 @RunWith(RobolectricTestRunner::class)
 class AccountPlaybackTest {
-    private fun inClear(to: String, account: String = "https://tv.example/panel/live/maria/s3cr%2Ft/12.ts") =
-        LoginStaysEncrypted(account.toHttpUrl()).sendsLoginInClear(to.toHttpUrl())
+    private fun inClear(to: String, vararg login: String = arrayOf("maria", "s3cr/t")) =
+        LoginStaysEncrypted(EncryptedOnly(login.toSet())).sendsLoginInClear(to.toHttpUrl())
 
     @Test
-    fun `a request that repeats the login is recognised wherever the login is`() {
+    fun `an unencrypted request with the login is recognised wherever the login is`() {
         assertTrue(inClear("http://edge.example/live/maria/s3cr%2Ft/12.ts"))
         assertTrue(inClear("http://edge.example/maria/other/12.ts"))
         assertTrue(inClear("http://edge.example/12.ts?username=maria&password=s3cr%2Ft"))
         assertTrue(inClear("http://maria:x@edge.example/12.ts"))
         // A user or a password called like the folder.
-        assertTrue(inClear("http://edge.example/x/live/pw/1.ts", account = "https://tv.example/live/live/pw/1.ts"))
-        assertTrue(inClear("http://edge.example/get/anna/1.ts", account = "https://tv.example/live/anna/live/1.ts"))
+        assertTrue(inClear("http://edge.example/x/live/1.ts", "live", "pw"))
+    }
+
+    @Test
+    fun `a MAC address is recognised however it is written`() {
+        for (mac in listOf("00:1A:79:AA:BB:CC", "00%3A1a%3A79%3Aaa%3Abb%3Acc", "00-1a-79-aa-bb-cc", "001A79AABBCC")) {
+            assertTrue(mac, inClear("http://portal.example/play/live.php?mac=$mac&stream=5&play_token=T", "00:1A:79:AA:BB:CC"))
+        }
+        assertFalse(inClear("http://portal.example/play/live.php?mac=00:1A:79:00:00:01&stream=5", "00:1A:79:AA:BB:CC"))
     }
 
     @Test
@@ -32,9 +40,12 @@ class AccountPlaybackTest {
         assertFalse(inClear("http://edge.example/play/8f3a9c/12.ts"))
         assertFalse(inClear("http://edge.example/panel/live/12.ts?token=8f3a9c"))
         assertFalse(inClear("https://edge.example/live/maria/s3cr%2Ft/12.ts"))
-        assertFalse(inClear("http://edge.example/live/maria/pw/12.ts", account = "http://tv.example/live/maria/pw/12.ts"))
-        // Not the address of an account's stream: nothing to protect.
-        assertFalse(inClear("http://b.example/live/x.m3u8", account = "https://a.example/live/x.m3u8"))
+        assertFalse(LoginStaysEncrypted(null).sendsLoginInClear("http://edge.example/live/maria/pw/12.ts".toHttpUrl()))
+    }
+
+    @Test
+    fun `the login never shows in a text`() {
+        assertFalse("maria" in EncryptedOnly(setOf("maria")).toString())
     }
 
     @Test

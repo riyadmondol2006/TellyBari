@@ -53,7 +53,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 
 /**
@@ -417,7 +416,7 @@ class ExoPlaybackController internal constructor(
 
     /** Asks for the link to play. That takes part of the attempt's connect timeout; [cancelSession] cancels it. */
     private fun resolveAndOpen(s: ChannelSession, a: Attempt) {
-        log("${s.elapsed()} asking for a link: ${UrlRedactor.redact(a.stream.url)}")
+        log("${s.elapsed()} asking for a link: ${UrlRedactor.redactToHost(a.stream.url)}")
         // The previous channel must neither go on playing nor be there for a media key to start again.
         exoPlayer.stop()
         exoPlayer.clearMediaItems()
@@ -540,6 +539,12 @@ class ExoPlaybackController internal constructor(
         when (decision) {
             RecoveryDecision.RecoverLiveWindow -> {
                 s.liveWindowRecoveries++
+                if (streamResolver.needsResolving(a.stream)) {
+                    // Asks again whether the stream may be played, like every other start.
+                    a.finished = true
+                    openStream(s, s.streamIndex, s.retriesUsed, reconnect = a.started)
+                    return
+                }
                 exoPlayer.seekToDefaultPosition()
                 exoPlayer.prepare()
                 if (a.started) {
@@ -797,7 +802,7 @@ class ExoPlaybackController internal constructor(
         val userAgent = stream.userAgent?.trim()?.takeIf { it.isNotEmpty() && isSafeHeaderValue(it) } ?: defaultUserAgent
         val client = if (stream.fromAccount || madeForThisStart) {
             mediaClient.newBuilder()
-                .addNetworkInterceptor(LoginStaysEncrypted(stream.url.trim().toHttpUrlOrNull()))
+                .addNetworkInterceptor(LoginStaysEncrypted(stream.encryptedOnly))
                 // The HTTP client would also repeat a broken request by itself.
                 .retryOnConnectionFailure(!madeForThisStart)
                 .build()

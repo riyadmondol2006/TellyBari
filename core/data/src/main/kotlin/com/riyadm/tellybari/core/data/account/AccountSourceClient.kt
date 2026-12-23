@@ -2,6 +2,7 @@ package com.riyadm.tellybari.core.data.account
 
 import com.riyadm.tellybari.core.data.db.PlaylistSourceEntity
 import com.riyadm.tellybari.core.model.AddSourceError
+import com.riyadm.tellybari.core.model.EncryptedOnly
 import com.riyadm.tellybari.core.model.RefreshFailure
 import com.riyadm.tellybari.core.model.SourceAccount
 import com.riyadm.tellybari.core.model.SourceType
@@ -84,5 +85,9 @@ internal fun AccountLogin.toEntity(name: String, enabled: Boolean = true) = Play
     password = password,
     macAddress = macAddress,
 )
+
+/** See [StreamSource.encryptedOnly]. */
+internal fun PlaylistSourceEntity.encryptedOnly(): EncryptedOnly? =
+    if (url.startsWith("https:")) EncryptedOnly(listOfNotNull(username, password, macAddress).filter { it.isNotEmpty() }.toSet()) else null
 
 internal fun PlaylistSourceEntity.toLogin() = AccountLogin(sourceType(), url, username, password, macAddress)

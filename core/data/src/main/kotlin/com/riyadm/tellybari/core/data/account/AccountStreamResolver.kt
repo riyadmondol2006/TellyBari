@@ -18,6 +18,10 @@ class AccountStreamResolver(
     override fun needsResolving(stream: StreamSource): Boolean = stream.fromAccount || clients.any { it.needsResolving(stream) }
 
     override suspend fun resolve(stream: StreamSource): StreamSource {
+        // A retry comes with the stream as it was when the channel was chosen. Since then a refresh may have moved it to another
+        // channel, for example behind the parental lock.
+        db.streamDao().get(stream.id)?.takeIf { it.inPlaylist && it.channelId == stream.channelId }
+            ?: throw StreamResolveException(FailureKind.NOT_FOUND, "the account no longer lists this stream for this channel")
         val client = clients.firstOrNull { it.needsResolving(stream) }
         val source = db.sourceDao().playlist(stream.sourceId)
             ?.takeIf { it.enabled && it.sourceType() != SourceType.M3U && (client == null || it.sourceType() == client.type) }

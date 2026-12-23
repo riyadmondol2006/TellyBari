@@ -229,6 +229,13 @@ class StalkerClientTest {
     }
 
     @Test
+    fun `a censored genre without a name still censors its channels`() {
+        portal.genres = """[{"id":"9","title":"","censored":1}]"""
+        portal.allChannels = { js("""{"data":[${channel(3, "Gamma", ""","tv_genre_id":"9"""")}]}""") }
+        assertEquals(listOf(ChannelImport.ADULT), (load() as AccountChannels.Loaded).playlist.channels.single().categories)
+    }
+
+    @Test
     fun `the id of a censored channel stays the same and always counts as an id`() {
         portal.allChannels = { js("""{"data":[${channel(3, "Gamma", ""","censored":"1"""")}]}""") }
         fun key() = (load() as AccountChannels.Loaded).playlist.channels.single().key
@@ -260,7 +267,7 @@ class StalkerClientTest {
         assertEquals(listOf("news"), alpha.categories)
         assertEquals("stalker://9/1?cmd=ffmpeg+http%3A%2F%2Flocalhost%2Fch%2F1", alpha.streams.single().url)
         assertEquals("http://logos.example/b.png", byName.getValue("Beta").logoUrl)
-        assertEquals("censored genre", listOf("night", ChannelImport.ADULT), byName.getValue("Beta").categories)
+        assertEquals("censored genre", listOf(ChannelImport.ADULT, "night"), byName.getValue("Beta").categories)
         assertEquals("${base}img/c.png", byName.getValue("Gamma").logoUrl)
         assertEquals("censored channel without a known genre", listOf(ChannelImport.ADULT), byName.getValue("Gamma").categories)
         val gamma = byName.getValue("Gamma").key

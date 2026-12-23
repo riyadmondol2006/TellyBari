@@ -2,6 +2,8 @@ package com.riyadm.tellybari.core.data.channels
 
 import androidx.room.withTransaction
 import com.riyadm.tellybari.core.data.Clock
+import com.riyadm.tellybari.core.data.account.encryptedOnly
+import com.riyadm.tellybari.core.data.db.PlaylistSourceEntity
 import com.riyadm.tellybari.core.data.db.StreamEntity
 import com.riyadm.tellybari.core.data.db.TellyBariDatabase
 import com.riyadm.tellybari.core.model.FailureKind
@@ -73,7 +75,7 @@ object StreamHealthPolicy {
     }
 }
 
-internal fun StreamEntity.toModel(fromAccount: Boolean = false) = StreamSource(
+internal fun StreamEntity.toModel(account: PlaylistSourceEntity? = null) = StreamSource(
     id = id,
     channelId = channelId,
     url = url,
@@ -85,7 +87,8 @@ internal fun StreamEntity.toModel(fromAccount: Boolean = false) = StreamSource(
     lastFailureKind = StreamHealthPolicy.kindOf(lastFailureKind),
     consecutiveFailures = consecutiveFailures,
     sourceId = sourceId,
-    fromAccount = fromAccount,
+    fromAccount = account != null,
+    encryptedOnly = account?.encryptedOnly(),
 )
 
 /** Records real playback outcomes and keeps channels.unavailable_until in sync. */

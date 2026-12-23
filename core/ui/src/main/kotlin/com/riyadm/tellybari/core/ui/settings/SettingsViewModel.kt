@@ -184,7 +184,10 @@ class SettingsViewModel(
     }
 
     fun setEpgSourceEnabled(id: Long, enabled: Boolean) {
-        viewModelScope.launch { epg.setSourceEnabled(id, enabled) }
+        viewModelScope.launch {
+            epg.setSourceEnabled(id, enabled)
+            if (enabled) epg.refresh()
+        }
     }
 
     fun setHidden(channelId: Long, hidden: Boolean) {

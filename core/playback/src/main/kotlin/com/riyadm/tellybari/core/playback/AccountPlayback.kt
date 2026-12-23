@@ -3,6 +3,7 @@ package com.riyadm.tellybari.core.playback
 import androidx.annotation.OptIn
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
+import com.riyadm.tellybari.core.model.EncryptedOnly
 import okhttp3.HttpUrl
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -12,18 +13,15 @@ import java.io.IOException
 internal class LoginInClearException : IOException("refused https to http redirect with the login in it")
 
 /**
- * For the stream [account] of a provider account. Its address is `…/live/<user>/<password>/<stream>`, and servers spread their
- * load with redirects. One from https to http is fine as long as it carries a ticket of the server; with the login in it,
+ * For streams of an account whose address was typed with https ([login] is null otherwise). Servers spread their load with
+ * links and redirects to others. One to http is fine as long as it carries a ticket of the server; with the login in it,
  * everybody on the way could read what the viewer typed for https only.
  *
- * A *network* interceptor: it sees every request really sent for the stream, after a redirect and also those that a
- * playlist of the server leads to.
+ * A *network* interceptor: it sees every request really sent for the stream: the first one, those after a redirect, and
+ * those that a playlist of the server leads to.
  */
-internal class LoginStaysEncrypted(private val account: HttpUrl?) : Interceptor {
-    private val login: List<String> = account?.pathSegments.orEmpty().let { path ->
-        // live, user, password, stream: counted from the end, because a user may be called "live", too.
-        if (path.size >= 4 && path[path.size - 4] == "live") path.subList(path.size - 3, path.size - 1).filter { it.isNotEmpty() } else emptyList()
-    }
+internal class LoginStaysEncrypted(login: EncryptedOnly?) : Interceptor {
+    private val parts: Set<String> = login?.parts.orEmpty().mapTo(HashSet(), ::plain)
 
     override fun intercept(chain: Interceptor.Chain): Response {
         if (sendsLoginInClear(chain.request().url)) throw LoginInClearException()
@@ -31,9 +29,16 @@ internal class LoginStaysEncrypted(private val account: HttpUrl?) : Interceptor 
     }
 
     internal fun sendsLoginInClear(url: HttpUrl): Boolean {
-        if (account?.isHttps != true || url.isHttps || login.isEmpty()) return false
+        if (parts.isEmpty() || url.isHttps) return false
         val sent = url.pathSegments + url.queryParameterNames.flatMap { url.queryParameterValues(it) } + listOf(url.username, url.password)
-        return login.any { it in sent }
+        return sent.any { it != null && plain(it) in parts }
+    }
+
+    /** MAC addresses are written in many ways: 00:1A:79…, 00-1a-79…, 001a79…. */
+    private fun plain(text: String): String = if (MAC.matches(text)) text.filter { it.isLetterOrDigit() }.lowercase() else text
+
+    private companion object {
+        val MAC = Regex("(?:[0-9A-Fa-f]{2}[:-]?){5}[0-9A-Fa-f]{2}")
     }
 }
 

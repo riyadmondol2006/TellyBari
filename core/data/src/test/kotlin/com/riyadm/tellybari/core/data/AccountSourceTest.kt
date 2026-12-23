@@ -17,6 +17,7 @@ import com.riyadm.tellybari.core.parsing.M3uEntry
 import com.riyadm.tellybari.core.parsing.PlaylistAssembler
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -185,6 +186,50 @@ class AccountSourceTest {
         } catch (e: StreamResolveException) {
             assertEquals(FailureKind.NOT_FOUND, e.kind)
         }
+    }
+
+    @Test
+    fun `a retry does not reach a stream that a refresh has moved or removed`() = runBlocking<Unit> {
+        add()
+        val channel = env.channels.getChannelByKey("name:one|")!!
+        val chosen = env.channels.getStreams(channel.id).single()
+        assertTrue(env.streamResolver.resolve(chosen).url.endsWith("/play/One"))
+        client.channels = listOf("Two", "Three")
+        env.playlists.refresh(force = true)
+        assertEquals(FailureKind.NOT_FOUND, (runCatching { env.streamResolver.resolve(chosen) }.exceptionOrNull() as StreamResolveException).kind)
+        assertEquals("nor is it a stream of its favorite", emptyList<StreamSource>(), env.channels.getStreams(channel.id))
+    }
+
+    @Test
+    fun `an account switched on while a refresh passes over it is still loaded`() = runBlocking<Unit> {
+        val added = add()
+        val other = env.playlists.addAccount(SourceAccount.Stalker("Other", account.address, "00:1A:79:00:00:02")) as AddSourceResult.Added
+        awaitCondition { env.db.sourceDao().playlist(other.source.id)?.lastAttemptAt != null }
+        env.playlists.setSourceEnabled(added.id, false)
+        val passedOver = CompletableDeferred<Unit>()
+        val goOn = CompletableDeferred<Unit>()
+        client.beforeAnswer = {
+            passedOver.complete(Unit)
+            goOn.await()
+        }
+        val running = env.scope.launch { env.playlists.refresh(force = true) }
+        passedOver.await()
+        env.playlists.setSourceEnabled(added.id, true)
+        kotlinx.coroutines.delay(200)
+        goOn.complete(Unit)
+        running.join()
+        awaitCondition { env.db.sourceDao().playlist(added.id)?.contentSha256 != null || env.db.streamDao().allEntities().any { it.sourceId == added.id && it.inPlaylist } }
+    }
+
+    @Test
+    fun `the login of an account typed with https is marked for encrypted requests only`() = runBlocking<Unit> {
+        add()
+        assertEquals(null, env.channels.getStreams(1).single().encryptedOnly)
+        env.playlists.addAccount(SourceAccount.Stalker("Safe", "https://portal.example/c", "00:1A:79:00:00:03"))
+        awaitCondition { env.channels.getStreams(1).any { it.encryptedOnly != null } }
+        val safe = env.channels.getStreams(1).first { it.encryptedOnly != null }
+        assertEquals(setOf("00:1A:79:00:00:03", "hunter2"), safe.encryptedOnly!!.parts)
+        assertFalse(safe.toString(), "hunter2" in safe.toString() || "00:03" in safe.toString())
     }
 
     @Test

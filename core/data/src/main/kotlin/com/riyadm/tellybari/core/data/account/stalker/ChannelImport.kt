@@ -34,7 +34,8 @@ internal class ChannelImport(private val sourceId: Long, address: String, privat
             val guideId = if (adult) censoredId(row["id"]?.ifEmpty { null } ?: name) else row["xmltv_id"]
             guideId?.let { put("tvg-id", it.take(limits.maxAttributeValueLength)) }
             row["logo"]?.let(::logo)?.let { put("tvg-logo", it) }
-            listOfNotNull(genre?.title, ADULT.takeIf { adult }).joinToString(";").ifEmpty { null }?.let { put("group-title", it) }
+            // First, so that no limit on the number of categories can cut it off.
+            listOfNotNull(ADULT.takeIf { adult }, genre?.title?.ifEmpty { null }).joinToString(";").ifEmpty { null }?.let { put("group-title", it) }
         }
         assembler.add(M3uEntry(index = size - 1, url = url, rawName = name, attributes = attributes))
         for (part in listOf(url, name) + attributes.flatMap { listOf(it.key, it.value) }) {

@@ -113,8 +113,10 @@ internal class PortalApi(sharedClient: OkHttpClient, private val io: CoroutineDi
             val title = row["title"]?.trim()?.take(MAX_TITLE_LENGTH)
             if (!id.isNullOrEmpty()) genres++
             // "*" is the portal's "All".
-            if (!id.isNullOrEmpty() && id != "*" && !title.isNullOrEmpty() && out.size < MAX_GENRES) {
-                out[id] = PortalGenre(title, isTrue(row["censored"]))
+            // A genre without a name still says that its channels are censored.
+            val censored = isTrue(row["censored"])
+            if (!id.isNullOrEmpty() && id != "*" && (!title.isNullOrEmpty() || censored) && out.size < MAX_GENRES) {
+                out[id] = PortalGenre(title.orEmpty(), censored)
             }
         }
         // An error object instead of the genres is not "no genres": the censored ones would lose their mark.
