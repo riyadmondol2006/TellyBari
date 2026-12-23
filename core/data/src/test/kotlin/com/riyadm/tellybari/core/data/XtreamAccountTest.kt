@@ -4,6 +4,9 @@ import com.riyadm.tellybari.core.data.account.AccountChannels
 import com.riyadm.tellybari.core.data.account.AccountLogin
 import com.riyadm.tellybari.core.data.account.LoginResult
 import com.riyadm.tellybari.core.data.account.xtream.XtreamClient
+import com.riyadm.tellybari.core.data.backup.BackupDocument
+import com.riyadm.tellybari.core.data.backup.DefaultBackupRepository
+import com.riyadm.tellybari.core.data.settings.SettingsJson
 import com.riyadm.tellybari.core.model.AddSourceError
 import com.riyadm.tellybari.core.model.AddSourceResult
 import com.riyadm.tellybari.core.model.Channel
@@ -25,6 +28,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -370,6 +374,65 @@ class XtreamAccountTest {
         )) {
             assertFalse(channel, XtreamClient.isSeparator(channel))
         }
+    }
+
+    // --- Backup --------------------------------------------------------------------------------------------------
+
+    private fun backup(e: TestEnv, onSourcesAdded: () -> Unit = {}) =
+        DefaultBackupRepository(e.db, e.settings, e.clock, listOf(client), onSourcesAdded)
+
+    @Test
+    fun `accounts survive a backup`() = runBlocking<Unit> {
+        streams = "[" + row(1, "One") + "]"
+        add()
+        val json = backup(env).exportJson()
+        val doc = SettingsJson.decodeFromString(BackupDocument.serializer(), json)
+        // Still readable by app versions that know nothing of accounts, and no account in a list they do know.
+        assertEquals(1, doc.version)
+        assertTrue(doc.playlists.isEmpty() && doc.epgSources.isEmpty())
+        assertFalse(doc.accounts.toString().contains("s3cr"))
+
+        TestEnv().use { other ->
+            var added = 0
+            val restored = backup(other) { added++ }
+            repeat(2) { assertTrue(restored.importJson(json).isSuccess) }
+            assertEquals(1, added)
+            val mine = env.db.sourceDao().playlists().single { !it.isBuiltIn }
+            val theirs = other.db.sourceDao().playlists().single { !it.isBuiltIn }
+            assertEquals(
+                listOf(mine.name, mine.url, mine.type, mine.accountKey, user, secret, true),
+                listOf(theirs.name, theirs.url, theirs.type, theirs.accountKey, theirs.username, theirs.password, theirs.enabled),
+            )
+        }
+    }
+
+    @Test
+    fun `accounts in a backup are checked like typed ones`() = runBlocking<Unit> {
+        fun file(accounts: String) = """{"format":"tellybari-backup","version":1,"accounts":[$accounts]}"""
+        val repository = backup(env)
+        for (bad in listOf(
+            """{"name":"A","type":"XTREAM","address":"file:///etc/passwd","username":"u","password":"p"}""",
+            """{"name":"A","type":"XTREAM","address":"http://tv.example","username":"u"}""",
+            """{"name":"","type":"XTREAM","address":"http://tv.example","username":"u","password":"p"}""",
+            """{"name":"A","type":"XTREAM","address":"http://tv.example","username":"u","password":"p\u0000"}""",
+            """{"name":"A","type":"XTREAM","address":"http://tv.example","username":"u","password":"${"p".repeat(600)}"}""",
+            """{"name":"A","address":"http://tv.example"}""",
+            (1..51).joinToString(",") { """{"name":"A","type":"XTREAM","address":"http://tv$it.example","username":"u","password":"p"}""" },
+        )) {
+            val error = repository.importJson(file(bad)).exceptionOrNull()
+            assertNotNull("accepted: ${bad.take(120)}", error)
+            assertFalse(error!!.message!!.contains("tv.example"))
+        }
+        assertEquals(1, env.db.sourceDao().playlists().size)
+
+        // A type of a later app version is left out; a hand-written address gets its stored form.
+        val good = """{"name":"New","type":"FUTURE","address":"http://f.example"},
+            {"name":"Mine","type":"XTREAM","address":"http://TV.example/c/","username":"u","password":"p","enabled":false}"""
+        assertTrue(repository.importJson(file(good)).isSuccess)
+        val stored = env.db.sourceDao().playlists().single { !it.isBuiltIn }
+        assertEquals("Mine" to "http://tv.example", stored.name to stored.url)
+        assertEquals("XTREAM:u" to false, stored.accountKey to stored.enabled)
+        assertTrue(repository.importJson("""{"format":"tellybari-backup","version":1}""").isSuccess)
     }
 
     private companion object {

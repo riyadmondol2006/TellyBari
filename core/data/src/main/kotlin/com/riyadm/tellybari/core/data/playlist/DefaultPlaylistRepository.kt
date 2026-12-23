@@ -7,6 +7,7 @@ import com.riyadm.tellybari.core.data.account.AccountChannels
 import com.riyadm.tellybari.core.data.account.AccountSourceClient
 import com.riyadm.tellybari.core.data.account.LoginResult
 import com.riyadm.tellybari.core.data.account.sourceType
+import com.riyadm.tellybari.core.data.account.toEntity
 import com.riyadm.tellybari.core.data.account.toLogin
 import com.riyadm.tellybari.core.data.db.MetaEntity
 import com.riyadm.tellybari.core.data.db.PlaylistSourceEntity
@@ -267,15 +268,7 @@ class DefaultPlaylistRepository(
         if (dao.account(login.address, login.key) != null) return AddSourceResult.Failed(AddSourceError.ALREADY_ADDED)
         client.checkLogin(login)?.let { return AddSourceResult.Failed(it) }
         val id = dao.insertPlaylist(
-            PlaylistSourceEntity(
-                name = account.name.trim().take(MAX_NAME_LENGTH).ifEmpty { UrlRules.hostForLog(login.address) },
-                url = login.address,
-                type = login.type.name,
-                accountKey = login.key,
-                username = login.username,
-                password = login.password,
-                macAddress = login.macAddress,
-            ),
+            login.toEntity(account.name.trim().take(MAX_NAME_LENGTH).ifEmpty { UrlRules.hostForLog(login.address) }),
         )
         // The insert is ignored when the same account was added twice at the same moment.
         val stored = dao.playlist(id) ?: return AddSourceResult.Failed(AddSourceError.ALREADY_ADDED)

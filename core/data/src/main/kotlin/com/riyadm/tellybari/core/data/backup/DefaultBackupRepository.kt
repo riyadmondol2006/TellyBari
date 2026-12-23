@@ -2,6 +2,11 @@ package com.riyadm.tellybari.core.data.backup
 
 import androidx.room.withTransaction
 import com.riyadm.tellybari.core.data.Clock
+import com.riyadm.tellybari.core.data.account.AccountLogin
+import com.riyadm.tellybari.core.data.account.AccountSourceClient
+import com.riyadm.tellybari.core.data.account.LoginResult
+import com.riyadm.tellybari.core.data.account.sourceType
+import com.riyadm.tellybari.core.data.account.toEntity
 import com.riyadm.tellybari.core.data.db.ChannelPrefEntity
 import com.riyadm.tellybari.core.data.db.DEFAULT_GROUP_NAME
 import com.riyadm.tellybari.core.data.db.EpgSourceEntity
@@ -15,6 +20,8 @@ import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.BackupRepository
 import com.riyadm.tellybari.core.model.FavoriteGroup
 import com.riyadm.tellybari.core.model.SettingsRepository
+import com.riyadm.tellybari.core.model.SourceAccount
+import com.riyadm.tellybari.core.model.SourceType
 import com.riyadm.tellybari.core.parsing.UrlRules
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -36,6 +43,8 @@ data class BackupDocument(
     val builtInPlaylistEnabled: Boolean = true,
     val playlists: List<BackupPlaylist> = emptyList(),
     val epgSources: List<BackupEpgSource> = emptyList(),
+    /** Accounts with IPTV providers. App versions from before there were any ignore this list. */
+    val accounts: List<BackupAccount> = emptyList(),
 ) {
     companion object {
         const val FORMAT = "tellybari-backup"
@@ -57,6 +66,21 @@ data class BackupPlaylist(val name: String, val url: String, val enabled: Boolea
 @Serializable
 data class BackupEpgSource(val url: String, val enabled: Boolean = true)
 
+/** An account with its login in plain text: without it, restoring on another device would be of no use. */
+@Serializable
+data class BackupAccount(
+    val name: String,
+    /** Name of a [SourceType]. */
+    val type: String,
+    val address: String,
+    val username: String? = null,
+    val password: String? = null,
+    val macAddress: String? = null,
+    val enabled: Boolean = true,
+) {
+    override fun toString(): String = "BackupAccount($type, enabled=$enabled)"
+}
+
 class InvalidBackupException(message: String) : IllegalArgumentException(message)
 
 /**
@@ -64,12 +88,16 @@ class InvalidBackupException(message: String) : IllegalArgumentException(message
  * in one transaction (all or nothing); settings are written after the transaction succeeded.
  *
  * Import semantics: favorites, hidden/blocked and custom numbers are *replaced* by the backup's content;
- * playlists and guide sources from the backup are *added* (existing ones are never deleted).
+ * playlists, accounts and guide sources from the backup are *added* (existing ones are never deleted or changed).
  */
 class DefaultBackupRepository(
     private val db: TellyBariDatabase,
     private val settings: SettingsRepository,
     private val clock: Clock,
+    /** They check the accounts of a backup exactly like typed ones. */
+    private val accountClients: List<AccountSourceClient> = emptyList(),
+    /** Called when an import added playlists or accounts, whose channels are not downloaded yet. */
+    private val onSourcesAdded: () -> Unit = {},
 ) : BackupRepository {
 
     override suspend fun exportJson(): String {
@@ -87,18 +115,25 @@ class DefaultBackupRepository(
             blocked = prefs.filter { it.blocked }.map { it.channelKey }.sorted(),
             customNumbers = prefs.mapNotNull { p -> p.customNumber?.let { p.channelKey to it } }.toMap(),
             builtInPlaylistEnabled = playlists.firstOrNull { it.isBuiltIn }?.enabled ?: true,
-            playlists = playlists.filter { !it.isBuiltIn }.map { BackupPlaylist(it.name, it.url, it.enabled) },
+            playlists = playlists.filter { !it.isBuiltIn && it.sourceType() == SourceType.M3U }
+                .map { BackupPlaylist(it.name, it.url, it.enabled) },
+            accounts = playlists.filter { it.sourceType() != SourceType.M3U }
+                .map { BackupAccount(it.name, it.type, it.url, it.username, it.password, it.macAddress, it.enabled) },
             epgSources = db.sourceDao().epgSources().filter { !it.fromPlaylist }.map { BackupEpgSource(it.url, it.enabled) },
         )
         return SettingsJson.encodeToString(BackupDocument.serializer(), doc)
     }
 
     override suspend fun importJson(json: String): Result<Unit> {
-        val doc = try {
-            parseAndValidate(json)
+        val doc: BackupDocument
+        val accounts: List<Pair<BackupAccount, AccountLogin>>
+        try {
+            doc = parseAndValidate(json)
+            accounts = checkAccounts(doc.accounts)
         } catch (e: InvalidBackupException) {
             return Result.failure(e)
         }
+        var sourcesAdded = false
         val now = clock.nowMillis()
         // With a parental PIN set, a backup must not be a way around it: keep the current PIN, locked categories
         // and blocked channels (a backup may add blocks, never remove them).
@@ -145,6 +180,13 @@ class DefaultBackupRepository(
             for (p in doc.playlists) {
                 if (sources.playlistByUrl(p.url) == null) {
                     sources.insertPlaylist(PlaylistSourceEntity(name = p.name, url = p.url, enabled = p.enabled))
+                    sourcesAdded = true
+                }
+            }
+            for ((account, login) in accounts) {
+                if (sources.account(login.address, login.key) == null) {
+                    sources.insertPlaylist(login.toEntity(account.name, account.enabled))
+                    sourcesAdded = true
                 }
             }
             for (e in doc.epgSources) {
@@ -158,7 +200,25 @@ class DefaultBackupRepository(
                 doc.settings
             }
         }
+        if (sourcesAdded) onSourcesAdded()
         return Result.success(Unit)
+    }
+
+    /**
+     * The accounts in the form they are stored in. A backup from a newer app version may have types this one does not
+     * know: those are left out, so that the rest can still be restored.
+     */
+    private fun checkAccounts(accounts: List<BackupAccount>): List<Pair<BackupAccount, AccountLogin>> = accounts.mapNotNull { a ->
+        val typed = when (SourceType.entries.firstOrNull { it.name == a.type }) {
+            SourceType.XTREAM -> SourceAccount.Xtream(a.name, a.address, a.username.orEmpty(), a.password.orEmpty())
+            SourceType.STALKER -> SourceAccount.Stalker(a.name, a.address, a.macAddress.orEmpty(), a.username, a.password)
+            SourceType.M3U, null -> return@mapNotNull null
+        }
+        val client = accountClients.firstOrNull { it.type == typed.type } ?: return@mapNotNull null
+        when (val result = client.normalize(typed)) {
+            is LoginResult.Valid -> a to result.login
+            is LoginResult.Invalid -> throw InvalidBackupException("Invalid account: ${result.error}")
+        }
     }
 
     /** Parses [json] and checks every value. Throws [InvalidBackupException] describing the first problem. */
@@ -187,14 +247,24 @@ class DefaultBackupRepository(
         (doc.hidden + doc.blocked + doc.customNumbers.keys).forEach { check(isValidKey(it), "Invalid channel key") }
         check(doc.customNumbers.values.all { it in 1..99_999 }, "Invalid custom channel number")
         check(doc.customNumbers.values.toSet().size == doc.customNumbers.size, "Duplicate custom channel numbers")
-        check(doc.playlists.size <= MAX_SOURCES && doc.epgSources.size <= MAX_SOURCES, "Too many sources")
+        check(
+            doc.playlists.size <= MAX_SOURCES && doc.epgSources.size <= MAX_SOURCES && doc.accounts.size <= MAX_SOURCES,
+            "Too many sources",
+        )
         doc.playlists.forEach {
             check(UrlRules.isHttpUrl(it.url), "Playlist URLs must use http or https")
             check(it.name.isNotBlank() && it.name.length <= MAX_NAME, "Invalid playlist name")
         }
         doc.epgSources.forEach { check(UrlRules.isHttpUrl(it.url), "Guide URLs must use http or https") }
+        doc.accounts.forEach {
+            check(it.name.isNotBlank() && it.name.length <= MAX_NAME, "Invalid account name")
+            check(UrlRules.isHttpUrl(it.address), "Account addresses must use http or https")
+            check(listOf(it.username, it.password, it.macAddress).all(::isValidLoginPart), "Invalid account login")
+        }
         return doc.copy(settings = SettingsSanitizer.sanitize(doc.settings))
     }
+
+    private fun isValidLoginPart(part: String?) = part == null || (part.length <= MAX_LOGIN_PART && part.none { it.isISOControl() })
 
     private fun isValidKey(key: String) = key.isNotBlank() && key.length <= MAX_KEY_LENGTH && key.none { it.isISOControl() }
 
@@ -205,5 +275,6 @@ class DefaultBackupRepository(
         const val MAX_KEY_LENGTH = 512
         const val MAX_NAME = 100
         const val MAX_SOURCES = 50
+        const val MAX_LOGIN_PART = 512
     }
 }
