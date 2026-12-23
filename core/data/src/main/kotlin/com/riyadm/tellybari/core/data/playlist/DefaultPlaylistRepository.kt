@@ -138,7 +138,9 @@ class DefaultPlaylistRepository(
         // Imported with other curated categories (or before there were any): download and merge again in full, even
         // when IPTV-org's file did not change, so existing installs get the new categories with the next refresh.
         val categoriesOutdated = curated != null && db.metaDao().get(KEY_CATEGORIES_VERSION) != curated.version
-        val revalidate = force || categoriesOutdated || source.channelCount == 0
+        // Imported by a version with other import rules: once more in full, or an unchanged file would keep the old result.
+        val rulesOutdated = db.metaDao().get(rulesKey(source.id)) != IMPORT_RULES_VERSION
+        val revalidate = force || categoriesOutdated || rulesOutdated || source.channelCount == 0
         val outcome = downloader.download(
             url = source.url,
             etag = source.etag.takeUnless { revalidate },
@@ -153,9 +155,11 @@ class DefaultPlaylistRepository(
         val sourceDao = db.sourceDao()
         return when (outcome) {
             is DownloadOutcome.NotModified -> {
-                sourceDao.updatePlaylist(
-                    (sourceDao.playlist(source.id) ?: source).copy(lastAttemptAt = started, lastSuccessAt = started, lastError = null),
-                )
+                db.withTransaction {
+                    sourceDao.playlist(source.id)?.let {
+                        sourceDao.updatePlaylist(it.copy(lastAttemptAt = started, lastSuccessAt = started, lastError = null))
+                    }
+                }
                 merger.dropSurplusEpgSources(source.id)
                 RefreshResult.NotModified
             }
@@ -179,24 +183,17 @@ class DefaultPlaylistRepository(
                     sourceDao.markPlaylistAttempt(source.id, started, RefreshFailure.INVALID_CONTENT.name)
                     return RefreshResult.Failed(RefreshFailure.INVALID_CONTENT, failure)
                 }
-                val unchanged = !force && !categoriesOutdated && outcome.sha256 == source.contentSha256 && previous > 0
-                if (!unchanged) {
-                    progress(0.8f)
-                    val channels = if (curated == null) {
-                        parsed.playlist.channels
-                    } else {
+                val unchanged = !force && !categoriesOutdated && !rulesOutdated && outcome.sha256 == source.contentSha256 && previous > 0
+                progress(0.8f)
+                val channels = when {
+                    unchanged -> emptyList()
+                    curated == null -> parsed.playlist.channels
+                    else -> {
                         if (categoriesOutdated) keepParentalLocksOnFoldedCategories()
                         parsed.playlist.channels.map { it.copy(categories = curated.overrides.categoriesFor(it.key, it.categories)) }
                     }
-                    db.withTransaction {
-                        merger.merge(source.id, channels, parsed.result.header.epgUrls, clock.nowMillis())
-                        if (curated != null) db.metaDao().put(MetaEntity(KEY_CATEGORIES_VERSION, curated.version))
-                    }
-                } else {
-                    merger.dropSurplusEpgSources(source.id)
                 }
-                val current = sourceDao.playlist(source.id) ?: source
-                sourceDao.updatePlaylist(
+                val stored = store(source.id, imported = { current ->
                     current.copy(
                         etag = outcome.etag,
                         lastModified = outcome.lastModified,
@@ -205,12 +202,36 @@ class DefaultPlaylistRepository(
                         lastAttemptAt = started,
                         channelCount = count,
                         lastError = null,
-                    ),
-                )
+                    )
+                }) {
+                    if (unchanged) {
+                        merger.dropSurplusEpgSources(source.id)
+                    } else {
+                        merger.merge(source.id, channels, parsed.result.header.epgUrls, clock.nowMillis())
+                        if (curated != null) db.metaDao().put(MetaEntity(KEY_CATEGORIES_VERSION, curated.version))
+                        db.metaDao().put(MetaEntity(rulesKey(source.id), IMPORT_RULES_VERSION))
+                    }
+                }
+                if (!stored) return RefreshResult.NotModified
                 progress(1f)
                 if (unchanged) RefreshResult.NotModified else RefreshResult.Updated(count)
             }
         }
+    }
+
+    /**
+     * Writes what a refresh of source [id] brought, all or nothing. False when the source was removed or switched off while it
+     * was being downloaded: checked in the same transaction, so its channels cannot come back and it stays off.
+     */
+    private suspend fun store(
+        id: Long,
+        imported: (PlaylistSourceEntity) -> PlaylistSourceEntity,
+        merge: suspend () -> Unit,
+    ): Boolean = db.withTransaction {
+        if (db.sourceDao().playlist(id)?.enabled != true) return@withTransaction false
+        merge()
+        db.sourceDao().playlist(id)?.let { db.sourceDao().updatePlaylist(imported(it)) }
+        true
     }
 
     /** Why an import of [count] channels must not replace [previous] good ones, or null when it may. */
@@ -240,21 +261,19 @@ class DefaultPlaylistRepository(
         val count = loaded.playlist.channels.size
         implausible(source.channelCount, count)?.let { return failed(RefreshFailure.INVALID_CONTENT, it) }
         val unchanged = !force && source.channelCount > 0 && loaded.contentSha256 != null && loaded.contentSha256 == source.contentSha256
-        // Removed or switched off while the download was running: do not bring its channels back.
-        val current = sourceDao.playlist(source.id)?.takeIf { it.enabled } ?: return RefreshResult.NotModified
-        if (!unchanged) {
-            progress(0.8f)
-            db.withTransaction { merger.merge(source.id, loaded.playlist.channels, loaded.epgUrls, clock.nowMillis()) }
-        }
-        sourceDao.updatePlaylist(
+        progress(0.8f)
+        val stored = store(source.id, imported = { current ->
             current.copy(
                 contentSha256 = loaded.contentSha256,
                 lastSuccessAt = clock.nowMillis(),
                 lastAttemptAt = started,
                 channelCount = count,
                 lastError = null,
-            ),
-        )
+            )
+        }) {
+            if (!unchanged) merger.merge(source.id, loaded.playlist.channels, loaded.epgUrls, clock.nowMillis())
+        }
+        if (!stored) return RefreshResult.NotModified
         progress(1f)
         return if (unchanged) RefreshResult.NotModified else RefreshResult.Updated(count)
     }
@@ -279,17 +298,19 @@ class DefaultPlaylistRepository(
                 // The insert is ignored when the same account was added twice at the same moment.
                 AddSourceResult.Failed(AddSourceError.ALREADY_ADDED)
             } else {
-                appScope.launch { refreshNew(id) }
+                appScope.launch { refreshAdded() }
                 AddSourceResult.Added(stored.toModel())
             }
         }
     }
 
-    /** A refresh that was already running when source [id] was added does not know it: then refresh once more. */
-    private suspend fun refreshNew(id: Long) {
+    /**
+     * To be called after sources were added (typed in or restored from a backup). A refresh that was already running then
+     * does not know them: refresh once more.
+     */
+    suspend fun refreshAdded() {
         refresh()
-        val source = db.sourceDao().playlist(id) ?: return
-        if (source.enabled && source.lastAttemptAt == null) refresh()
+        if (db.sourceDao().playlists().any { it.enabled && it.lastAttemptAt == null }) refresh()
     }
 
     override fun observeSources(): Flow<List<PlaylistSource>> = db.sourceDao().observePlaylists().map { list ->
@@ -304,7 +325,7 @@ class DefaultPlaylistRepository(
         if (dao.playlistByUrl(cleanUrl) != null) return Result.failure(IllegalStateException("This playlist is already added"))
         val id = dao.insertPlaylist(PlaylistSourceEntity(name = cleanName, url = cleanUrl))
         val stored = dao.playlist(id) ?: return Result.failure(IllegalStateException("Could not save the playlist"))
-        appScope.launch { refreshNew(id) }
+        appScope.launch { refreshAdded() }
         return Result.success(stored.toModel())
     }
 
@@ -326,13 +347,25 @@ class DefaultPlaylistRepository(
             db.sourceDao().deletePlaylist(id)
             db.channelDao().recomputePresence()
             db.channelDao().markMissing(now)
-        }
+            forgetSharedStreams(id)
+        }.also { othersAreIncomplete -> if (othersAreIncomplete) appScope.launch { refresh() } }
+    }
+
+    /**
+     * A stream that two sources list is stored once and went with source [id] just now (see
+     * [PlaylistMerger.KEY_SHARED_STREAMS]). True when the other sources therefore have to be imported again in full.
+     */
+    private suspend fun forgetSharedStreams(id: Long): Boolean {
+        if (db.metaDao().get(PlaylistMerger.KEY_SHARED_STREAMS) == null) return false
+        db.sourceDao().forgetValidatorsExcept(id)
+        return true
     }
 
     override suspend fun setSourceEnabled(id: Long, enabled: Boolean) {
         val source = db.sourceDao().playlist(id) ?: return
         if (source.enabled == enabled) return
         val now = clock.nowMillis()
+        var othersAreIncomplete = false
         db.withTransaction {
             if (enabled) {
                 db.sourceDao().setPlaylistEnabled(id, true)
@@ -342,9 +375,10 @@ class DefaultPlaylistRepository(
                 db.streamDao().deactivateSource(id)
                 db.channelDao().recomputePresence()
                 db.channelDao().markMissing(now)
+                othersAreIncomplete = forgetSharedStreams(id)
             }
         }
-        if (enabled) appScope.launch { refresh(force = true) }
+        if (enabled) appScope.launch { refresh(force = true) } else if (othersAreIncomplete) appScope.launch { refresh() }
     }
 
     override fun schedulePeriodicRefresh() {
@@ -398,5 +432,10 @@ class DefaultPlaylistRepository(
     private companion object {
         const val MAX_NAME_LENGTH = 100
         const val KEY_CATEGORIES_VERSION = "categories.version"
+
+        /** Raise it when the same playlist file has to be imported differently (1: no links to web pages, at most 8 guides). */
+        const val IMPORT_RULES_VERSION = "1"
+
+        fun rulesKey(sourceId: Long) = "import.rules.$sourceId"
     }
 }

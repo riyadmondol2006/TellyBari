@@ -326,6 +326,9 @@ interface StreamDao {
     suspend fun channelsActiveInOtherSources(sourceId: Long): List<Long>
 }
 
+private const val EPG_IN_USE = """SELECT COUNT(*) FROM epg_sources e LEFT JOIN playlist_sources p ON p.id = e.playlist_source_id
+    WHERE e.id = :id AND e.enabled = 1 AND (p.id IS NULL OR p.enabled = 1 OR p.type = 'M3U')"""
+
 @Dao
 interface SourceDao {
     @Query("SELECT * FROM playlist_sources ORDER BY id")
@@ -364,6 +367,17 @@ interface SourceDao {
 
     @Query("SELECT * FROM epg_sources ORDER BY id")
     suspend fun epgSources(): List<EpgSourceEntity>
+
+    /** 1 while guide [id] is wanted: not removed or switched off, nor its account (guides of switched-off playlists stay in use). */
+    @Query(EPG_IN_USE)
+    suspend fun epgInUse(id: Long): Int
+
+    @Query(EPG_IN_USE)
+    fun epgInUseBlocking(id: Long): Int
+
+    /** Makes the next refresh import every other source in full. */
+    @Query("UPDATE playlist_sources SET etag = NULL, last_modified = NULL, content_sha256 = NULL WHERE id != :id")
+    suspend fun forgetValidatorsExcept(id: Long)
 
     @Query("SELECT * FROM epg_sources WHERE url = :url")
     suspend fun epgByUrl(url: String): EpgSourceEntity?

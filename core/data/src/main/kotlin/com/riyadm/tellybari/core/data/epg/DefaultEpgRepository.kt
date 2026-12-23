@@ -1,5 +1,6 @@
 package com.riyadm.tellybari.core.data.epg
 
+import androidx.room.withTransaction
 import com.riyadm.tellybari.core.data.Clock
 import com.riyadm.tellybari.core.data.DataLog
 import com.riyadm.tellybari.core.data.account.sourceType
@@ -9,6 +10,7 @@ import com.riyadm.tellybari.core.data.db.TellyBariDatabase
 import com.riyadm.tellybari.core.data.net.DownloadLimits
 import com.riyadm.tellybari.core.data.net.DownloadOutcome
 import com.riyadm.tellybari.core.data.net.MetadataDownloader
+import com.riyadm.tellybari.core.data.playlist.PlaylistMerger
 import com.riyadm.tellybari.core.data.tickerFlow
 import com.riyadm.tellybari.core.data.withBackgroundPriority
 import com.riyadm.tellybari.core.data.work.BackgroundScheduler
@@ -114,6 +116,8 @@ class DefaultEpgRepository(
                 results += RefreshResult.Failed(RefreshFailure.TOO_LARGE)
                 return@forEachIndexed
             }
+            // Its account may have been removed or switched off while the guides before it were downloaded.
+            if (db.sourceDao().epgInUse(source.id) == 0) return@forEachIndexed
             _refreshState.value = RefreshState.Running(index.toFloat() / sources.size)
             val (result, stat) = importSource(source, targets, force)
             results += result
@@ -154,7 +158,10 @@ class DefaultEpgRepository(
             if (batch.isEmpty()) return
             val copy = ArrayList(batch)
             batch.clear()
-            db.runInTransaction { programDao.insertAllBlocking(copy) }
+            db.runInTransaction {
+                if (db.sourceDao().epgInUseBlocking(source.id) == 0) throw GuideNotWantedException()
+                programDao.insertAllBlocking(copy)
+            }
         }
 
         val outcome = try {
@@ -198,6 +205,9 @@ class DefaultEpgRepository(
                 )
                 stats
             }
+        } catch (_: GuideNotWantedException) {
+            programDao.deleteForSource(source.id)
+            return RefreshResult.NotModified to null
         } catch (e: XmlPullParserException) {
             DownloadOutcome.Failed(RefreshFailure.INVALID_CONTENT, "XML: ${e.message?.take(120)}")
         } catch (e: XmltvRejectedException) {
@@ -209,7 +219,7 @@ class DefaultEpgRepository(
         val sourceDao = db.sourceDao()
         return when (outcome) {
             is DownloadOutcome.NotModified -> {
-                sourceDao.updateEpg(source.copy(lastAttemptAt = runStartedAt, lastSuccessAt = runStartedAt, lastError = null))
+                updateSource(source.id) { it.copy(lastAttemptAt = runStartedAt, lastSuccessAt = runStartedAt, lastError = null) }
                 RefreshResult.NotModified to null
             }
             is DownloadOutcome.Failed -> {
@@ -226,22 +236,29 @@ class DefaultEpgRepository(
                 // Write everything, then drop programmes of this source that were not in this download, atomically.
                 val rows = ArrayList(batch)
                 batch.clear()
-                withBackgroundPriority {
-                    db.runInTransaction {
+                val wanted = withBackgroundPriority {
+                    db.runInTransaction<Boolean> {
+                        // Removed during the download: written now, its programmes would belong to no guide and stay for good.
+                        if (sourceDao.epgInUseBlocking(source.id) == 0) return@runInTransaction false
                         rows.chunked(config.batchSize).forEach { programDao.insertAllBlocking(it) }
                         programDao.deleteStaleFromSourceBlocking(source.id, runStartedAt)
+                        true
                     }
                 }
-                sourceDao.updateEpg(
-                    source.copy(
+                if (!wanted) {
+                    programDao.deleteForSource(source.id)
+                    return RefreshResult.NotModified to null
+                }
+                updateSource(source.id) {
+                    it.copy(
                         etag = outcome.etag,
                         lastModified = outcome.lastModified,
                         contentSha256 = outcome.sha256,
                         lastAttemptAt = runStartedAt,
                         lastSuccessAt = clock.nowMillis(),
                         lastError = null,
-                    ),
-                )
+                    )
+                }
                 val stat = EpgImportStats(source.id, outcome.value, stored, matchedChannels.size, outcome.bytes, outcome.decodedBytes)
                 DataLog.i(
                     "Epg",
@@ -253,6 +270,13 @@ class DefaultEpgRepository(
             }
         }
     }
+
+    /** On the row as it is now: the viewer may have switched the guide off during the download. */
+    private suspend fun updateSource(id: Long, change: (EpgSourceEntity) -> EpgSourceEntity) = db.withTransaction {
+        db.sourceDao().epgSources().firstOrNull { it.id == id }?.let { db.sourceDao().updateEpg(change(it)) }
+    }
+
+    private class GuideNotWantedException : RuntimeException()
 
     override fun observeNowNext(channelId: Long): Flow<NowNext> = tickerFlow(MINUTE, clock).flatMapLatest { now ->
         db.programDao().observeUpcoming(channelId, now).map { list ->
@@ -329,7 +353,14 @@ class DefaultEpgRepository(
      */
     private suspend fun sourcesInUse(): List<EpgSourceEntity> {
         val offAccounts = db.sourceDao().playlists().filter { !it.enabled && it.sourceType() != SourceType.M3U }.map { it.id }
-        return db.sourceDao().epgSources().filter { it.enabled && (it.playlistSourceId == null || it.playlistSourceId !in offAccounts) }
+        val inUse = db.sourceDao().epgSources().filter { it.enabled && (it.playlistSourceId == null || it.playlistSourceId !in offAccounts) }
+        // The limit for playlists also holds here: a switched-off one is not refreshed, so what an older version stored for it
+        // is never cleaned up.
+        val perPlaylist = HashMap<Long, Int>()
+        return inUse.filter { epg ->
+            val playlist = epg.playlistSourceId.takeIf { epg.fromPlaylist } ?: return@filter true
+            perPlaylist.merge(playlist, 1, Int::plus)!! <= PlaylistMerger.MAX_EPG_SOURCES
+        }
     }
 
     /**

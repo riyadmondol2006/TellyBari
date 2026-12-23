@@ -8,6 +8,7 @@ import com.riyadm.tellybari.core.data.db.ChannelEntity
 import com.riyadm.tellybari.core.data.db.ChannelLanguageEntity
 import com.riyadm.tellybari.core.data.db.ChannelNumberEntity
 import com.riyadm.tellybari.core.data.db.EpgSourceEntity
+import com.riyadm.tellybari.core.data.db.MetaEntity
 import com.riyadm.tellybari.core.data.db.StreamEntity
 import com.riyadm.tellybari.core.data.db.TellyBariDatabase
 import com.riyadm.tellybari.core.data.joinList
@@ -92,6 +93,7 @@ class PlaylistMerger(
             if (s.sourceId == sourceId) sourceStreams += s.id to s.channelId
         }
 
+        var sharesStreams = false
         var inserted = 0
         var updated = 0
         var streamsInserted = 0
@@ -198,6 +200,7 @@ class PlaylistMerger(
             for (s in parsed.streams) {
                 val existingStream = known?.get(s.url)
                 if (existingStream != null) {
+                    if (existingStream.inPlaylist && existingStream.sourceId != sourceId) sharesStreams = true
                     val refreshed = existingStream.copy(
                         userAgent = s.userAgent,
                         referrer = s.referrer,
@@ -260,6 +263,7 @@ class PlaylistMerger(
         val purged = channelDao.purgeMissing(now - purgeAfterMillis)
 
         syncPlaylistEpgSources(sourceId, epgUrls)
+        if (sharesStreams) db.metaDao().put(MetaEntity(KEY_SHARED_STREAMS, "1"))
 
         val missingNow = existing.values.count { it.inPlaylist && it.id !in seenChannelIds && it.id !in activeElsewhere }
         MergeStats(
@@ -316,6 +320,11 @@ class PlaylistMerger(
     }
 
     companion object {
+        /**
+         * Set once two sources listed the same address of the same channel. Such a stream is one row that belongs to the source
+         * imported last, and goes with it although the other one still lists it.
+         */
+        const val KEY_SHARED_STREAMS = "streams.shared"
         const val DEFAULT_PURGE_AFTER_MILLIS = 30L * 24 * 60 * 60 * 1000
 
         /** Public lists declare over 100 guides, some of them 200 MB; every one is downloaded at each guide refresh. */

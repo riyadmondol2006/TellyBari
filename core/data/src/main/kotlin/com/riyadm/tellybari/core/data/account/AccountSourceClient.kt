@@ -23,6 +23,11 @@ class AccountLogin(
     val key: String get() = "${type.name}:${macAddress ?: username.orEmpty()}"
 
     override fun toString(): String = "AccountLogin($type, ${UrlRules.hostForLog(address)})"
+
+    companion object {
+        /** Longest user name or password: for typed and pasted ones and for those in a backup, so that every export can be restored. */
+        const val MAX_PART = 512
+    }
 }
 
 sealed interface LoginResult {

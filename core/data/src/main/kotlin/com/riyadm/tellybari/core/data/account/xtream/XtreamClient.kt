@@ -223,7 +223,10 @@ class XtreamClient(
 
     private fun readCategories(json: JsonReader): Map<String, String> {
         val names = HashMap<String, String>()
+        val isList = json.peek() == JsonToken.BEGIN_ARRAY
+        var rows = 0
         json.forEachValue {
+            rows++
             var id: String? = null
             var name: String? = null
             json.forEachField { field ->
@@ -237,6 +240,9 @@ class XtreamClient(
             val value = name
             if (key != null && value != null && names.size < config.maxCategories) names[key] = value
         }
+        // Panels also answer "200 OK" with an error object. Taken for "no categories" it would strip every channel of its
+        // category, and with it of a parental lock; only an empty list means that there are none.
+        check(names.isNotEmpty() || (isList && rows == 0)) { "no category list" }
         return names
     }
 
@@ -284,7 +290,10 @@ class XtreamClient(
             private set
         var skipped = 0
             private set
-        val isFull: Boolean get() = accepted >= config.entries.maxEntries
+
+        /** Every address repeats the server and the login: with a very long one fewer channels fit into the memory of a TV. */
+        private val maxEntries = config.entries.maxEntries.coerceAtMost(MAX_ADDRESS_TEXT / prefix.length)
+        val isFull: Boolean get() = accepted >= maxEntries
 
         fun add(row: Row) {
             rows++
@@ -323,6 +332,7 @@ class XtreamClient(
         /** Raise it when the same answer has to be imported differently; unchanged accounts are then imported again. */
         private const val MAPPING_VERSION = 1
         private const val MAX_FORMATS = 16
+        private const val MAX_ADDRESS_TEXT = 24_000_000
         private const val MILLIS_FROM = 100_000_000_000L
         private val SWITCHED_OFF = setOf("expired", "banned", "disabled")
         private val NO = setOf("0", "false")

@@ -38,6 +38,7 @@ class AccountSourceTest {
         var failure: AccountChannels.Failed? = null
         var hash: String? = null
         var loads = 0
+        var beforeAnswer: suspend () -> Unit = {}
 
         override fun normalize(account: SourceAccount): LoginResult {
             account as SourceAccount.Stalker
@@ -48,6 +49,7 @@ class AccountSourceTest {
 
         override suspend fun loadChannels(login: AccountLogin, sourceId: Long, onProgress: (Float) -> Unit): AccountChannels {
             loads++
+            beforeAnswer()
             failure?.let { return it }
             val assembler = PlaylistAssembler()
             channels.forEachIndexed { i, name -> assembler.add(M3uEntry(i, "stalker://$sourceId/$name", name, emptyMap())) }
@@ -147,6 +149,41 @@ class AccountSourceTest {
             awaitCondition {
                 e.playlists.observeSources().first().filter { !it.isBuiltIn }.let { s -> s.size == 2 && s.all { it.channelCount == 2 } }
             }
+        }
+    }
+
+    @Test
+    fun `an account switched off or removed during a refresh does not come back`() = runBlocking<Unit> {
+        val added = add()
+        client.channels = listOf("One", "Two", "Three")
+        client.beforeAnswer = { env.playlists.setSourceEnabled(added.id, false) }
+        env.playlists.refresh(force = true)
+        client.beforeAnswer = {}
+        assertFalse("still off", source().enabled)
+        assertEquals(0, env.db.channelDao().countInPlaylist())
+
+        env.playlists.setSourceEnabled(added.id, true)
+        awaitCondition { env.db.channelDao().countInPlaylist() == 3 }
+        client.beforeAnswer = { env.playlists.removeSource(added.id) }
+        env.playlists.refresh(force = true)
+        assertTrue(env.playlists.observeSources().first().all { it.isBuiltIn })
+        assertEquals(0, env.db.channelDao().countInPlaylist())
+        assertEquals(0, env.db.streamDao().allEntities().size)
+    }
+
+    @Test
+    fun `a favorite of an account that is switched off is not played`() = runBlocking<Unit> {
+        val added = add()
+        val channel = env.channels.getChannelByKey(env.db.channelDao().keyOf(1)!!)!!
+        val stream = env.channels.getStreams(channel.id).single()
+        assertTrue(stream.fromAccount)
+        env.playlists.setSourceEnabled(added.id, false)
+        assertEquals(emptyList<StreamSource>(), env.channels.getStreams(channel.id))
+        try {
+            env.streamResolver.resolve(stream)
+            fail("the retry of a channel that was on must not ask the portal either")
+        } catch (e: StreamResolveException) {
+            assertEquals(FailureKind.NOT_FOUND, e.kind)
         }
     }
 

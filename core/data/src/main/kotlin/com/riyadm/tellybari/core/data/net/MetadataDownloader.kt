@@ -4,21 +4,24 @@ import com.riyadm.tellybari.core.data.DataLog
 import com.riyadm.tellybari.core.data.withBackgroundPriority
 import com.riyadm.tellybari.core.model.RefreshFailure
 import com.riyadm.tellybari.core.parsing.UrlRules
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.BufferedInputStream
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
 
 /** The one shared HTTP client: sane timeouts, no cookies, no cache, system TLS only. */
 object HttpClients {
@@ -111,8 +114,16 @@ class MetadataDownloader(
                     .build()
                 val call = client.newCall(request)
                 call.timeout().timeout(limits.callTimeoutSeconds, TimeUnit.SECONDS)
-                val job = currentCoroutineContext()[Job]
-                val cancelHandle = job?.invokeOnCompletion { if (it != null) call.cancel() }
+                // execute() blocks its thread and does not notice a cancelled coroutine: whoever pressed Cancel must not have
+                // the request of a slow server go on behind the next one.
+                val done = AtomicBoolean()
+                val canceller = launch(start = CoroutineStart.UNDISPATCHED) {
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        if (!done.get()) call.cancel()
+                    }
+                }
                 try {
                     call.execute().use { response ->
                         val code = response.code
@@ -167,7 +178,8 @@ class MetadataDownloader(
                         )
                     }
                 } finally {
-                    cancelHandle?.dispose()
+                    done.set(true)
+                    canceller.cancel()
                 }
             }
             @Suppress("UNREACHABLE_CODE")

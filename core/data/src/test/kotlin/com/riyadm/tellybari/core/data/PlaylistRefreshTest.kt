@@ -41,6 +41,41 @@ class PlaylistRefreshTest {
 
     private fun playlistOf(entries: List<E>) = m3u(entries, epgUrl = "https://epg.example/guide.xml.gz")
 
+    /** Two lists with the same address of the same channel share one stored stream. */
+    @Test
+    fun removingAListKeepsWhatAnotherOneAlsoHas() = runBlocking {
+        val shared = playlistOf(base)
+        env.server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest) = when {
+                request.headers["If-None-Match"] == "\"v1\"" -> status(304)
+                else -> ok(shared, etag = "\"v1\"")
+            }
+        }
+        env.playlists.refresh()
+        val before = env.db.channelDao().countInPlaylist()
+        val copy = env.playlists.addSource("Copy", env.url("/copy.m3u")).getOrThrow()
+        awaitCondition { env.db.sourceDao().playlist(copy.id)?.channelCount == 5 }
+        env.playlists.refresh()
+        env.playlists.removeSource(copy.id)
+        awaitCondition { env.db.channelDao().countInPlaylist() == before }
+        val arirang = env.channels.getChannelByKey("arirangtv.kr")!!
+        assertEquals(2, env.channels.getStreams(arirang.id).size)
+    }
+
+    /** An update of the app with new import rules must not wait for the file to change. */
+    @Test
+    fun aListImportedByAnOlderVersionIsImportedOnceMore() = runBlocking {
+        env.server.enqueue(ok(playlistOf(base), etag = "\"v1\""))
+        env.playlists.refresh()
+        env.db.metaDao().put(com.riyadm.tellybari.core.data.db.MetaEntity("import.rules.1", "0"))
+        env.server.enqueue(ok(playlistOf(base), etag = "\"v1\""))
+        assertEquals(RefreshResult.Updated(5), env.playlists.refresh())
+        env.server.takeRequest()
+        assertNull("asked for the whole file", env.server.takeRequest().headers["If-None-Match"])
+        env.server.enqueue(status(304))
+        assertEquals(RefreshResult.NotModified, env.playlists.refresh())
+    }
+
     @Test
     fun firstImportStoresChannelsNumbersStreamsAndGuideSources() = runBlocking {
         env.server.enqueue(ok(playlistOf(base), etag = "\"v1\""))

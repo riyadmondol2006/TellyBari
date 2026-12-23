@@ -17,7 +17,11 @@ import com.riyadm.tellybari.core.model.RefreshResult
 import com.riyadm.tellybari.core.model.SortMode
 import com.riyadm.tellybari.core.model.SourceAccount
 import com.riyadm.tellybari.core.model.SourceType
+import java.net.InetAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -36,8 +40,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowLog
-import java.net.InetAddress
-import java.util.concurrent.CopyOnWriteArrayList
 
 /** Everything here talks to a local server that imitates the API; no real provider was involved. */
 @RunWith(RobolectricTestRunner::class)
@@ -283,6 +285,61 @@ class XtreamAccountTest {
 
         env.playlists.removeSource(source().id)
         assertTrue(env.epg.observeSources().first().isEmpty())
+    }
+
+    @Test
+    fun `an error in place of the categories keeps the channels and their categories`() = runBlocking<Unit> {
+        streams = "[${row(5, "Mock News", ""","category_id":"1"""")}]"
+        add()
+        val before = lineup().single().categories
+        assertTrue(before.toString(), before.isNotEmpty())
+        for (answer in listOf("""{"error":"try later"}""", """{"user_info":{"auth":0}}""", "{}", "null", "\"busy\"", """[{"category_id":null}]""")) {
+            categories = answer
+            env.playlists.refresh(force = true)
+            assertTrue(answer, source().lastError in listOf(RefreshFailure.INVALID_CONTENT, RefreshFailure.IO_ERROR))
+            assertEquals(answer, before, lineup().single().categories)
+        }
+        // A panel without categories says so with an empty list.
+        categories = "[]"
+        env.playlists.refresh(force = true)
+        assertEquals(null, source().lastError)
+    }
+
+    @Test
+    fun `a very long address leaves room for fewer channels`() = runBlocking<Unit> {
+        val long = AccountLogin(SourceType.XTREAM, env.url("/").trimEnd('/'), "u".repeat(512), "ü".repeat(512))
+        streams = (1..12_000).joinToString(",", "[", "]") { row(it, "Channel $it") }
+        val loaded = client.loadChannels(long, 2) {} as AccountChannels.Loaded
+        assertTrue("${loaded.playlist.channels.size}", loaded.playlist.channels.size in 1_000..8_000)
+        assertEquals(LoginResult.Invalid(AddSourceError.INVALID_ADDRESS), normalize("tv.example", "u", "p".repeat(513)))
+    }
+
+    @Test
+    fun `a cancelled sign-in stops its request at once`() = runBlocking<Unit> {
+        val arrived = kotlinx.coroutines.CompletableDeferred<Unit>()
+        answerInstead = {
+            arrived.complete(Unit)
+            MockResponse.Builder().code(200).headersDelay(30, java.util.concurrent.TimeUnit.SECONDS).body("{}").build()
+        }
+        val check = env.scope.launch { client.checkLogin(login()) }
+        arrived.await()
+        val started = System.nanoTime()
+        check.cancelAndJoin()
+        assertTrue("took ${(System.nanoTime() - started) / 1_000_000} ms", System.nanoTime() - started < 10_000_000_000)
+    }
+
+    @Test
+    fun `a guide is neither asked for nor kept once its account is gone`() = runBlocking<Unit> {
+        streams = "[" + row(1, "BBC News", ""","epg_channel_id":"BBCNews.uk"""") + "]"
+        guide = """<tv><channel id="BBCNews.uk"><display-name>BBC News</display-name></channel>
+            <programme start="20261206000000 +0000" stop="20261206020000 +0000" channel="BBCNews.uk"><title>Headlines</title></programme></tv>"""
+        val added = add()
+        answerInstead = { url ->
+            if (url.encodedPath == "/xmltv.php") runBlocking { env.playlists.setSourceEnabled(added.id, false) }
+            null
+        }
+        env.epg.refresh(force = true)
+        assertEquals(0, env.db.programDao().count())
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.riyadm.tellybari.core.data.channels
 import androidx.room.withTransaction
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.riyadm.tellybari.core.data.Clock
+import com.riyadm.tellybari.core.data.account.sourceType
 import com.riyadm.tellybari.core.data.db.ChannelPrefEntity
 import com.riyadm.tellybari.core.data.db.FacetRow
 import com.riyadm.tellybari.core.data.db.TellyBariDatabase
@@ -13,9 +14,11 @@ import com.riyadm.tellybari.core.model.ChannelRepository
 import com.riyadm.tellybari.core.model.Facet
 import com.riyadm.tellybari.core.model.SettingsRepository
 import com.riyadm.tellybari.core.model.SortMode
+import com.riyadm.tellybari.core.model.SourceType
 import com.riyadm.tellybari.core.model.StreamSource
 import com.riyadm.tellybari.core.parsing.Countries
 import com.riyadm.tellybari.core.parsing.SearchQuery
+import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -25,7 +28,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import java.util.Locale
 
 class DefaultChannelRepository(
     private val db: TellyBariDatabase,
@@ -97,7 +99,11 @@ class DefaultChannelRepository(
 
     override suspend fun getStreams(channelId: Long): List<StreamSource> {
         val now = clock.nowMillis()
-        return StreamHealthPolicy.order(db.streamDao().forChannel(channelId), now).map { it.toModel() }
+        // Streams of an account that is switched off stay stored (the channel may be a favorite) but are not played: nothing
+        // is sent to its provider then. Streams of switched-off playlists have always stayed usable for favorites.
+        val accounts = db.sourceDao().playlists().filter { it.sourceType() != SourceType.M3U }.associateBy { it.id }
+        val usable = db.streamDao().forChannel(channelId).filter { accounts[it.sourceId]?.enabled != false }
+        return StreamHealthPolicy.order(usable, now).map { it.toModel(fromAccount = it.sourceId in accounts) }
     }
 
     override fun observeCategories(): Flow<List<Facet>> = facets(dao::observeCategoryFacets)

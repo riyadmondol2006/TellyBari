@@ -25,6 +25,7 @@ internal object XtreamUrls {
         val username = account.username.trim().ifEmpty { url.queryParameter("username").orEmpty().trim() }
         val password = account.password.trim().ifEmpty { url.queryParameter("password").orEmpty().trim() }
         if (username.isEmpty() || password.isEmpty()) return LoginResult.Invalid(AddSourceError.MISSING_LOGIN)
+        if (maxOf(username.length, password.length) > AccountLogin.MAX_PART) return LoginResult.Invalid(AddSourceError.INVALID_ADDRESS)
         return LoginResult.Valid(AccountLogin(SourceType.XTREAM, serverAddress(url), username, password))
     }
 

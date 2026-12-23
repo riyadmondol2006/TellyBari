@@ -264,7 +264,7 @@ class DefaultBackupRepository(
         return doc.copy(settings = SettingsSanitizer.sanitize(doc.settings))
     }
 
-    private fun isValidLoginPart(part: String?) = part == null || (part.length <= MAX_LOGIN_PART && part.none { it.isISOControl() })
+    private fun isValidLoginPart(part: String?) = part == null || (part.length <= AccountLogin.MAX_PART && part.none { it.isISOControl() })
 
     private fun isValidKey(key: String) = key.isNotBlank() && key.length <= MAX_KEY_LENGTH && key.none { it.isISOControl() }
 
@@ -275,6 +275,5 @@ class DefaultBackupRepository(
         const val MAX_KEY_LENGTH = 512
         const val MAX_NAME = 100
         const val MAX_SOURCES = 50
-        const val MAX_LOGIN_PART = 512
     }
 }

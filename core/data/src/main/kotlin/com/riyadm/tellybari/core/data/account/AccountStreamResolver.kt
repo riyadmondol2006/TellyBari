@@ -15,8 +15,8 @@ class AccountStreamResolver(
 
     override suspend fun resolve(stream: StreamSource): StreamSource {
         val client = clients.firstOrNull { it.needsResolving(stream) } ?: return stream
-        val source = db.sourceDao().playlist(stream.sourceId)?.takeIf { it.sourceType() == client.type }
-            ?: throw StreamResolveException(FailureKind.NOT_FOUND, "the account of this stream was removed")
+        val source = db.sourceDao().playlist(stream.sourceId)?.takeIf { it.sourceType() == client.type && it.enabled }
+            ?: throw StreamResolveException(FailureKind.NOT_FOUND, "the account of this stream was removed or switched off")
         return client.resolve(source.toLogin(), stream)
     }
 }

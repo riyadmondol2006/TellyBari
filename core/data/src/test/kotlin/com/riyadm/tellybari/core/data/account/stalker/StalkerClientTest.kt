@@ -19,6 +19,8 @@ import com.riyadm.tellybari.core.model.SourceAccount
 import com.riyadm.tellybari.core.model.StreamResolveException
 import com.riyadm.tellybari.core.model.StreamSource
 import com.riyadm.tellybari.core.parsing.ParsedChannel
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -38,8 +40,6 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /** The client against [FakePortal] on a local web server. */
 @RunWith(RobolectricTestRunner::class)
@@ -243,7 +243,9 @@ class StalkerClientTest {
         assertEquals("censored genre", listOf("night", ChannelImport.ADULT), byName.getValue("Beta").categories)
         assertEquals("${base}img/c.png", byName.getValue("Gamma").logoUrl)
         assertEquals("censored channel without a known genre", listOf(ChannelImport.ADULT), byName.getValue("Gamma").categories)
-        assertNull("a censored channel never joins an ordinary one with the same guide id", byName.getValue("Gamma").tvgId)
+        val gamma = byName.getValue("Gamma").key
+        assertFalse("a censored channel joins no ordinary one, by guide id or by name: $gamma", "alpha" in gamma || gamma.startsWith("name:"))
+        assertFalse(byName.getValue("Beta").key.startsWith("name:"))
         assertNull(byName.getValue("Delta").logoUrl)
         assertEquals(emptyList<String>(), byName.getValue("Delta").categories)
         assertEquals(emptyList<String>(), result.epgUrls)

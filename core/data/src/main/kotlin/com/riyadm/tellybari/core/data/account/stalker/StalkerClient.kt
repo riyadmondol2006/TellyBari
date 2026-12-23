@@ -58,6 +58,9 @@ class StalkerClient(sharedClient: OkHttpClient, io: CoroutineDispatcher, isOnlin
         val username = account.username?.trim()?.ifEmpty { null }
         val password = account.password?.ifBlank { null }
         if ((username == null) != (password == null)) return LoginResult.Invalid(AddSourceError.MISSING_LOGIN)
+        if (maxOf(username.orEmpty().length, password.orEmpty().length) > AccountLogin.MAX_PART) {
+            return LoginResult.Invalid(AddSourceError.MISSING_LOGIN)
+        }
         return LoginResult.Valid(AccountLogin(type, address, username, password, mac))
     }
 

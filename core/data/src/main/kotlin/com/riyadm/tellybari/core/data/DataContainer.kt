@@ -139,7 +139,7 @@ class DataContainer(context: Context, private val appScope: CoroutineScope) {
     val reminderRepository: ReminderRepository by lazy { DefaultReminderRepository(database, scheduler, clock) }
 
     val backupRepository: BackupRepository by lazy {
-        DefaultBackupRepository(database, settingsImpl, clock, accountClients) { appScope.launch { playlistImpl.refresh() } }
+        DefaultBackupRepository(database, settingsImpl, clock, accountClients) { appScope.launch { playlistImpl.refreshAdded() } }
     }
 
     val streamHealthReporter: StreamHealthReporter by lazy { DefaultStreamHealthReporter(database, clock) }
