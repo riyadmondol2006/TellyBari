@@ -18,6 +18,11 @@ Playlists, guide data, logos and streams come from third parties and are treated
   `app/src/main/res/xml/network_security_config.xml`). Metadata downloads refuse HTTPS→HTTP redirect downgrades.
 - **Redirects / timeouts.** Bounded redirects; connect/read/first-frame timeouts everywhere; bounded retries.
 - **Logging.** No credentials or full stream URLs with query strings are logged; diagnostics redact them.
+- **Provider accounts** (Xtream, Stalker). Answers are read as bounded streams (size, nesting, string and entry limits).
+  Logins, tokens and MAC addresses are kept out of logs, error texts and `toString`; links made for one viewer are shown
+  with their host only. Logins are stored in the app's private database without extra encryption, and the user's own
+  backup file contains them. Redirects never carry a login further than the account's own server decides (Xtream) or the
+  same host (Stalker), and never from https to http.
 - **No exported components** other than the launcher activity. No content providers exposed.
 - **Parental PIN** is stored as a salted SHA-256 hash. It is a household convenience lock, not strong security.
 - **DRM / geo-blocking / access control** are never bypassed.

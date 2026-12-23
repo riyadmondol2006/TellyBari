@@ -402,3 +402,35 @@ screen and are not mirrored for right-to-left languages. The left-edge swipe in 
 panel, Android's own Back and Home gestures always win, and a plain tap near the screen edge still shows the controls.
 TalkBack, which cannot swipe on the picture, gets the same four actions in its actions menu.
 
+### D50 — Xtream accounts and Stalker portals are sources next to playlists (2026-12-23, issue #1)
+A source has a type (`SourceType`: M3U, XTREAM, STALKER). An account type implements `AccountSourceClient` (check what
+was typed, sign in, load the live channels, make a link); refresh, sanity checks, merging, numbering, favorites and
+parental locks are the ones playlists use, so an account behaves like any other list. Adding an account signs in first:
+a typing mistake is reported at the field it concerns and nothing is saved. Live channels only, no films or series.
+- **The viewer's own account only.** TellyBari names, suggests and includes no provider, and has no generator or scanner
+  for MAC addresses. Portals only answer set-top boxes, so requests to them carry the usual box browser name (as Kodi's
+  client does); no serial number, device id or signature is made up, and a portal that insists on one refuses the login.
+- **Links that expire.** A Stalker portal hands out a link per start. The player asks a `StreamResolver` for it before
+  every open and every retry, inside the attempt's connect timeout; all other streams keep the direct path unchanged.
+- **Xtream uses .ts**, and .m3u8 only when the account allows nothing else: one connection that ends with the channel,
+  which matters for accounts limited to one connection.
+- **Redirects.** Xtream servers may redirect to another host (providers spread load that way); the login is never added
+  to the new address. A Stalker portal may only redirect within its own host, because the MAC address and token are
+  headers of every request. https → http is refused for both.
+- **Logins stay on the device**, in the app's private database in plain text like the logins inside playlist links
+  (Android backup is off). They are never logged or shown again: screens show the kind, the host and the user name or MAC
+  address, and guide addresses show the host only. The app's own backup file contains them, or restoring on another
+  device would be useless; both apps say so next to the export button.
+- **Nothing is sent for an account that is switched off**, not even for its guide.
+
+### D51 — Database version 2, and how the schema changes from now on (2026-12-23)
+Accounts needed new columns, the first schema change since the release. There is no destructive fallback: every change has
+a migration in `Migrations.kt` and a test that starts from the exported older schema (`MigrationTest`), because a wiped
+database would lose favorites. Released migrations are never edited.
+
+### D52 — Limits for what a playlist may bring along (2026-12-23)
+A public list declares 101 guide files, one of them 200 MB, and each was downloaded at every guide refresh: at most 8 per
+playlist are used now, in the order declared, and surplus ones stored by older versions are removed. Links to web pages of
+video sites (YouTube, Twitch, Dailymotion) cannot be played and showed up as dead channels: they are skipped at import.
+Links to media files or .m3u8 on any host are not affected.
+

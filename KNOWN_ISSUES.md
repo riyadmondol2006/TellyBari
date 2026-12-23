@@ -8,8 +8,8 @@ shown in the app (AGENTS.md rule 6).
   are only judged by real playback attempts (stream health), never by background probing.
 - **Android TV home-screen channel / Watch Next** integration.
 - **Recording, timeshift, Chromecast** — not implemented.
-- **External IPTV servers** (Xtream Codes, Dispatcharr, Jellyfin, local-network servers) — only plain M3U playlist
-  URLs and XMLTV URLs can be added. Many of these servers can export an M3U URL, which works.
+- **Other IPTV servers** (Dispatcharr, Jellyfin, local-network servers) — not built in. Many of them can export an M3U
+  URL or offer an Xtream login, which work.
 - **Deinterlacing control** — left to the device's decoder; TellyBari does not claim or expose deinterlacing.
 - **Playback statistics / network diagnostics screens** beyond the per-stream "Playback details" panel.
 - **Layout density** setting — hidden on mobile (no compact layout yet).
@@ -217,6 +217,17 @@ shown in the app (AGENTS.md rule 6).
   known not to work" fallback with two or more favourites on the emulator (unit-tested only).
 - 720p at tvdpi (1280 × 720 at 213 dpi) on the emulator for the 2026-12-07 changes (only the 320 dpi variant and the
   960 × 540 dp Roborazzi renders were checked); Bengali at 640 × 360 dp.
+
+## Provider accounts: Xtream and Stalker (D50)
+- **Never tested with a real provider.** No real account was available: sign-in, channels, guide, links and errors were
+  tested against local imitation servers only. Panels and portals differ, so some may not work yet; please report the kind
+  of server and what the app said, **never your login**.
+- **Live channels only**: no films, series, catch-up or recordings.
+- **A login cannot be edited.** If it changes, delete the account and add it again (favorites come back with the channels).
+- Portals that insist on a serial number, device id or signature refuse the login: TellyBari does not make these up.
+- Some servers may only accept certain apps by their name (User-Agent); there is no setting for that.
+- Guides over 60 MB (400 MB unpacked) are not loaded; the channels still work.
+- Accounts limited to one connection may refuse the next channel for a moment after a quick change; the retry covers it.
 
 ## Phone / tablet interface (`:feature:mobile`)
 

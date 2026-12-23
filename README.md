@@ -19,7 +19,8 @@ A free, open-source, zero-setup IPTV player with 10,000+ free live TV channels, 
 **TellyBari** is a free **live TV app** and **IPTV player** for **Android TV**, **Google TV**, Android phones and
 tablets. Install it, open it, and a live channel starts playing — no account, no sign-up, no playlist to type, no ads
 and no tracking. It plays the community **IPTV-org** list of free public channels (news, sports, movies, kids, music,
-religious and more from almost every country) and also any **M3U / M3U8 playlist** and **XMLTV EPG** you add.
+religious and more from almost every country) and also any **M3U / M3U8 playlist**, **Xtream Codes account**,
+**Stalker portal** and **XMLTV EPG** you add.
 
 It was designed for people who just want to watch TV — including **elderly viewers** — with a basic TV remote:
 **▲ ▼ change channel, ◀ channel list, ▶ options, OK to pick.** Power users still get favourite groups, custom channel
@@ -47,7 +48,8 @@ phones, tablets, Android TV and Google TV.
   Sports, Movies, Kids and Music (off by default). The built-in channels' categories were curated with AI help: a
   best effort, not data from the broadcasters.
 - **TV guide (EPG)** — XMLTV program guide with now/next, a classic TV grid and reminders.
-- **M3U / M3U8 playlists and XMLTV** — add your own IPTV playlist and guide URLs (http/https).
+- **Your own sources: M3U / M3U8, Xtream Codes, Stalker, XMLTV** — add a playlist link, an Xtream account (server, user
+  name, password), a Stalker portal (address, MAC address) or a guide URL. TellyBari includes no accounts.
 - **Reliable streaming** with AndroidX Media3 / ExoPlayer: HLS, DASH, MPEG-TS and progressive streams, automatic retry
   and alternative streams, clear messages instead of error codes.
 - **Phone & tablet** — portrait player with channel list, full screen, picture-in-picture, and swipes you choose:
@@ -83,8 +85,9 @@ Other Android-based TV boxes and sticks should work too; Amazon Fire TV has not 
 IPTV-org and does not host any channel. Public channels are sometimes offline or not available in every country;
 TellyBari never bypasses DRM, geo-restrictions or access controls.
 
-**Can I use my own IPTV playlist?** Yes: Settings › Advanced › Extra channel lists — paste any M3U/M3U8 URL. XMLTV guide
-URLs can be added the same way. (Many IPTV services and servers such as Xtream-based ones offer an M3U link.)
+**Can I use my own IPTV playlist or account?** Yes: Settings › Advanced › Extra channel lists › *Add channel list or
+account* — an M3U/M3U8 link, an Xtream account or a Stalker portal, with the details your own TV provider gave you. Live
+channels only, no films or series. XMLTV guide URLs can be added the same way.
 
 **Is it easy for elderly people?** That is the main goal: it opens straight into live TV, uses only a few remote
 buttons, explains problems in plain words and has a Simple Mode with large text.
@@ -137,4 +140,4 @@ TellyBari is free software under the **GNU General Public License v3.0** ([LICEN
 are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Developer: **riyadm**.
 
 <sub>Keywords: free IPTV player, IPTV app for Android TV, Google TV live TV app, free live TV channels, M3U player,
-M3U8 player, EPG TV guide, XMLTV, IPTV-org player, Bangla TV app, live TV for elderly / seniors, open-source IPTV.</sub>
+M3U8 player, Xtream Codes player, Stalker portal player, EPG TV guide, XMLTV, IPTV-org player, Bangla TV app, live TV for elderly / seniors, open-source IPTV.</sub>
