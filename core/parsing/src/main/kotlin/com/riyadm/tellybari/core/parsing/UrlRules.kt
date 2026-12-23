@@ -48,5 +48,32 @@ object UrlRules {
         return authority.substringAfterLast('@').ifEmpty { "?" }
     }
 
+    /**
+     * The address without the parts that may hold a login (user info, query, fragment), for models that screens show:
+     * `http://host:8080/xmltv.php?username=…` -> `http://host:8080/xmltv.php`.
+     */
+    fun withoutLogin(url: String): String {
+        val scheme = schemeOf(url) ?: return "?"
+        val rest = url.drop(scheme.length + 3).substringBefore('?').substringBefore('#')
+        val path = rest.indexOf('/').let { if (it < 0) "" else rest.substring(it) }
+        return "$scheme://${hostForLog(url)}$path"
+    }
+
+    /**
+     * True for a page of a video site ("https://www.youtube.com/watch?v=…"), which is not something a player can open.
+     * A link to a media file or HLS playlist is none, whichever host it is on.
+     */
+    fun isVideoSitePage(url: String): Boolean {
+        val host = hostForLog(url).substringBefore(':').trimEnd('.').lowercase()
+        if (VIDEO_SITES.none { host == it || host.endsWith(".$it") }) return false
+        val file = withoutLogin(url).substringAfter("://").substringAfter('/', "").substringAfterLast('/')
+        return file.substringAfterLast('.', "").lowercase() !in MEDIA_FILES
+    }
+
+    private val VIDEO_SITES = listOf("youtube.com", "youtu.be", "twitch.tv", "dailymotion.com")
+    private val MEDIA_FILES = setOf(
+        "m3u8", "m3u", "mpd", "ts", "mts", "m2ts", "mp4", "m4v", "m4a", "m4s", "mkv", "webm", "mov", "flv", "mp3", "aac", "ogg", "opus",
+    )
+
     const val MAX_URL_LENGTH = 4096
 }

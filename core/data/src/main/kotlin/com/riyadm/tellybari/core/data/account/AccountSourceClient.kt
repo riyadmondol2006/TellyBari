@@ -68,4 +68,16 @@ interface AccountSourceClient {
 internal fun PlaylistSourceEntity.sourceType(): SourceType =
     SourceType.entries.firstOrNull { it.name == type } ?: SourceType.M3U
 
+/** How an account is stored, whether typed in or restored from a backup. */
+internal fun AccountLogin.toEntity(name: String, enabled: Boolean = true) = PlaylistSourceEntity(
+    name = name,
+    url = address,
+    enabled = enabled,
+    type = type.name,
+    accountKey = key,
+    username = username,
+    password = password,
+    macAddress = macAddress,
+)
+
 internal fun PlaylistSourceEntity.toLogin() = AccountLogin(sourceType(), url, username, password, macAddress)

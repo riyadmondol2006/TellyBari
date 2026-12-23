@@ -59,7 +59,12 @@ sealed interface DownloadOutcome<out T> {
         val decodedBytes: Long,
     ) : DownloadOutcome<T>
 
-    data class Failed(val reason: RefreshFailure, val detail: String?) : DownloadOutcome<Nothing>
+    data class Failed(
+        val reason: RefreshFailure,
+        val detail: String?,
+        /** The status the server refused with, for callers that tell a wrong login (401, 403) from other errors. */
+        val httpStatus: Int? = null,
+    ) : DownloadOutcome<Nothing>
 }
 
 /**
@@ -127,7 +132,7 @@ class MetadataDownloader(
                         }
                         if (code == 304) return@withContext DownloadOutcome.NotModified
                         if (code !in 200..299) {
-                            return@withContext DownloadOutcome.Failed(RefreshFailure.HTTP_ERROR, "HTTP $code")
+                            return@withContext DownloadOutcome.Failed(RefreshFailure.HTTP_ERROR, "HTTP $code", code)
                         }
                         val body = response.body
                         val declared = body.contentLength()
@@ -245,7 +250,7 @@ internal class LimitedInputStream(
     }
 }
 
-private fun ByteArray.toHex(): String {
+internal fun ByteArray.toHex(): String {
     val sb = StringBuilder(size * 2)
     for (b in this) {
         val v = b.toInt() and 0xff

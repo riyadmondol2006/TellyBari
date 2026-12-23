@@ -1,5 +1,6 @@
 package com.riyadm.tellybari.core.data
 
+import com.riyadm.tellybari.core.data.db.EpgSourceEntity
 import com.riyadm.tellybari.core.data.net.DownloadLimits
 import com.riyadm.tellybari.core.data.playlist.PlaylistConfig
 import com.riyadm.tellybari.core.model.ChannelFilter
@@ -314,5 +315,52 @@ class PlaylistRefreshTest {
     private companion object {
         const val HOUR = 3_600_000L
         const val DAY = 24 * HOUR
+    }
+
+    // --- Limits found with a real public list ---------------------------------------------------------------------
+
+    private fun guides(range: IntRange) = range.map { "https://guides.example/$it.xml" }
+
+    private suspend fun storedGuides() = env.db.sourceDao().epgSources().map { it.url }
+
+    @Test
+    fun onlyTheFirstEightGuidesOfAPlaylistAreUsed() = runBlocking {
+        env.epg.addSource("https://guides.example/mine.xml")
+        env.server.enqueue(ok(m3u(base, epgUrl = guides(1..100).joinToString(","))))
+        env.playlists.refresh()
+        assertEquals(listOf("https://guides.example/mine.xml") + guides(1..8), storedGuides())
+    }
+
+    @Test
+    fun surplusGuidesOfEarlierVersionsAreDroppedEvenWhenThePlaylistIsUnchanged() = runBlocking {
+        val body = m3u(base, epgUrl = guides(1..20).joinToString(","))
+        env.server.enqueue(ok(body, etag = "\"v1\""))
+        env.playlists.refresh()
+
+        suspend fun storeLikeEarlierVersions() = guides(9..20).forEach {
+            env.db.sourceDao().insertEpg(EpgSourceEntity(url = it, fromPlaylist = true, playlistSourceId = PlaylistSource.DEFAULT_ID))
+        }
+        for (answer in listOf(status(304), ok(body))) {
+            storeLikeEarlierVersions()
+            assertEquals(20, storedGuides().size)
+            env.server.enqueue(answer)
+            assertEquals(RefreshResult.NotModified, env.playlists.refresh())
+            assertEquals(guides(1..8), storedGuides())
+        }
+        storeLikeEarlierVersions()
+        env.server.enqueue(ok(body))
+        assertEquals(RefreshResult.Updated(5), env.playlists.refresh(force = true))
+        assertEquals(guides(1..8), storedGuides())
+    }
+
+    @Test
+    fun aListOfMostlyVideoPagesIsStillAcceptedOnceTheyAreSkipped() = runBlocking {
+        val playable = (1..30).map { E("Ch$it.us@SD", "Channel $it", "https://s.example/$it.m3u8") }
+        fun others(site: String) = (31..100).map { E("Ch$it.us@SD", "Channel $it", "https://$site/watch?v=$it") }
+        // Stand-in for what an earlier version imported from the same list.
+        env.server.enqueue(ok(m3u(playable + others("videos.example"))))
+        assertEquals(RefreshResult.Updated(100), env.playlists.refresh())
+        env.server.enqueue(ok(m3u(playable + others("www.youtube.com"))))
+        assertEquals(RefreshResult.Updated(30), env.playlists.refresh(force = true))
     }
 }

@@ -39,6 +39,7 @@ data class PlaylistSource(
 /** A configured XMLTV guide source. Sources declared by the playlist header (x-tvg-url) are added automatically. */
 data class EpgSource(
     val id: Long,
+    /** As typed for guides the user added; without login, query and fragment for those of playlists and accounts. */
     val url: String,
     val enabled: Boolean = true,
     /** True when it came from a playlist header rather than the user. */

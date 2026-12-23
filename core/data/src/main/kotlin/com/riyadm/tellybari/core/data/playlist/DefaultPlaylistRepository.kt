@@ -7,6 +7,7 @@ import com.riyadm.tellybari.core.data.account.AccountChannels
 import com.riyadm.tellybari.core.data.account.AccountSourceClient
 import com.riyadm.tellybari.core.data.account.LoginResult
 import com.riyadm.tellybari.core.data.account.sourceType
+import com.riyadm.tellybari.core.data.account.toEntity
 import com.riyadm.tellybari.core.data.account.toLogin
 import com.riyadm.tellybari.core.data.db.MetaEntity
 import com.riyadm.tellybari.core.data.db.PlaylistSourceEntity
@@ -153,6 +154,7 @@ class DefaultPlaylistRepository(
                 sourceDao.updatePlaylist(
                     (sourceDao.playlist(source.id) ?: source).copy(lastAttemptAt = started, lastSuccessAt = started, lastError = null),
                 )
+                merger.dropSurplusEpgSources(source.id)
                 RefreshResult.NotModified
             }
             is DownloadOutcome.Failed -> {
@@ -166,10 +168,11 @@ class DefaultPlaylistRepository(
                 DataLog.i(
                     "Playlist",
                     "parsed ${outcome.bytes} bytes: entries=${stats.entries} channels=$count malformed=${stats.malformed} " +
-                        "unsupported=${stats.unsupportedSchemes} duplicates=${parsed.playlist.duplicateUrls}",
+                        "unsupported=${stats.unsupportedSchemes} webPages=${stats.webPages} duplicates=${parsed.playlist.duplicateUrls}",
                 )
                 val previous = source.channelCount
-                val failure = implausible(previous, count)
+                // Pages of video sites counted as channels before they were skipped: their absence is no sign of a bad file.
+                val failure = implausible(previous, count, skipped = stats.webPages)
                 if (failure != null) {
                     sourceDao.markPlaylistAttempt(source.id, started, RefreshFailure.INVALID_CONTENT.name)
                     return RefreshResult.Failed(RefreshFailure.INVALID_CONTENT, failure)
@@ -187,6 +190,8 @@ class DefaultPlaylistRepository(
                         merger.merge(source.id, channels, parsed.result.header.epgUrls, clock.nowMillis())
                         if (curated != null) db.metaDao().put(MetaEntity(KEY_CATEGORIES_VERSION, curated.version))
                     }
+                } else {
+                    merger.dropSurplusEpgSources(source.id)
                 }
                 val current = sourceDao.playlist(source.id) ?: source
                 sourceDao.updatePlaylist(
@@ -207,9 +212,9 @@ class DefaultPlaylistRepository(
     }
 
     /** Why an import of [count] channels must not replace [previous] good ones, or null when it may. */
-    private fun implausible(previous: Int, count: Int): String? = when {
+    private fun implausible(previous: Int, count: Int, skipped: Int = 0): String? = when {
         count == 0 -> "no playable entries"
-        previous >= config.dropCheckMinChannels && count < previous * config.minRetainedFraction ->
+        previous >= config.dropCheckMinChannels && count + skipped < previous * config.minRetainedFraction ->
             "channel count dropped from $previous to $count"
         else -> null
     }
@@ -263,15 +268,7 @@ class DefaultPlaylistRepository(
         if (dao.account(login.address, login.key) != null) return AddSourceResult.Failed(AddSourceError.ALREADY_ADDED)
         client.checkLogin(login)?.let { return AddSourceResult.Failed(it) }
         val id = dao.insertPlaylist(
-            PlaylistSourceEntity(
-                name = account.name.trim().take(MAX_NAME_LENGTH).ifEmpty { UrlRules.hostForLog(login.address) },
-                url = login.address,
-                type = login.type.name,
-                accountKey = login.key,
-                username = login.username,
-                password = login.password,
-                macAddress = login.macAddress,
-            ),
+            login.toEntity(account.name.trim().take(MAX_NAME_LENGTH).ifEmpty { UrlRules.hostForLog(login.address) }),
         )
         // The insert is ignored when the same account was added twice at the same moment.
         val stored = dao.playlist(id) ?: return AddSourceResult.Failed(AddSourceError.ALREADY_ADDED)

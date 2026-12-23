@@ -183,4 +183,46 @@ class M3uParserTest {
         val (entries, _) = parse("#EXTINF:-1,A\nrtmp://x/y\n#EXTINF:-1,B\nhttps://a.example/b\n#EXTINF:-1,C\nhttps://a.example/c\n")
         assertEquals(listOf(0, 1), entries.map { it.index })
     }
+
+    /** A public list declared over 100 guides in one attribute; the old 2,048 character cut left half an address. */
+    @Test
+    fun aLongListOfGuidesIsReadWithoutCuttingAnAddress() {
+        val guides = (1..100).map { "https://guides.example/files/epg_ripper_country_$it.xml.gz" }
+        val (_, result) = parse("#EXTM3U x-tvg-url=\"${guides.joinToString(",")}\"\n")
+        assertEquals(guides, result.header.epgUrls)
+    }
+
+    @Test
+    fun pagesOfVideoSitesAreSkippedAndCounted() {
+        val pages = listOf(
+            "https://www.youtube.com/watch?v=abc",
+            "https://YouTube.com/@channel/live",
+            "http://m.youtube.com/live/abc?file=x.m3u8",
+            "https://youtu.be/abc",
+            "https://www.twitch.tv/somebody",
+            "https://www.dailymotion.com/video/x1",
+            "https://geo.dailymotion.com:443/player.html?video=x1",
+        )
+        val streams = listOf(
+            "https://www.youtube.com/api/manifest/hls_variant/id/1/file/index.m3u8",
+            "https://www.dailymotion.com/cdn/live/video/x1.m3u8?sec=1",
+            "https://cdn.twitch.tv/clip.MP4",
+            "https://notyoutube.com/watch",
+            "https://youtube.com.example/live",
+            "https://proxy.example/youtube.com/watch",
+            "https://proxy.example/live?u=https://youtu.be/abc",
+            "https://user:youtube.com@tv.example/live",
+        )
+        val (entries, result) = parse((pages + streams).joinToString("\n") { "#EXTINF:-1,Name\n$it" })
+        assertEquals(streams, entries.map { it.url })
+        assertEquals(pages.size, result.stats.webPages)
+        assertEquals(0, result.stats.malformed)
+    }
+
+    @Test
+    fun addressesForScreensHaveNoLogin() {
+        assertEquals("http://tv.example:8080/xmltv.php", UrlRules.withoutLogin("http://tv.example:8080/xmltv.php?username=u&password=p"))
+        assertEquals("https://tv.example/a", UrlRules.withoutLogin("https://u:p@tv.example/a#p"))
+        assertEquals("http://tv.example", UrlRules.withoutLogin("http://tv.example?token=1"))
+    }
 }

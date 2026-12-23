@@ -52,6 +52,8 @@ data class M3uStats(
     /** True when [M3uLimits.maxEntries] was reached and the rest of the input was not read. */
     val truncated: Boolean,
     val sawHeader: Boolean,
+    /** Skipped links to web pages of video sites; see [UrlRules.isVideoSitePage]. */
+    val webPages: Int = 0,
 ) {
     val unsupported: Int get() = unsupportedSchemes.values.sum()
 }
@@ -64,7 +66,7 @@ data class M3uParseResult(val header: M3uHeader, val stats: M3uStats)
  *
  * Handles: UTF-8 BOM, CRLF/CR/LF, blank and garbage lines, quoted/unquoted attributes, commas inside quotes,
  * #EXTVLCOPT user-agent/referrer (including the doubled `#EXTVLCOPT:http-user-agent=#EXTVLCOPT:...` form seen in
- * the wild), #EXTGRP, entries without URL, and non-http(s) schemes (skipped and counted).
+ * the wild), #EXTGRP, entries without URL, non-http(s) schemes and pages of video sites (skipped and counted).
  */
 class M3uParser(private val limits: M3uLimits = M3uLimits()) {
 
@@ -78,6 +80,7 @@ class M3uParser(private val limits: M3uLimits = M3uLimits()) {
         var malformed = 0
         var linesTooLong = 0
         val unsupported = HashMap<String, Int>()
+        var webPages = 0
         var truncated = false
 
         // Pending state for the entry being assembled.
@@ -124,7 +127,8 @@ class M3uParser(private val limits: M3uLimits = M3uLimits()) {
                     trimmed.startsWith("#EXTM3U", ignoreCase = true) -> {
                         sawHeader = true
                         val attrs = LinkedHashMap<String, String>()
-                        AttributeParser.parse(trimmed, 7, attrs, limits.maxAttributeValueLength, limits.maxAttributesPerEntry)
+                        // One value can list many guides; cutting it would leave half an address at the end.
+                        AttributeParser.parse(trimmed, 7, attrs, limits.maxLineLength, limits.maxAttributesPerEntry)
                         for ((k, v) in attrs) headerAttrs.putIfAbsent(k, v)
                         for (key in EPG_HEADER_KEYS) {
                             attrs[key]?.split(',')?.forEach { candidate ->
@@ -186,6 +190,11 @@ class M3uParser(private val limits: M3uLimits = M3uLimits()) {
                 resetPending()
                 continue
             }
+            if (UrlRules.isVideoSitePage(url)) {
+                webPages++
+                resetPending()
+                continue
+            }
             val attrs = pendingAttrs ?: emptyMap()
             val entry = M3uEntry(
                 index = accepted,
@@ -215,6 +224,7 @@ class M3uParser(private val limits: M3uLimits = M3uLimits()) {
                 linesTooLong = linesTooLong,
                 truncated = truncated,
                 sawHeader = sawHeader,
+                webPages = webPages,
             ),
         )
     }

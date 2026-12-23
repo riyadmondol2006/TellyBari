@@ -285,24 +285,40 @@ class PlaylistMerger(
         playlistOrder = s.order,
     )
 
-    /** Guide URLs declared by the playlist header become EPG sources (fromPlaylist = true). */
+    /** Guide URLs declared by the playlist header become EPG sources (fromPlaylist = true), at most [MAX_EPG_SOURCES]. */
     private suspend fun syncPlaylistEpgSources(sourceId: Long, epgUrls: List<String>) {
         val dao = db.sourceDao()
         val current = dao.epgSources()
-        for (url in epgUrls) {
+        val wanted = epgUrls.take(MAX_EPG_SOURCES)
+        for (url in wanted) {
             if (current.none { it.url == url }) {
                 dao.insertEpg(EpgSourceEntity(url = url, fromPlaylist = true, playlistSourceId = sourceId))
             }
         }
         for (old in current) {
-            if (old.fromPlaylist && old.playlistSourceId == sourceId && old.url !in epgUrls) {
+            if (old.fromPlaylist && old.playlistSourceId == sourceId && old.url !in wanted) {
                 dao.deleteEpg(old.id)
                 db.programDao().deleteForSource(old.id)
             }
         }
     }
 
+    /**
+     * Versions before the limit stored every declared guide. [merge] corrects that, but it does not run while a playlist
+     * stays the same. They were stored in the order declared, so the first ones are the ones to keep.
+     */
+    suspend fun dropSurplusEpgSources(sourceId: Long) = db.withTransaction {
+        val dao = db.sourceDao()
+        for (old in dao.epgSources().filter { it.fromPlaylist && it.playlistSourceId == sourceId }.drop(MAX_EPG_SOURCES)) {
+            dao.deleteEpg(old.id)
+            db.programDao().deleteForSource(old.id)
+        }
+    }
+
     companion object {
         const val DEFAULT_PURGE_AFTER_MILLIS = 30L * 24 * 60 * 60 * 1000
+
+        /** Public lists declare over 100 guides, some of them 200 MB; every one is downloaded at each guide refresh. */
+        const val MAX_EPG_SOURCES = 8
     }
 }

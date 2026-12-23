@@ -1,12 +1,17 @@
 package com.riyadm.tellybari.core.data
 
+import android.util.Xml
 import com.riyadm.tellybari.core.data.db.ProgramEntity
+import com.riyadm.tellybari.core.data.epg.DefaultEpgRepository
+import com.riyadm.tellybari.core.data.epg.EpgConfig
+import com.riyadm.tellybari.core.data.net.DownloadLimits
 import com.riyadm.tellybari.core.model.RefreshFailure
 import com.riyadm.tellybari.core.model.RefreshResult
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -168,5 +173,39 @@ class EpgRepositoryTest {
         assertEquals(1, env.server.requestCount)
         env.epg.schedulePeriodicRefresh()
         assertEquals("epg:12:false", env.scheduler.calls.last())
+    }
+
+    /** Account servers may send guides of 100 MB and more, unpacked, at every request. */
+    @Test
+    fun aGuideOverTheLimitIsNotDownloadedAgainAtEveryStart() = runBlocking {
+        val epg = DefaultEpgRepository(
+            env.db, env.downloader, env.settings, env.scheduler, env.clock, env.scope, { Xml.newPullParser() },
+            EpgConfig(download = DownloadLimits(maxBytes = 5_000)),
+        )
+        env.server.enqueue(ok(guide))
+        assertEquals(RefreshFailure.TOO_LARGE, (epg.refresh() as RefreshResult.Failed).reason)
+        val before = env.server.requestCount
+        assertEquals(RefreshFailure.TOO_LARGE, (epg.refresh() as RefreshResult.Failed).reason)
+        assertFalse(epg.isStale())
+        assertEquals(before, env.server.requestCount)
+
+        // Asked for by the viewer, or due again: one more attempt each.
+        env.server.enqueue(ok(guide))
+        assertEquals(RefreshFailure.TOO_LARGE, (epg.refresh(force = true) as RefreshResult.Failed).reason)
+        assertEquals(before + 1, env.server.requestCount)
+        env.clock.advance(12 * 3_600_000L)
+        assertTrue(epg.isStale())
+        env.server.enqueue(ok(guide))
+        epg.refresh()
+        assertEquals(before + 2, env.server.requestCount)
+    }
+
+    @Test
+    fun loginsInAPlaylistsGuideAddressAreNotShown() = runBlocking<Unit> {
+        val address = "http://tv.example/xmltv.php?username=u&password=p"
+        env.server.enqueue(ok(m3u(listOf(E("A.us", "A", "https://s.example/a.m3u8")), epgUrl = address)))
+        env.playlists.refresh(force = true)
+        assertEquals("http://tv.example/xmltv.php", env.epg.observeSources().first().single().url)
+        assertFalse(env.db.sourceDao().epgSources().toString().contains("password"))
     }
 }
