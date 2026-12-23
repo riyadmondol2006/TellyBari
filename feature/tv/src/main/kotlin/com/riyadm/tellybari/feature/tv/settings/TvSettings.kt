@@ -67,9 +67,12 @@ import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.FavoriteGroup
+import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.ui.settings.SourceText
+import com.riyadm.tellybari.core.ui.settings.sourceOrigin
 import com.riyadm.tellybari.core.ui.text.latinPluralResource
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.tv.TvBrowseViewModel
@@ -419,20 +422,11 @@ fun TvSettings(
                     SettingsPage.Playlists -> {
                         val sources by vm.playlistSources.collectAsStateWithLifecycle()
                         val refresh by vm.playlistRefresh.collectAsStateWithLifecycle()
-                        val on = stringResource(R.string.settings_on)
-                        val off = stringResource(R.string.settings_off)
                         val items = listOf<SettingItem>(
-                            SettingItem.Action("add", stringResource(R.string.settings_add_playlist), icon = TellyIcons.Plus) {
-                                dialog = SettingsDialogState.Text(TextKind.ADD_PLAYLIST)
+                            SettingItem.Action("add", stringResource(R.string.settings_add_source), icon = TellyIcons.Plus) {
+                                dialog = SettingsDialogState.AddSource
                             },
-                        ) + sources.map { p ->
-                            SettingItem.Action(
-                                "p${p.id}",
-                                playlistLabel(p),
-                                summary = listOfNotNull(if (p.enabled) on else off, playlistStatus(p, refresh is RefreshState.Running)).joinToString(" · "),
-                                icon = TellyIcons.Playlist,
-                            ) { dialog = SettingsDialogState.Playlist(p) }
-                        }
+                        ) + sources.map { p -> sourceItem(p, refresh is RefreshState.Running) { dialog = SettingsDialogState.Playlist(p) } }
                         ItemsPage(stringResource(R.string.settings_playlists), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {}, onItemFocused = { lastRightKey = it })
                     }
                     SettingsPage.EpgSources -> {
@@ -441,6 +435,7 @@ fun TvSettings(
                         val on = stringResource(R.string.settings_on)
                         val off = stringResource(R.string.settings_off)
                         val fromPlaylist = stringResource(R.string.settings_epg_source_playlist)
+                        val titles = remember(sources) { SourceText.guideTitles(sources) }
                         val items = listOf<SettingItem>(
                             SettingItem.Action("add", stringResource(R.string.settings_add_epg), icon = TellyIcons.Plus) {
                                 dialog = SettingsDialogState.Text(TextKind.ADD_EPG)
@@ -448,14 +443,14 @@ fun TvSettings(
                         ) + sources.map { e ->
                             SettingItem.Action(
                                 "e${e.id}",
-                                e.url.substringAfter("://").substringBefore('?'),
+                                titles.getValue(e.id),
                                 summary = listOfNotNull(
                                     if (e.enabled) on else off,
                                     epgStatus(e, epgRefresh, times),
                                     fromPlaylist.takeIf { e.fromPlaylist },
                                 ).joinToString(" · "),
                                 icon = TellyIcons.Guide,
-                            ) { dialog = SettingsDialogState.Epg(e) }
+                            ) { dialog = SettingsDialogState.Epg(e, titles.getValue(e.id)) }
                         }
                         ItemsPage(stringResource(R.string.settings_epg_sources), items, rightEntry, restoreKey, onOpen = { _, _ -> }, onOpenChoice = {}, onItemFocused = { lastRightKey = it })
                     }
@@ -654,7 +649,7 @@ private fun PageTitle(title: String) {
 }
 
 @Composable
-private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsPage) -> Unit, onOpenChoice: () -> Unit) {
+internal fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsPage) -> Unit, onOpenChoice: () -> Unit) {
     when (item) {
         is SettingItem.Toggle -> TellyListItem(
             headline = item.title,
@@ -680,7 +675,7 @@ private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsP
             headline = item.title,
             headlineMaxLines = 2,
             supporting = item.summary,
-            supportingMaxLines = LocalSummaryLines.current,
+            supportingMaxLines = maxOf(item.summaryLines ?: 0, LocalSummaryLines.current),
             onClick = item.onClick,
             enabled = item.enabled,
             leading = item.icon?.let { icon -> { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) } },
@@ -702,7 +697,7 @@ private fun SettingRow(item: SettingItem, modifier: Modifier, onOpen: (SettingsP
 
 /** "On"/"Off" written out, with a filled/outlined pill: state is never colour alone. */
 @Composable
-private fun OnOffPill(on: Boolean) {
+internal fun OnOffPill(on: Boolean) {
     val content = LocalContentColor.current
     val c = Telly.colors
     Text(
@@ -880,21 +875,41 @@ private val DpadDirectionCodes = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCOD
 
 /** Setting summaries wrap rather than being cut short at the larger TV caption size (one more line on 640 dp). */
 private const val SUMMARY_LINES = 3
+private const val SOURCE_SUMMARY_LINES = 10
 private const val XL_TEXT_SCALE = 1.25f
 private const val SUMMARY_LINES_NARROW = 4
 private val LocalSummaryLines = androidx.compose.runtime.staticCompositionLocalOf { SUMMARY_LINES }
 
-/** "Loading…", "1,234 channels" or "Could not be loaded", from what the source itself records. */
+/** A channel list or account: what it is, where it comes from, and how its last update went. */
 @Composable
-private fun playlistStatus(p: com.riyadm.tellybari.core.model.PlaylistSource, refreshing: Boolean): String? {
+internal fun sourceItem(p: PlaylistSource, refreshing: Boolean, onClick: () -> Unit) = SettingItem.Action(
+    key = "p${p.id}",
+    title = playlistLabel(p),
+    summary = sourceOrigin(p) + "\n" + listOfNotNull(
+        stringResource(if (p.enabled) R.string.settings_on else R.string.settings_off),
+        playlistStatus(p, refreshing),
+    ).joinToString(" · "),
+    // Why an account stopped working is read in full.
+    summaryLines = SOURCE_SUMMARY_LINES,
+    icon = if (p.enabled && SourceText.failure(p) != null) TellyIcons.Warning else kindIcon(p.type),
+    onClick = onClick,
+)
+
+/** "Loading…", "1,234 channels" or why it could not be loaded (its old channels stay), from what the source itself records. */
+@Composable
+private fun playlistStatus(p: PlaylistSource, refreshing: Boolean): String? {
     if (!p.enabled) return null
     val attempt = p.lastAttemptAt
     val success = p.lastSuccessAt
     val failedLast = attempt != null && (success == null || attempt > success)
+    val count = latinPluralResource(R.plurals.channel_count, p.channelCount, p.channelCount)
     return when {
         attempt == null || (refreshing && failedLast) -> stringResource(R.string.source_status_loading)
-        failedLast -> stringResource(R.string.source_status_failed)
-        else -> latinPluralResource(R.plurals.channel_count, p.channelCount, p.channelCount)
+        failedLast -> listOfNotNull(
+            count.takeIf { p.channelCount > 0 },
+            stringResource(SourceText.failure(p) ?: R.string.source_status_failed),
+        ).joinToString("\n")
+        else -> count
     }
 }
 

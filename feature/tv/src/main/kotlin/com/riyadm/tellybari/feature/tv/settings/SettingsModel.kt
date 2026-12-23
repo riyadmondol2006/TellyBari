@@ -40,6 +40,8 @@ sealed interface SettingItem {
         override val key: String,
         override val title: String,
         val summary: String? = null,
+        /** Lines the summary may use when it must be read in full (default: the screen's summary lines). */
+        val summaryLines: Int? = null,
         val icon: ImageVector? = null,
         val enabled: Boolean = true,
         val onClick: () -> Unit,

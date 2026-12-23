@@ -15,9 +15,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.text.KeyboardOptions
@@ -40,9 +46,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -53,6 +63,7 @@ import com.riyadm.tellybari.core.designsystem.component.TellyTvSurface
 import com.riyadm.tellybari.core.designsystem.component.secondaryContentColor
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
+import com.riyadm.tellybari.core.ui.R
 import kotlinx.coroutines.android.awaitFrame
 import kotlinx.coroutines.flow.drop
 
@@ -88,6 +99,13 @@ fun TvTextField(
     textStyle: TextStyle = Telly.type.body,
     /** The label above the field. */
     labelStyle: TextStyle = Telly.type.caption,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.Unspecified,
+    /** A password: typed on a password keyboard (which learns nothing from it), never written to the saved screen state. */
+    secret: Boolean = false,
+    /** Shows a [secret] value as text instead of dots. */
+    revealed: Boolean = false,
+    /** What to correct, shown under the field and scrolled into view together with it. */
+    error: String? = null,
 ) {
     val c = Telly.colors
     val outer = focusRequester ?: remember { FocusRequester() }
@@ -98,7 +116,7 @@ fun TvTextField(
     var pendingSubmit by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Telly.radius.md)
     val height = 64.dp
-    val textState = rememberTextFieldState(value)
+    val textState = if (secret) remember { TextFieldState(value) } else rememberTextFieldState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     // Two-way sync. Typing reports changes; only a value that differs from what this field last reported (cleared or
     // trimmed by the owner) is written back — an echo of an older keystroke must never overwrite newer typing.
@@ -130,8 +148,13 @@ fun TvTextField(
         }
     }
 
+    val wholeField = remember { BringIntoViewRequester() }
+    var rowFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(rowFocused, error) {
+        if (rowFocused && error != null) wholeField.bringIntoView()
+    }
     // Room between the label and the field for the focused field's ring, so the ring never runs over the label.
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Telly.focus.outset + Telly.spacing.xxs)) {
+    Column(modifier.fillMaxWidth().bringIntoViewRequester(wholeField), verticalArrangement = Arrangement.spacedBy(Telly.focus.outset + Telly.spacing.xxs)) {
         Text(text = label, style = labelStyle, color = c.textSecondary)
         if (!editing) {
             TellyTvSurface(
@@ -139,24 +162,31 @@ fun TvTextField(
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusRequester(outer)
+                    .onFocusChanged { rowFocused = it.isFocused }
                     .then(if (downTarget != null) Modifier.focusProperties { down = downTarget } else Modifier),
                 variant = TellyFocusVariant.Row,
                 shape = shape,
                 colors = TellySurfaceDefaults.cardColors(),
             ) {
+                val dots = secret && !revealed && value.isNotEmpty()
+                val spokenValue = if (dots) stringResource(R.string.add_account_password_hidden) else value.ifEmpty { placeholder.orEmpty() }
                 Row(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(min = height)
-                        .border(1.dp, c.outlineStrong, shape)
+                        .border(if (error != null) 2.dp else 1.dp, if (error != null) c.error else c.outlineStrong, shape)
                         .padding(horizontal = Telly.spacing.lg)
-                        .semantics { contentDescription = label + ": " + value.ifEmpty { placeholder.orEmpty() } },
+                        .semantics { contentDescription = "$label: $spokenValue" },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Telly.spacing.md),
                 ) {
                     val shownPrefix = prefix?.takeIf { showPrefix(value) }.orEmpty()
                     Text(
-                        text = if (value.isEmpty() && shownPrefix.isEmpty()) placeholder.orEmpty() else shownPrefix + value,
+                        text = when {
+                            value.isEmpty() && shownPrefix.isEmpty() -> placeholder.orEmpty()
+                            dots -> PASSWORD_DOT.repeat(value.length)
+                            else -> shownPrefix + value
+                        },
                         style = textStyle,
                         color = if (value.isEmpty()) secondaryContentColor() else LocalContentColor.current,
                         maxLines = 1,
@@ -176,39 +206,63 @@ fun TvTextField(
                     .padding(horizontal = Telly.spacing.lg),
                 contentAlignment = Alignment.CenterStart,
             ) {
-                BasicTextField(
-                    state = textState,
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    textStyle = textStyle.copy(color = c.onSurfaceFocused),
-                    // The caret in the typed text's own colour: the focus colour vanished on the light field of high contrast.
-                    cursorBrush = SolidColor(c.onSurfaceFocused),
-                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = imeAction, autoCorrectEnabled = false),
-                    decorator = if (prefix == null) {
-                        null
-                    } else {
-                        TextFieldDecorator { inner ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                if (showPrefix(textState.text.toString())) {
-                                    Text(text = prefix, style = textStyle, color = c.onSurfaceFocused.copy(alpha = 0.72f))
-                                }
-                                Box(Modifier.weight(1f)) { inner() }
-                            }
-                        }
-                    },
-                    onKeyboardAction = {
-                        // Submit after the field has handed focus back, so onSubmit may move focus elsewhere.
-                        pendingSubmit = true
-                        editing = false
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // While typing, screen readers still hear what the field is for (TV review 5 J).
-                        .semantics { contentDescription = label }
-                        .focusRequester(inner)
-                        .onFocusChanged { if (wasEditing && !it.hasFocus) editing = false },
+                // The caret in the typed text's own colour: the focus colour vanished on the light field of high contrast.
+                val caret = SolidColor(c.onSurfaceFocused)
+                val typedStyle = textStyle.copy(color = c.onSurfaceFocused)
+                val keyboardOptions = KeyboardOptions(
+                    capitalization = capitalization,
+                    keyboardType = if (secret) KeyboardType.Password else keyboardType,
+                    imeAction = imeAction,
+                    autoCorrectEnabled = false,
                 )
+                val onKeyboardAction = KeyboardActionHandler {
+                    // Submit after the field has handed focus back, so onSubmit may move focus elsewhere.
+                    pendingSubmit = true
+                    editing = false
+                }
+                val fieldModifier = Modifier
+                    .fillMaxWidth()
+                    // While typing, screen readers still hear what the field is for (TV review 5 J).
+                    .semantics { contentDescription = label }
+                    .focusRequester(inner)
+                    .onFocusChanged { if (wasEditing && !it.hasFocus) editing = false }
+                if (secret) {
+                    BasicSecureTextField(
+                        state = textState,
+                        textStyle = typedStyle,
+                        cursorBrush = caret,
+                        keyboardOptions = keyboardOptions,
+                        onKeyboardAction = onKeyboardAction,
+                        // Hidden, the last typed character still shows for a moment (when the device allows it).
+                        textObfuscationMode = if (revealed) TextObfuscationMode.Visible else TextObfuscationMode.RevealLastTyped,
+                        modifier = fieldModifier,
+                    )
+                } else {
+                    BasicTextField(
+                        state = textState,
+                        lineLimits = TextFieldLineLimits.SingleLine,
+                        textStyle = typedStyle,
+                        cursorBrush = caret,
+                        keyboardOptions = keyboardOptions,
+                        onKeyboardAction = onKeyboardAction,
+                        decorator = if (prefix == null) {
+                            null
+                        } else {
+                            TextFieldDecorator { inner ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (showPrefix(textState.text.toString())) {
+                                        Text(text = prefix, style = textStyle, color = c.onSurfaceFocused.copy(alpha = 0.72f))
+                                    }
+                                    Box(Modifier.weight(1f)) { inner() }
+                                }
+                            }
+                        },
+                        modifier = fieldModifier,
+                    )
+                }
             }
         }
+        if (error != null) TvErrorText(error, Modifier.padding(top = Telly.spacing.xs))
     }
 
     val currentOnEditingChanged by rememberUpdatedState(onEditingChanged)
@@ -237,4 +291,17 @@ fun TvTextField(
     }
 }
 
+/** What went wrong in a form: a warning sign and the text (never by colour alone), read out when it appears. */
+@Composable
+fun TvErrorText(text: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(Telly.spacing.sm),
+    ) {
+        Icon(TellyIcons.Warning, contentDescription = null, tint = Telly.colors.error, modifier = Modifier.size(24.dp))
+        Text(text = text, style = Telly.type.bodyStrong, color = Telly.colors.error)
+    }
+}
+
+private const val PASSWORD_DOT = "\u2022"
 private const val FOCUS_ATTEMPTS = 8
