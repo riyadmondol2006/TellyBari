@@ -66,6 +66,7 @@ import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.ui.R
 import kotlinx.coroutines.android.awaitFrame
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 
 /**
@@ -119,20 +120,19 @@ fun TvTextField(
     val height = 64.dp
     val textState = if (secret) remember { TextFieldState(value) } else rememberTextFieldState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
-    // Two-way sync. Typing reports changes; only a value that differs from what this field last reported (cleared or
-    // trimmed by the owner) is written back — an echo of an older keystroke must never overwrite newer typing.
-    val lastReported = remember { mutableStateOf(value) }
+    // Two-way sync. Typing reports changes; only a value that did not come from typing (cleared or trimmed by the owner) is
+    // written back — an echo of an older keystroke must never overwrite newer typing.
+    val echoes = remember { TypedEchoes() }
     LaunchedEffect(textState) {
         snapshotFlow { textState.text.toString() }.drop(1).collect {
-            lastReported.value = it
+            echoes.typed(it)
             currentOnValueChange(it)
         }
     }
     LaunchedEffect(value) {
-        if (value != lastReported.value && textState.text.toString() != value) {
-            lastReported.value = value
-            textState.setTextAndPlaceCursorAtEnd(value)
-        }
+        if (echoes.isNew(value, shown = textState.text.toString())) textState.setTextAndPlaceCursorAtEnd(value)
+        delay(TYPING_SETTLED_MS)
+        if (textState.text.toString() == value) echoes.settled()
     }
 
     BackHandler(enabled = editing) { editing = false }
@@ -312,3 +312,6 @@ fun TvErrorText(text: String, modifier: Modifier = Modifier) {
 
 private const val PASSWORD_DOT = "\u2022"
 private const val FOCUS_ATTEMPTS = 8
+
+/** Longer than the owner of a text field takes to hand a keystroke back, also on a slow TV. */
+private const val TYPING_SETTLED_MS = 2_000L
