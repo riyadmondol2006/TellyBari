@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.riyadm.tellybari.core.model.AddSourceError
+import com.riyadm.tellybari.core.model.AddSourceResult
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.BackupRepository
 import com.riyadm.tellybari.core.model.Channel
@@ -19,14 +21,19 @@ import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.RefreshResult
 import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.model.SettingsRepository
+import com.riyadm.tellybari.core.model.SourceAccount
 import com.riyadm.tellybari.core.ui.AppGraph
 import com.riyadm.tellybari.core.ui.ParentalPin
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.browse.CategoryLists
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel as EventChannel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -37,6 +44,20 @@ sealed interface SettingsEvent {
 
     /** Backup JSON ready; the UI writes it to the file the user picked. */
     data class BackupReady(val json: String) : SettingsEvent
+}
+
+/** What the "add account" form shows besides its fields. */
+sealed interface AddAccountState {
+    data object Editing : AddAccountState
+
+    /** Signing in; may take ten seconds and more. */
+    data object Checking : AddAccountState
+
+    /** Nothing was saved; the form stays as it was typed. */
+    data class Failed(val error: AddSourceError) : AddAccountState
+
+    /** Saved; its channels are being downloaded in the background. */
+    data object Added : AddAccountState
 }
 
 /**
@@ -68,6 +89,10 @@ class SettingsViewModel(
 
     private val _events = EventChannel<SettingsEvent>(EventChannel.BUFFERED)
     val events: Flow<SettingsEvent> = _events.receiveAsFlow()
+
+    private val _addAccountState = MutableStateFlow<AddAccountState>(AddAccountState.Editing)
+    val addAccountState: StateFlow<AddAccountState> = _addAccountState.asStateFlow()
+    private var addAccountJob: Job? = null
 
     fun update(transform: (AppSettings) -> AppSettings) {
         viewModelScope.launch {
@@ -104,10 +129,33 @@ class SettingsViewModel(
     fun addPlaylist(name: String, url: String, onResult: (Int?) -> Unit) {
         if (!isHttpUrl(url)) return onResult(R.string.settings_invalid_url)
         viewModelScope.launch {
-            val r = playlists.addSource(name.trim().ifEmpty { url.trim() }, url.trim())
+            // Without a name the repository uses the server's host: the full link may contain a login.
+            val r = playlists.addSource(name.trim(), url.trim())
             onResult(if (r.isSuccess) null else R.string.settings_invalid_url)
             if (r.isSuccess) playlists.refresh()
         }
+    }
+
+    /** Signs in and saves the account; follow [addAccountState]. A second press while it is checking does nothing. */
+    fun addAccount(account: SourceAccount) {
+        if (_addAccountState.value == AddAccountState.Checking) return
+        _addAccountState.value = AddAccountState.Checking
+        addAccountJob = viewModelScope.launch {
+            val result = playlists.addAccount(account)
+            // Cancelled while the answer was on its way: the form has moved on, or a newer check is running.
+            ensureActive()
+            _addAccountState.value = when (result) {
+                is AddSourceResult.Added -> AddAccountState.Added
+                is AddSourceResult.Failed -> AddAccountState.Failed(result.error)
+            }
+        }
+    }
+
+    /** Stops waiting for a running check and forgets the last result (form opened, closed, cancelled or edited). */
+    fun resetAddAccount() {
+        addAccountJob?.cancel()
+        addAccountJob = null
+        _addAccountState.value = AddAccountState.Editing
     }
 
     fun removePlaylist(id: Long) {

@@ -412,6 +412,7 @@ fun MobileApp() {
                                 nav = nav,
                                 backup = backup,
                                 showMessage = showMessage,
+                                belowContent = (h - g.contentRect.bottom).dp,
                             )
                         }
                     }

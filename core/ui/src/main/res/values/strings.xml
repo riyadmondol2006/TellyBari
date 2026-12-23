@@ -35,6 +35,7 @@
     <string name="action_watch">Watch</string>
     <string name="action_search">Search</string>
     <string name="action_save">Save</string>
+    <string name="action_add">Add</string>
     <string name="action_delete">Delete</string>
     <string name="action_rename">Rename</string>
     <string name="action_move_up">Move up</string>
@@ -234,7 +235,7 @@
     <string name="reminder_permission_lead_in">To remind you when the programme starts, TellyBari needs permission to show notifications.</string>
     <string name="reminder_set_for">Reminder set for %1$s</string>
     <string name="guide_focused_time">%1$s · %2$s</string>
-    <string name="settings_playlists_summary">Add your own channel lists (M3U web addresses)</string>
+    <string name="settings_playlists_summary">Add your own playlist links (M3U) or an account with your TV provider</string>
     <string name="source_status_loading">Loading…</string>
     <string name="source_status_failed">Could not be loaded</string>
     <string name="confirm_turn_off_builtin">Turn off the built-in channel list? You will not see its channels until you turn it back on.</string>

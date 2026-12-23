@@ -5,6 +5,7 @@ import androidx.media3.common.Player
 import com.riyadm.tellybari.core.model.AddSourceError
 import com.riyadm.tellybari.core.model.AddSourceResult
 import com.riyadm.tellybari.core.model.AppSettings
+import com.riyadm.tellybari.core.model.BackupRepository
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.ChannelRepository
@@ -106,9 +107,19 @@ class FakePlaylists(private val store: FakeStore) : PlaylistRepository {
         return nextResult
     }
     override fun observeSources(): Flow<List<PlaylistSource>> = flowOf(emptyList())
-    override suspend fun addSource(name: String, url: String) = Result.failure<PlaylistSource>(UnsupportedOperationException())
-    var addAccountResult: AddSourceResult = AddSourceResult.Failed(AddSourceError.SERVER_UNREACHABLE)
-    override suspend fun addAccount(account: SourceAccount): AddSourceResult = addAccountResult
+    val addedNames = mutableListOf<String>()
+    override suspend fun addSource(name: String, url: String): Result<PlaylistSource> {
+        addedNames += name
+        return Result.failure(UnsupportedOperationException())
+    }
+    val accounts = mutableListOf<SourceAccount>()
+
+    /** The provider's server; a test may let it wait. */
+    var onAddAccount: suspend (SourceAccount) -> AddSourceResult = { AddSourceResult.Failed(AddSourceError.SERVER_UNREACHABLE) }
+    override suspend fun addAccount(account: SourceAccount): AddSourceResult {
+        accounts += account
+        return onAddAccount(account)
+    }
     override suspend fun removeSource(id: Long) = Unit
     override suspend fun setSourceEnabled(id: Long, enabled: Boolean) = Unit
     override fun schedulePeriodicRefresh() = Unit
@@ -223,6 +234,11 @@ class FakePlayback : PlaybackController {
     }
     override fun setSessionActivity(intent: PendingIntent) = Unit
     override fun release() = Unit
+}
+
+class FakeBackup : BackupRepository {
+    override suspend fun exportJson() = "{}"
+    override suspend fun importJson(json: String) = Result.success(Unit)
 }
 
 class FakeReminders : ReminderRepository {

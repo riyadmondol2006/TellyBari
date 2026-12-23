@@ -43,6 +43,7 @@ import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.feature.mobile.common.Choice
 import com.riyadm.tellybari.feature.mobile.common.ChoiceSheet
 import com.riyadm.tellybari.feature.mobile.common.SheetSectionLabel
+import com.riyadm.tellybari.feature.mobile.common.imeOverlapPadding
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 
 /** A More sub-page: Back + title, then scrolling content. */
@@ -53,11 +54,14 @@ fun SettingsPage(
     onBack: () -> Unit,
     scroll: Boolean = true,
     bottomExtra: Dp = 0.dp,
+    /** For pages with text fields: height of the navigation bar under the page, so the page ends above the keyboard. */
+    belowContent: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         Modifier
             .fillMaxSize()
+            .then(if (belowContent != null) Modifier.imeOverlapPadding(belowContent) else Modifier)
             .padding(start = padding.left.dp, top = padding.top.dp, end = padding.right.dp),
     ) {
         PageTitle(title, onBack)

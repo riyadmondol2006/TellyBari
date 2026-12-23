@@ -41,6 +41,7 @@ import com.riyadm.tellybari.core.model.withConfirmExit
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.appGraph
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.ui.settings.SourceText
 import com.riyadm.tellybari.core.ui.watch.AllChannelsReason
 import com.riyadm.tellybari.core.ui.watch.Lineups
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
@@ -778,8 +779,11 @@ private fun advancedItems(env: SettingsEnv): List<SettingItem> {
                     "backup",
                     stringResource(R.string.settings_backup),
                     // After a backup, where it went stays written on the row (not only in a toast).
-                    summary = backup.lastSavedTo?.let { stringResource(TvR.string.tv_backup_saved_to, it) }
-                        ?: if (backup.hasPicker) null else stringResource(TvR.string.tv_backup_to_downloads),
+                    summary = listOfNotNull(
+                        backup.lastSavedTo?.let { stringResource(TvR.string.tv_backup_saved_to, it) }
+                            ?: if (backup.hasPicker) null else stringResource(TvR.string.tv_backup_to_downloads),
+                        stringResource(R.string.settings_backup_private_note),
+                    ).joinToString("\n"),
                     icon = TellyIcons.Download,
                     onClick = backup::startBackup,
                 ),
@@ -913,7 +917,7 @@ val ThirdPartyLibraries = listOf(
 
 /** Label for a playlist source (the built-in one is translated). */
 @Composable
-fun playlistLabel(p: PlaylistSource): String = if (p.isBuiltIn) stringResource(R.string.settings_playlist_builtin) else p.name
+fun playlistLabel(p: PlaylistSource): String = if (p.isBuiltIn) stringResource(R.string.settings_playlist_builtin) else SourceText.name(p)
 
 /** Category label helper re-exported for settings pages. */
 @Composable

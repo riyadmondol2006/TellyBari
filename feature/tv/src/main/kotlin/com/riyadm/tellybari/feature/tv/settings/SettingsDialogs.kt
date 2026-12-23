@@ -25,8 +25,11 @@ import com.riyadm.tellybari.core.designsystem.component.scrollEdgeFade
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.EpgSource
 import com.riyadm.tellybari.core.model.PlaylistSource
+import com.riyadm.tellybari.core.model.SourceType
 import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.ui.settings.SourceText
+import com.riyadm.tellybari.core.ui.settings.sourceOrigin
 import com.riyadm.tellybari.feature.tv.components.DigitEntryDialog
 import com.riyadm.tellybari.feature.tv.components.TvDialog
 import com.riyadm.tellybari.feature.tv.components.TvDialogButtons
@@ -39,12 +42,15 @@ enum class PinFlow { SET, UNLOCK, CHANGE, REMOVE }
 enum class TextKind { NEW_GROUP, RENAME_GROUP, ADD_PLAYLIST, ADD_EPG }
 
 sealed interface SettingsDialogState {
+    /** A playlist link or an account: asks for the kind first. */
+    data object AddSource : SettingsDialogState
     data class Pin(val flow: PinFlow) : SettingsDialogState
     data class Text(val kind: TextKind, val groupId: Long? = null, val initial: String = "") : SettingsDialogState
     data object ConfirmDefaults : SettingsDialogState
     data class DeleteGroup(val id: Long, val name: String) : SettingsDialogState
     data class Playlist(val source: PlaylistSource) : SettingsDialogState
-    data class Epg(val source: EpgSource) : SettingsDialogState
+    /** [title] as in the list ("epg.example.net (2)"). */
+    data class Epg(val source: EpgSource, val title: String) : SettingsDialogState
     data object RestoreList : SettingsDialogState
 }
 
@@ -59,6 +65,7 @@ fun SettingsDialogHost(
     onDismiss: () -> Unit,
 ) {
     when (dialog) {
+        SettingsDialogState.AddSource -> AddSourceDialog(vm, toast, onDismiss)
         is SettingsDialogState.Pin -> PinFlowDialog(dialog.flow, vm, toast, onUnlocked, onDismiss)
         is SettingsDialogState.Text -> TextEntryDialog(dialog, vm, onDismiss)
         SettingsDialogState.ConfirmDefaults -> ConfirmDialog(
@@ -84,7 +91,13 @@ fun SettingsDialogHost(
         )
         is SettingsDialogState.Playlist -> SourceDialog(
             title = playlistLabel(dialog.source),
-            url = dialog.source.url,
+            message = listOfNotNull(
+                sourceOrigin(dialog.source),
+                SourceText.failure(dialog.source)?.let { stringResource(it) },
+            ).joinToString("\n"),
+            confirmDelete = stringResource(
+                if (dialog.source.type == SourceType.M3U) R.string.confirm_delete_source else R.string.confirm_delete_account,
+            ),
             enabled = dialog.source.enabled,
             removable = !dialog.source.isBuiltIn,
             // Turning the built-in list off empties the channel list: ask first (Cancel focused).
@@ -101,7 +114,9 @@ fun SettingsDialogHost(
         )
         is SettingsDialogState.Epg -> SourceDialog(
             title = if (dialog.source.fromPlaylist) stringResource(R.string.settings_epg_source_playlist) else stringResource(R.string.settings_epg_sources),
-            url = dialog.source.url,
+            // Host only: the guide address of an account has its login in it.
+            message = dialog.title,
+            confirmDelete = stringResource(R.string.confirm_delete_source),
             enabled = dialog.source.enabled,
             removable = true,
             confirmTurnOff = null,
@@ -188,7 +203,7 @@ private fun PinFlowDialog(flow: PinFlow, vm: SettingsViewModel, toast: TvToastSt
 private enum class PinStep { VERIFY, NEW, CONFIRM }
 
 @Composable
-private fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewModel, onDone: () -> Unit) {
+internal fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewModel, onDone: () -> Unit, onBack: () -> Unit = onDone) {
     var name by remember { mutableStateOf(state.initial) }
     // Only what the viewer types; "https://" is shown in front of it by the field and added on Save when missing.
     var url by remember { mutableStateOf("") }
@@ -218,7 +233,7 @@ private fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewMod
             TextKind.ADD_EPG -> vm.addEpgSource(address) { err -> if (err == null) onDone() else error = err }
         }
     }
-    TvDialog(title = title, onDismiss = onDone, initialFocus = firstField, maxWidth = 720.dp) {
+    TvDialog(title = title, onDismiss = onBack, initialFocus = firstField, maxWidth = 720.dp) {
         val wantsName = state.kind != TextKind.ADD_EPG
         val wantsUrl = state.kind == TextKind.ADD_PLAYLIST || state.kind == TextKind.ADD_EPG
         if (wantsName) {
@@ -303,7 +318,8 @@ fun ConfirmDialog(title: String, message: String, confirmLabel: String, onConfir
 @Composable
 private fun SourceDialog(
     title: String,
-    url: String,
+    message: String,
+    confirmDelete: String,
     enabled: Boolean,
     removable: Boolean,
     confirmTurnOff: String?,
@@ -322,12 +338,12 @@ private fun SourceDialog(
         )
         SourceConfirm.DELETE -> ConfirmDialog(
             title = title,
-            message = stringResource(R.string.confirm_delete_source),
+            message = confirmDelete,
             confirmLabel = stringResource(R.string.action_delete),
             onConfirm = onRemove,
             onDismiss = { confirming = null },
         )
-        null -> TvDialog(title = title, message = url, onDismiss = onDismiss, maxWidth = 760.dp) {
+        null -> TvDialog(title = title, message = message, onDismiss = onDismiss, maxWidth = 760.dp) {
             TvDialogButtons(
                 primaryLabel = stringResource(if (enabled) TvR.string.tv_turn_off else TvR.string.tv_turn_on),
                 onPrimary = { if (enabled && confirmTurnOff != null) confirming = SourceConfirm.TURN_OFF else onToggle() },

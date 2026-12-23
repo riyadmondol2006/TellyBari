@@ -248,9 +248,17 @@ fun MobileListItem(
                         }
                     }
                     if (meta != null) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                             if (metaIcon != null) {
-                                Icon(metaIcon, contentDescription = null, tint = LocalContentColor.current, modifier = Modifier.size(16.dp))
+                                val lineHeight = with(LocalDensity.current) { Telly.type.caption.lineHeight.toDp() }
+                                Icon(
+                                    metaIcon,
+                                    contentDescription = null,
+                                    tint = LocalContentColor.current,
+                                    modifier = Modifier
+                                        .padding(top = (lineHeight - 16.dp).coerceAtLeast(0.dp) / 2)
+                                        .size(16.dp),
+                                )
                             }
                             Text(text = meta, style = Telly.type.caption, color = LocalContentColor.current)
                         }
