@@ -59,6 +59,7 @@ class AppContainer(private val context: Context) : AppGraph {
             config = runBlocking {
                 withTimeoutOrNull(SETTINGS_WAIT_MS) { data.settingsRepository.awaitLoaded() }
             }?.toPlaybackConfig() ?: data.settingsRepository.settings.value.toPlaybackConfig(),
+            streamResolver = data.streamResolver,
         )
     }
 
