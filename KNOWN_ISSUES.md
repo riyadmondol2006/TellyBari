@@ -243,6 +243,8 @@ shown in the app (AGENTS.md rule 6).
   *playlists* (.m3u8), or answers "try again at once", is not catered for; none is known.
 - A list added with version 1.0.232 or older that consists of nothing but video-site pages keeps showing them (an import without a single
   channel never replaces the old one). Delete the list.
+- A guide that is switched on while the guides are being refreshed is loaded with the next refresh; "Refresh now" loads it at
+  once.
 - Accounts limited to one connection may refuse the next channel for a moment after a quick change; the retry covers it.
 
 ## Phone / tablet interface (`:feature:mobile`)
