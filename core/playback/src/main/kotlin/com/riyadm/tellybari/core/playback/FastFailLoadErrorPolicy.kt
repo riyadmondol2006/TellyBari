@@ -37,3 +37,9 @@ internal class FastFailLoadErrorPolicy : DefaultLoadErrorHandlingPolicy(MIN_RETR
         const val MAX_RETRY_DELAY_MS = 1_000L
     }
 }
+
+/** No retries at all: for links that may be used up by the first request. */
+@OptIn(UnstableApi::class)
+internal object SingleUseLinkPolicy : DefaultLoadErrorHandlingPolicy(0) {
+    override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long = C.TIME_UNSET
+}

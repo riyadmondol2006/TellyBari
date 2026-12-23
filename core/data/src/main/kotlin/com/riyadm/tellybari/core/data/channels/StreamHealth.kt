@@ -73,7 +73,7 @@ object StreamHealthPolicy {
     }
 }
 
-internal fun StreamEntity.toModel() = StreamSource(
+internal fun StreamEntity.toModel(fromAccount: Boolean = false) = StreamSource(
     id = id,
     channelId = channelId,
     url = url,
@@ -85,6 +85,7 @@ internal fun StreamEntity.toModel() = StreamSource(
     lastFailureKind = StreamHealthPolicy.kindOf(lastFailureKind),
     consecutiveFailures = consecutiveFailures,
     sourceId = sourceId,
+    fromAccount = fromAccount,
 )
 
 /** Records real playback outcomes and keeps channels.unavailable_until in sync. */

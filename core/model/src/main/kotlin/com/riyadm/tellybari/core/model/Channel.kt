@@ -60,6 +60,8 @@ data class StreamSource(
     val consecutiveFailures: Int = 0,
     /** The [PlaylistSource] that lists this stream. */
     val sourceId: Long = PlaylistSource.DEFAULT_ID,
+    /** Belongs to an account of the viewer: its address may contain the login. */
+    val fromAccount: Boolean = false,
 )
 
 /** What the channel list / zapping lineup is currently restricted to. */

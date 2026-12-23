@@ -433,6 +433,38 @@ class ExoPlaybackControllerTest {
     }
 
     @Test
+    fun `a link that works only once is opened once, the retry gets a new one`() {
+        val c = newController(PlaybackConfig(maxAutoRetries = 1))
+        portal.link = { if (portal.asked.size == 1) url("/once/ticket1.ts") else url("/ok/ts/stream.ts") }
+        val fixtures = server.dispatcher
+        val used = AtomicInteger()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.url.encodedPath != "/once/ticket1.ts" -> fixtures.dispatch(request)
+                // Accepted, then the connection breaks; from then on the ticket is spent.
+                used.incrementAndGet() == 1 -> MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
+                else -> MockResponse.Builder().code(403).build()
+            }
+        }
+        c.play(request(channel(1), portalStream(1)))
+        runUntil { (c.state.value as? PlaybackState.Connecting)?.attempt == 2 || c.state.value is PlaybackState.Failed }
+        advance(Duration.ofMillis(600))
+        runUntil { c.state.value is PlaybackState.Playing || c.state.value is PlaybackState.Failed }
+        assertTrue(c.state.value.toString(), c.state.value is PlaybackState.Playing)
+        assertEquals(2, portal.asked.size)
+        assertTrue("opened ${used.get()} times", used.get() <= 1)
+    }
+
+    @Test
+    fun `only the public list shows more of an address than the server`() {
+        val c = newController()
+        c.play(request(channel(1), stream(1, "/ok/ts/TICKET.ts").copy(sourceId = 2, url = url("/status/404/TICKET.ts"))))
+        runUntil { c.state.value is PlaybackState.Failed }
+        assertEquals("http://${server.hostName}:${server.port}/…", c.diagnostics.value.streamUrl)
+        assertFalse(c.diagnostics.value.log.any { "TICKET" in it })
+    }
+
+    @Test
     fun `playable streams are never sent to the resolver`() {
         val c = newController()
         c.play(request(channel(1), stream(1, "/ok/hls/index.m3u8")))

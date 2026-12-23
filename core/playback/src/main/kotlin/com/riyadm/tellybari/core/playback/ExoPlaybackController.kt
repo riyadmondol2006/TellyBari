@@ -17,6 +17,7 @@ import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.Log as Media3Log
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -33,10 +34,13 @@ import androidx.media3.session.MediaSession
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.DecoderMode
 import com.riyadm.tellybari.core.model.FailureKind
+import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.StreamHealthReporter
 import com.riyadm.tellybari.core.model.StreamResolveException
 import com.riyadm.tellybari.core.model.StreamResolver
 import com.riyadm.tellybari.core.model.StreamSource
+import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -50,8 +54,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
-import java.util.Locale
-import java.util.concurrent.TimeUnit
 
 /**
  * The app-wide live TV engine: one [ExoPlayer] for the whole app lifetime, a bounded start/retry/fallback state
@@ -87,6 +89,11 @@ class ExoPlaybackController internal constructor(
     ) : this(context, okHttpClient, healthReporter, scope, config, PlaybackEnvironment.forContext(context), streamResolver)
 
     private val appContext: Context = context.applicationContext
+
+    init {
+        Media3Log.setLogger(RedactingMedia3Log)
+    }
+
     private var config: PlaybackConfig = config
     private val baseClient = okHttpClient
     private var mediaClient: OkHttpClient = deriveClient(config.connectTimeoutSeconds)
@@ -455,7 +462,7 @@ class ExoPlaybackController internal constructor(
             onAttemptFailed(s, a, Classification(FailureKind.UNSUPPORTED, retryable = false, "scheme not allowed"))
             return
         }
-        val mediaSource = buildMediaSource(s.channel, opened, kind, a.token)
+        val mediaSource = buildMediaSource(s.channel, opened, kind, a.token, madeForThisStart = opened !== a.stream)
         // stop() first: no overlapping audio, releases connections, and lets the LoadControl apply a new profile.
         exoPlayer.stop()
         exoPlayer.setMediaSource(mediaSource, /* resetPosition = */ true)
@@ -776,12 +783,27 @@ class ExoPlaybackController internal constructor(
 
     // --- Media sources ---------------------------------------------------------------------------------------------
 
-    private fun buildMediaSource(channel: Channel, stream: StreamSource, kind: ContentKind, token: String): MediaSource {
+    private fun buildMediaSource(
+        channel: Channel,
+        stream: StreamSource,
+        kind: ContentKind,
+        token: String,
+        madeForThisStart: Boolean,
+    ): MediaSource {
         val headers = buildMap {
             stream.referrer?.trim()?.takeIf { it.isNotEmpty() && isSafeHeaderValue(it) }?.let { put("Referer", it) }
         }
         val userAgent = stream.userAgent?.trim()?.takeIf { it.isNotEmpty() && isSafeHeaderValue(it) } ?: defaultUserAgent
-        val dataSourceFactory = OkHttpDataSource.Factory(mediaClient)
+        val client = if (stream.fromAccount || madeForThisStart) {
+            mediaClient.newBuilder()
+                .addNetworkInterceptor(LoginStaysEncrypted)
+                // The HTTP client would also repeat a broken request by itself.
+                .retryOnConnectionFailure(!madeForThisStart)
+                .build()
+        } else {
+            mediaClient
+        }
+        val dataSourceFactory = OkHttpDataSource.Factory(client)
             .setUserAgent(userAgent)
             .setDefaultRequestProperties(headers)
         val metadata = MediaMetadata.Builder()
@@ -809,7 +831,8 @@ class ExoPlaybackController internal constructor(
                 .createMediaSource(item)
 
             ContentKind.PROGRESSIVE, ContentKind.UNKNOWN -> ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
-                .setLoadErrorHandlingPolicy(loadErrorPolicy)
+                // A link made for this start may work only once: Media3 must not open it again, the retry gets a new one.
+                .setLoadErrorHandlingPolicy(if (madeForThisStart) SingleUseLinkPolicy else loadErrorPolicy)
                 .createMediaSource(item)
         }
     }
@@ -991,8 +1014,13 @@ class ExoPlaybackController internal constructor(
         var started = false
         var finished = false
 
+        /** Only links of the built-in public list show more than the server: in all others any part may be a login or a ticket. */
         fun redactedUrl(): String =
-            if (opened === stream) UrlRedactor.redact(stream.url) else UrlRedactor.redactToHost(opened.url)
+            if (opened === stream && stream.sourceId == PlaylistSource.DEFAULT_ID) {
+                UrlRedactor.redact(stream.url)
+            } else {
+                UrlRedactor.redactToHost(opened.url)
+            }
     }
 
     private fun ChannelSession.elapsed(): String = "+${env.elapsedRealtime() - requestedAt}ms"

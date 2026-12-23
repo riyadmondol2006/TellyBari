@@ -53,7 +53,9 @@ internal object FailureClassifier {
         val root = chain.last()
         fun detail(extra: String? = null): String {
             val rootText = if (root === error) "" else " / ${root.javaClass.simpleName}"
-            val message = root.message?.let { ": " + UrlRedactor.redactText(it).replace('\n', ' ') }.orEmpty()
+            // A parser quotes the line it stumbled over, which may be a signed address without its host.
+            val quotesContent = chain.any { it is ParserException }
+            val message = root.message?.takeUnless { quotesContent }?.let { ": " + UrlRedactor.redactText(it).replace('\n', ' ') }.orEmpty()
             val base = extra?.let { "$name: $it" } ?: "$name$rootText$message"
             return base.take(MAX_DETAIL)
         }
@@ -66,6 +68,9 @@ internal object FailureClassifier {
             return classifyHttpStatus(it.responseCode, name)
         }
 
+        if (chain.any { it is LoginInClearException }) {
+            return Classification(FailureKind.SERVER_ERROR, retryable = false, "$name: refused https to http redirect with the login")
+        }
         if (code == PlaybackException.ERROR_CODE_IO_CLEARTEXT_NOT_PERMITTED ||
             chain.any { it is HttpDataSource.CleartextNotPermittedException }
         ) {
