@@ -37,12 +37,14 @@ import com.riyadm.tellybari.core.parsing.PlaylistAssembler
 import com.riyadm.tellybari.core.parsing.UrlRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.InputStreamReader
 
 /** Tunables of the playlist pipeline. Defaults are the production values. */
@@ -267,13 +269,20 @@ class DefaultPlaylistRepository(
         val dao = db.sourceDao()
         if (dao.account(login.address, login.key) != null) return AddSourceResult.Failed(AddSourceError.ALREADY_ADDED)
         client.checkLogin(login)?.let { return AddSourceResult.Failed(it) }
-        val id = dao.insertPlaylist(
-            login.toEntity(account.name.trim().take(MAX_NAME_LENGTH).ifEmpty { UrlRules.hostForLog(login.address) }),
-        )
-        // The insert is ignored when the same account was added twice at the same moment.
-        val stored = dao.playlist(id) ?: return AddSourceResult.Failed(AddSourceError.ALREADY_ADDED)
-        appScope.launch { refreshNew(id) }
-        return AddSourceResult.Added(stored.toModel())
+        // From here on it counts as added: a Cancel at this moment must not leave an account whose channels never load.
+        return withContext(NonCancellable) {
+            val id = dao.insertPlaylist(
+                login.toEntity(account.name.trim().take(MAX_NAME_LENGTH).ifEmpty { UrlRules.hostForLog(login.address) }),
+            )
+            val stored = dao.playlist(id)
+            if (stored == null) {
+                // The insert is ignored when the same account was added twice at the same moment.
+                AddSourceResult.Failed(AddSourceError.ALREADY_ADDED)
+            } else {
+                appScope.launch { refreshNew(id) }
+                AddSourceResult.Added(stored.toModel())
+            }
+        }
     }
 
     /** A refresh that was already running when source [id] was added does not know it: then refresh once more. */
