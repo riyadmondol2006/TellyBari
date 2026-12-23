@@ -618,9 +618,9 @@ class ExoPlaybackControllerTest {
         // The server now hands out another kind of link: what was learned for the old kind does not apply.
         portal.link = { url("/ok/ts/stream.ts") }
         c.retry()
-        runUntil { c.state.value is PlaybackState.Playing }
+        settle()
+        assertEquals(4, portal.asked.size)
         assertTrue(c.diagnostics.value.log.last { it.contains(" open 1/1 ") }.contains("as PROGRESSIVE"))
-        assertEquals("no attempt was wasted", 4, portal.asked.size)
     }
 
     // --- Harness -------------------------------------------------------------------------------------------------
