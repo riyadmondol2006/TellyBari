@@ -6,6 +6,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import com.riyadm.tellybari.core.data.account.AccountSourceClient
 import com.riyadm.tellybari.core.data.account.AccountStreamResolver
+import com.riyadm.tellybari.core.data.account.xtream.XtreamClient
 import com.riyadm.tellybari.core.data.backup.DefaultBackupRepository
 import com.riyadm.tellybari.core.data.channels.DefaultChannelRepository
 import com.riyadm.tellybari.core.data.channels.DefaultStreamHealthReporter
@@ -84,7 +85,9 @@ class DataContainer(context: Context, private val appScope: CoroutineScope) {
 
     /** One client per account type that can be added. */
     private val accountClients: List<AccountSourceClient> by lazy {
-        listOf()
+        listOf(
+            XtreamClient(downloader, clock),
+        )
     }
 
     /** For the player: links of accounts that are only valid for a short time. */
