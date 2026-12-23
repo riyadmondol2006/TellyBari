@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -152,6 +153,12 @@ fun TvTextField(
     var rowFocused by remember { mutableStateOf(false) }
     LaunchedEffect(rowFocused, error) {
         if (rowFocused && error != null) wholeField.bringIntoView()
+    }
+    // Typing: the whole field moves into what the keyboard leaves of the dialog, not just the line with the caret.
+    LaunchedEffect(editing, imeVisible) {
+        if (!editing) return@LaunchedEffect
+        repeat(2) { withFrameNanos { } }
+        wholeField.bringIntoView()
     }
     // Room between the label and the field for the focused field's ring, so the ring never runs over the label.
     Column(modifier.fillMaxWidth().bringIntoViewRequester(wholeField), verticalArrangement = Arrangement.spacedBy(Telly.focus.outset + Telly.spacing.xxs)) {

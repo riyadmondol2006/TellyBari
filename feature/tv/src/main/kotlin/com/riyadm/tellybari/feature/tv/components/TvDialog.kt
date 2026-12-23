@@ -9,11 +9,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -28,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -45,6 +47,7 @@ import com.riyadm.tellybari.core.designsystem.theme.Telly
  * line), focus kept inside, Back dismisses. Initial focus goes to [initialFocus] when given, otherwise to the first
  * focusable child.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TvDialog(
     title: String,
@@ -71,12 +74,17 @@ fun TvDialog(
             .padding(horizontal = Telly.spacing.tvSafeHorizontal, vertical = Telly.spacing.tvSafeVertical),
         contentAlignment = Alignment.TopCenter,
     ) {
+        // The dialog ends above the on-screen keyboard (and scrolls), so the field being typed in is never under it.
+        val keyboard = with(LocalDensity.current) {
+            TvKeyboard.heightPx(
+                visible = WindowInsets.isImeVisible,
+                insetPx = WindowInsets.ime.getBottom(this),
+                windowPx = LocalWindowInfo.current.containerSize.height,
+            ).toDp()
+        }
         Column(
             modifier = Modifier
-                .padding(top = maxHeight * DIALOG_TOP_FRACTION)
-                // The dialog ends above the on-screen keyboard (and scrolls), so the field being typed in is never under it.
-                .consumeWindowInsets(PaddingValues(bottom = Telly.spacing.tvSafeVertical))
-                .imePadding()
+                .padding(top = maxHeight * DIALOG_TOP_FRACTION, bottom = (keyboard - Telly.spacing.tvSafeVertical).coerceAtLeast(0.dp))
                 .semantics { paneTitle = title }
                 .widthIn(max = maxWidth)
                 // `surface` (not surfaceHigh) so secondary buttons, which use surfaceHigh, stay visible on the panel.
@@ -120,6 +128,19 @@ internal class EdgeMarginBringIntoViewSpec(private val marginPx: Float) : BringI
             else -> 0f
         }
     }
+}
+
+/** The room the system's on-screen keyboard takes from the bottom of the screen. */
+internal object TvKeyboard {
+    /** What Google TV's keyboard covers, with a little to spare. */
+    const val USUAL_SHARE = 0.46f
+
+    /**
+     * [insetPx] is what the keyboard says. TV keyboards may float: visible, but 0 px high for the app under them (seen
+     * with Google's on Android TV, for the same field one time and not the next). Then their usual height counts.
+     */
+    fun heightPx(visible: Boolean, insetPx: Int, windowPx: Int): Int =
+        if (!visible) 0 else maxOf(insetPx, (windowPx * USUAL_SHARE).toInt())
 }
 
 /** Share of the safe area above every dialog's top edge. */
