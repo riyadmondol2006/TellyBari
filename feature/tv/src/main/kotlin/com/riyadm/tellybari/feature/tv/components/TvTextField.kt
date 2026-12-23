@@ -4,29 +4,31 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicSecureTextField
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldDecorator
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.maxLengthTrim
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -36,9 +38,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -52,10 +54,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.riyadm.tellybari.core.designsystem.component.TellyFocusVariant
@@ -106,6 +108,10 @@ fun TvTextField(
     secret: Boolean = false,
     /** Shows a [secret] value as text instead of dots. */
     revealed: Boolean = false,
+    /** Never written to the saved screen state, which Android keeps on disk: logins, and links that may have one in them. */
+    inMemoryOnly: Boolean = secret,
+    /** Longer input is not taken. Cutting it in [onValueChange] alone would leave the rest visible in the field. */
+    maxLength: Int = MAX_LENGTH,
     /** What to correct, shown under the field and scrolled into view together with it. */
     error: String? = null,
 ) {
@@ -118,7 +124,7 @@ fun TvTextField(
     var pendingSubmit by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(Telly.radius.md)
     val height = 64.dp
-    val textState = if (secret) remember { TextFieldState(value) } else rememberTextFieldState(value)
+    val textState = if (inMemoryOnly) remember { TextFieldState(value) } else rememberTextFieldState(value)
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     // Two-way sync. Typing reports changes; only a value that did not come from typing (cleared or trimmed by the owner) is
     // written back — an echo of an older keystroke must never overwrite newer typing.
@@ -236,6 +242,7 @@ fun TvTextField(
                 if (secret) {
                     BasicSecureTextField(
                         state = textState,
+                        inputTransformation = InputTransformation.maxLengthTrim(maxLength),
                         textStyle = typedStyle,
                         cursorBrush = caret,
                         keyboardOptions = keyboardOptions,
@@ -247,6 +254,7 @@ fun TvTextField(
                 } else {
                     BasicTextField(
                         state = textState,
+                        inputTransformation = InputTransformation.maxLengthTrim(maxLength),
                         lineLimits = TextFieldLineLimits.SingleLine,
                         textStyle = typedStyle,
                         cursorBrush = caret,
@@ -315,3 +323,6 @@ private const val FOCUS_ATTEMPTS = 8
 
 /** Longer than the owner of a text field takes to hand a keystroke back, also on a slow TV. */
 private const val TYPING_SETTLED_MS = 2_000L
+
+/** For fields whose owner sets no limit of its own; the length of the longest address the app accepts. */
+private const val MAX_LENGTH = 4_096

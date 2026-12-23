@@ -198,7 +198,7 @@ internal fun AccountFormDialog(
         TvTextField(
             value = form.address,
             onValueChange = {
-                form.address = it.take(AccountFormState.MAX_ADDRESS)
+                form.address = it
                 onEdited()
             },
             label = stringResource(if (portal) R.string.add_account_portal else R.string.add_account_server),
@@ -206,13 +206,15 @@ internal fun AccountFormDialog(
             imeAction = ImeAction.Next,
             onSubmit = { (if (portal) mac else username).tryRequestFocus() },
             focusRequester = address,
+            maxLength = AccountFormState.MAX_ADDRESS,
+            inMemoryOnly = true,
             error = errorText.takeIf { errorField == AccountField.ADDRESS },
         )
         if (portal) {
             TvTextField(
                 value = form.macAddress,
                 onValueChange = {
-                    form.macAddress = it.take(AccountFormState.MAX_FIELD)
+                    form.macAddress = it
                     onEdited()
                 },
                 label = stringResource(R.string.add_account_mac),
@@ -221,6 +223,8 @@ internal fun AccountFormDialog(
                 imeAction = ImeAction.Next,
                 onSubmit = { (if (form.portalLogin) username else name).tryRequestFocus() },
                 focusRequester = mac,
+                maxLength = AccountFormState.MAX_FIELD,
+                inMemoryOnly = true,
                 error = errorText.takeIf { errorField == AccountField.MAC },
             )
             SwitchItem(stringResource(R.string.add_account_portal_login), form.portalLogin) {
@@ -232,7 +236,7 @@ internal fun AccountFormDialog(
             TvTextField(
                 value = form.username,
                 onValueChange = {
-                    form.username = it.take(AccountFormState.MAX_FIELD)
+                    form.username = it
                     onEdited()
                 },
                 label = stringResource(R.string.add_account_username),
@@ -240,12 +244,14 @@ internal fun AccountFormDialog(
                 imeAction = ImeAction.Next,
                 onSubmit = { password.tryRequestFocus() },
                 focusRequester = username,
+                maxLength = AccountFormState.MAX_FIELD,
+                inMemoryOnly = true,
                 error = errorText.takeIf { errorField == AccountField.USERNAME },
             )
             TvTextField(
                 value = form.password,
                 onValueChange = {
-                    form.password = it.take(AccountFormState.MAX_FIELD)
+                    form.password = it
                     onEdited()
                 },
                 label = stringResource(R.string.add_account_password),
@@ -254,13 +260,15 @@ internal fun AccountFormDialog(
                 imeAction = ImeAction.Next,
                 onSubmit = { name.tryRequestFocus() },
                 focusRequester = password,
+                maxLength = AccountFormState.MAX_FIELD,
                 error = errorText.takeIf { errorField == AccountField.PASSWORD },
             )
             SwitchItem(stringResource(R.string.add_account_show_password), form.passwordVisible) { form.passwordVisible = it }
         }
         TvTextField(
             value = form.name,
-            onValueChange = { form.name = it.take(AccountFormState.MAX_NAME) },
+            onValueChange = { form.name = it },
+            maxLength = AccountFormState.MAX_NAME,
             label = stringResource(R.string.settings_playlist_name),
             onSubmit = { add.tryRequestFocus() },
             focusRequester = name,

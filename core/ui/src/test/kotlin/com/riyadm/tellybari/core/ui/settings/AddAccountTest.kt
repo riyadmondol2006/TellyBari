@@ -1,5 +1,6 @@
 package com.riyadm.tellybari.core.ui.settings
 
+import androidx.compose.runtime.saveable.SaverScope
 import com.riyadm.tellybari.core.model.AddSourceError
 import com.riyadm.tellybari.core.model.AddSourceResult
 import com.riyadm.tellybari.core.model.PlaylistSource
@@ -145,6 +146,17 @@ class AddAccountTest {
         assertEquals(R.string.add_account_error_portal_needs_login, form.messageOf(AddSourceError.MISSING_LOGIN, SourceType.STALKER))
         form.username = "viewer7"
         assertEquals(R.string.add_account_error_missing_login, form.messageOf(AddSourceError.MISSING_LOGIN, SourceType.STALKER))
+    }
+
+    @Test
+    fun aLoginInAPastedLinkIsNotSaved() {
+        val scope = SaverScope { true }
+        for (link in listOf("http://tv.example/get.php?username=u&password=hunter2", "http://u:hunter2@tv.example")) {
+            val form = AccountFormState().apply { address = link; password = "hunter2"; username = "u" }
+            assertEquals(false, "hunter2" in with(AccountFormState.Saver) { scope.save(form) }.toString())
+        }
+        val plain = AccountFormState().apply { address = "tv.example:8080" }
+        assertEquals(true, "tv.example:8080" in with(AccountFormState.Saver) { scope.save(plain) }.toString())
     }
 
     @Test

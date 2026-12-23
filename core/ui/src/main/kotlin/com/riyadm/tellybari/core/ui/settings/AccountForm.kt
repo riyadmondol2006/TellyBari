@@ -45,9 +45,9 @@ class AccountFormState {
         const val MAX_FIELD = 256
         const val MAX_NAME = 60
 
-        /** Everything but the password. */
+        /** Everything but the password, also not one inside a pasted link: Android writes this to disk. */
         val Saver: Saver<AccountFormState, Any> = listSaver(
-            save = { listOf(it.address, it.username, it.macAddress, it.name, it.portalLogin.toString()) },
+            save = { listOf(it.address.takeUnless { a -> '?' in a || '@' in a }.orEmpty(), it.username, it.macAddress, it.name, it.portalLogin.toString()) },
             restore = { saved ->
                 AccountFormState().apply {
                     address = saved[0]

@@ -239,7 +239,8 @@ internal fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewMo
         if (wantsName) {
             TvTextField(
                 value = name,
-                onValueChange = { name = it.take(MAX_NAME) },
+                onValueChange = { name = it },
+                maxLength = MAX_NAME,
                 label = stringResource(if (state.kind == TextKind.ADD_PLAYLIST) R.string.settings_playlist_name else R.string.settings_group_name),
                 focusRequester = firstField,
                 imeAction = if (wantsUrl) ImeAction.Next else ImeAction.Done,
@@ -250,9 +251,12 @@ internal fun TextEntryDialog(state: SettingsDialogState.Text, vm: SettingsViewMo
                 value = url,
                 onValueChange = {
                     // Never rewritten while typing (that races the keyboard); cleaned up on Save.
-                    url = it.take(MAX_URL)
+                    url = it
                     error = null
                 },
+                maxLength = MAX_URL,
+                // Many links have a user name and password in them.
+                inMemoryOnly = true,
                 label = stringResource(R.string.settings_playlist_url),
                 keyboardType = KeyboardType.Uri,
                 prefix = URL_PREFIX,
