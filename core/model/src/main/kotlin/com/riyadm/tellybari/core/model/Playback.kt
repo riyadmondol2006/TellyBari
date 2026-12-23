@@ -30,6 +30,28 @@ interface StreamHealthReporter {
     suspend fun reportFailure(streamId: Long, kind: FailureKind)
 }
 
+/**
+ * Turns a stored stream into one the player can open now. Most streams already are; a Stalker portal hands out a link
+ * that is valid for a short time only, so it is asked for again on every start and every retry.
+ */
+interface StreamResolver {
+    /** False = [resolve] would return the stream as it is; the player then opens it without any extra step. */
+    fun needsResolving(stream: StreamSource): Boolean
+
+    /** The same stream (same id) with a playable http(s) address. Throws [StreamResolveException]. */
+    suspend fun resolve(stream: StreamSource): StreamSource
+
+    /** For streams that are always playable as stored. */
+    object Direct : StreamResolver {
+        override fun needsResolving(stream: StreamSource): Boolean = false
+
+        override suspend fun resolve(stream: StreamSource): StreamSource = stream
+    }
+}
+
+/** [detail] is for diagnostics: never put a login, token or full address in it. */
+class StreamResolveException(val kind: FailureKind, val detail: String) : Exception(detail)
+
 /** How the video fills the screen. Applied by the UI layer to the video surface. */
 enum class AspectMode { FIT, FILL, STRETCH, ZOOM }
 

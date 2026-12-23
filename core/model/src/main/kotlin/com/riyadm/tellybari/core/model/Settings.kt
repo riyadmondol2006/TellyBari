@@ -94,7 +94,12 @@ data class AppSettings(
 
     // --- Mobile ----------------------------------------------------------------------------------------------------
     val gesturesEnabled: Boolean = true,
+    /** Before [swipeUpDown] existed: false = swiping up/down does nothing. Read through [upDownSwipe] only. */
     val swipeToZap: Boolean = true,
+    /** Phones: what swiping up/down on the picture does. Null = never chosen, see [upDownSwipe]. */
+    val swipeUpDown: SwipeAction? = null,
+    /** Phones: what swiping left/right on the picture does. */
+    val swipeLeftRight: SwipeAction = SwipeAction.OFF,
     val brightnessVolumeGestures: Boolean = false,
     val doubleTapToFavorite: Boolean = false,
     val autoPictureInPicture: Boolean = true,
@@ -116,6 +121,20 @@ data class AppSettings(
     val parentalPinHash: String? = null,
     val restrictedCategories: Set<String> = emptySet(),
 )
+
+/** What a swipe on the phone's picture does. */
+enum class SwipeAction {
+    OFF,
+
+    /** Up or left = next channel, down or right = previous channel. */
+    CHANGE_CHANNEL,
+
+    /** Up = channel list, down = program guide. */
+    LIST_AND_GUIDE,
+}
+
+/** The up/down swipe in use: the viewer's choice, or what the older on/off setting said. */
+fun AppSettings.upDownSwipe(): SwipeAction = swipeUpDown ?: if (swipeToZap) SwipeAction.CHANGE_CHANNEL else SwipeAction.OFF
 
 /**
  * Whether Back on the live picture asks before leaving. TVs ask unless the viewer turned it off there; phones keep the

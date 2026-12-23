@@ -3,6 +3,11 @@ package com.riyadm.tellybari.core.data.playlist
 import androidx.room.withTransaction
 import com.riyadm.tellybari.core.data.Clock
 import com.riyadm.tellybari.core.data.DataLog
+import com.riyadm.tellybari.core.data.account.AccountChannels
+import com.riyadm.tellybari.core.data.account.AccountSourceClient
+import com.riyadm.tellybari.core.data.account.LoginResult
+import com.riyadm.tellybari.core.data.account.sourceType
+import com.riyadm.tellybari.core.data.account.toLogin
 import com.riyadm.tellybari.core.data.db.MetaEntity
 import com.riyadm.tellybari.core.data.db.PlaylistSourceEntity
 import com.riyadm.tellybari.core.data.db.TellyBariDatabase
@@ -11,12 +16,16 @@ import com.riyadm.tellybari.core.data.net.DownloadOutcome
 import com.riyadm.tellybari.core.data.net.MetadataDownloader
 import com.riyadm.tellybari.core.data.work.BackgroundScheduler
 import com.riyadm.tellybari.core.data.work.SingleFlight
+import com.riyadm.tellybari.core.model.AddSourceError
+import com.riyadm.tellybari.core.model.AddSourceResult
 import com.riyadm.tellybari.core.model.PlaylistRepository
 import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.RefreshFailure
 import com.riyadm.tellybari.core.model.RefreshResult
 import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.model.SettingsRepository
+import com.riyadm.tellybari.core.model.SourceAccount
+import com.riyadm.tellybari.core.model.SourceType
 import com.riyadm.tellybari.core.parsing.AssembledPlaylist
 import com.riyadm.tellybari.core.parsing.CategoryTaxonomy
 import com.riyadm.tellybari.core.parsing.Countries
@@ -61,6 +70,8 @@ class DefaultPlaylistRepository(
     private val deviceCountry: () -> String? = { java.util.Locale.getDefault().country },
     /** Curated categories for the built-in IPTV-org list (D42); user-added lists keep their own group titles. */
     private val curatedCategories: CuratedCategories = CuratedCategories.foldOnly(),
+    /** One per account type that can be added. */
+    private val accountClients: List<AccountSourceClient> = emptyList(),
 ) : PlaylistRepository {
 
     private val merger = PlaylistMerger(
@@ -117,6 +128,7 @@ class DefaultPlaylistRepository(
     }
 
     private suspend fun refreshSource(source: PlaylistSourceEntity, force: Boolean, progress: (Float) -> Unit): RefreshResult {
+        if (source.sourceType() != SourceType.M3U) return refreshAccount(source, force, progress)
         val started = clock.nowMillis()
         progress(0f)
         val curated = if (source.isBuiltIn) curatedCategories.load() else null
@@ -157,12 +169,7 @@ class DefaultPlaylistRepository(
                         "unsupported=${stats.unsupportedSchemes} duplicates=${parsed.playlist.duplicateUrls}",
                 )
                 val previous = source.channelCount
-                val failure = when {
-                    count == 0 -> "no playable entries"
-                    previous >= config.dropCheckMinChannels && count < previous * config.minRetainedFraction ->
-                        "channel count dropped from $previous to $count"
-                    else -> null
-                }
+                val failure = implausible(previous, count)
                 if (failure != null) {
                     sourceDao.markPlaylistAttempt(source.id, started, RefreshFailure.INVALID_CONTENT.name)
                     return RefreshResult.Failed(RefreshFailure.INVALID_CONTENT, failure)
@@ -199,6 +206,86 @@ class DefaultPlaylistRepository(
         }
     }
 
+    /** Why an import of [count] channels must not replace [previous] good ones, or null when it may. */
+    private fun implausible(previous: Int, count: Int): String? = when {
+        count == 0 -> "no playable entries"
+        previous >= config.dropCheckMinChannels && count < previous * config.minRetainedFraction ->
+            "channel count dropped from $previous to $count"
+        else -> null
+    }
+
+    private suspend fun refreshAccount(source: PlaylistSourceEntity, force: Boolean, progress: (Float) -> Unit): RefreshResult {
+        val started = clock.nowMillis()
+        val sourceDao = db.sourceDao()
+        progress(0f)
+
+        suspend fun failed(reason: RefreshFailure, detail: String?): RefreshResult {
+            sourceDao.markPlaylistAttempt(source.id, started, reason.name)
+            return RefreshResult.Failed(reason, detail)
+        }
+
+        val client = accountClients.firstOrNull { it.type == source.sourceType() }
+            ?: return failed(RefreshFailure.INVALID_CONTENT, "accounts of type ${source.type} are not supported")
+        val loaded = when (val r = client.loadChannels(source.toLogin(), source.id) { progress((it * 0.7f).coerceIn(0f, 0.7f)) }) {
+            is AccountChannels.Failed -> return failed(r.reason, r.detail)
+            is AccountChannels.Loaded -> r
+        }
+        val count = loaded.playlist.channels.size
+        implausible(source.channelCount, count)?.let { return failed(RefreshFailure.INVALID_CONTENT, it) }
+        val unchanged = !force && source.channelCount > 0 && loaded.contentSha256 != null && loaded.contentSha256 == source.contentSha256
+        // Removed or switched off while the download was running: do not bring its channels back.
+        val current = sourceDao.playlist(source.id)?.takeIf { it.enabled } ?: return RefreshResult.NotModified
+        if (!unchanged) {
+            progress(0.8f)
+            db.withTransaction { merger.merge(source.id, loaded.playlist.channels, loaded.epgUrls, clock.nowMillis()) }
+        }
+        sourceDao.updatePlaylist(
+            current.copy(
+                contentSha256 = loaded.contentSha256,
+                lastSuccessAt = clock.nowMillis(),
+                lastAttemptAt = started,
+                channelCount = count,
+                lastError = null,
+            ),
+        )
+        progress(1f)
+        return if (unchanged) RefreshResult.NotModified else RefreshResult.Updated(count)
+    }
+
+    override suspend fun addAccount(account: SourceAccount): AddSourceResult {
+        val client = accountClients.firstOrNull { it.type == account.type }
+            ?: return AddSourceResult.Failed(AddSourceError.WRONG_SERVER_TYPE)
+        val login = when (val r = client.normalize(account)) {
+            is LoginResult.Invalid -> return AddSourceResult.Failed(r.error)
+            is LoginResult.Valid -> r.login
+        }
+        val dao = db.sourceDao()
+        if (dao.account(login.address, login.key) != null) return AddSourceResult.Failed(AddSourceError.ALREADY_ADDED)
+        client.checkLogin(login)?.let { return AddSourceResult.Failed(it) }
+        val id = dao.insertPlaylist(
+            PlaylistSourceEntity(
+                name = account.name.trim().take(MAX_NAME_LENGTH).ifEmpty { UrlRules.hostForLog(login.address) },
+                url = login.address,
+                type = login.type.name,
+                accountKey = login.key,
+                username = login.username,
+                password = login.password,
+                macAddress = login.macAddress,
+            ),
+        )
+        // The insert is ignored when the same account was added twice at the same moment.
+        val stored = dao.playlist(id) ?: return AddSourceResult.Failed(AddSourceError.ALREADY_ADDED)
+        appScope.launch { refreshNew(id) }
+        return AddSourceResult.Added(stored.toModel())
+    }
+
+    /** A refresh that was already running when source [id] was added does not know it: then refresh once more. */
+    private suspend fun refreshNew(id: Long) {
+        refresh()
+        val source = db.sourceDao().playlist(id) ?: return
+        if (source.enabled && source.lastAttemptAt == null) refresh()
+    }
+
     override fun observeSources(): Flow<List<PlaylistSource>> = db.sourceDao().observePlaylists().map { list ->
         list.map { it.toModel() }
     }
@@ -211,7 +298,7 @@ class DefaultPlaylistRepository(
         if (dao.playlistByUrl(cleanUrl) != null) return Result.failure(IllegalStateException("This playlist is already added"))
         val id = dao.insertPlaylist(PlaylistSourceEntity(name = cleanName, url = cleanUrl))
         val stored = dao.playlist(id) ?: return Result.failure(IllegalStateException("Could not save the playlist"))
-        appScope.launch { refresh() }
+        appScope.launch { refreshNew(id) }
         return Result.success(stored.toModel())
     }
 
@@ -297,6 +384,9 @@ class DefaultPlaylistRepository(
         lastSuccessAt = lastSuccessAt,
         lastAttemptAt = lastAttemptAt,
         channelCount = channelCount,
+        type = sourceType(),
+        accountLabel = macAddress ?: username,
+        lastError = lastError?.let { e -> RefreshFailure.entries.firstOrNull { it.name == e } },
     )
 
     private companion object {

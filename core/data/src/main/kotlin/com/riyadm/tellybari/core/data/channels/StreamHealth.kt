@@ -84,6 +84,7 @@ internal fun StreamEntity.toModel() = StreamSource(
     lastFailureAt = lastFailureAt,
     lastFailureKind = StreamHealthPolicy.kindOf(lastFailureKind),
     consecutiveFailures = consecutiveFailures,
+    sourceId = sourceId,
 )
 
 /** Records real playback outcomes and keeps channels.unavailable_until in sync. */

@@ -2,6 +2,8 @@ package com.riyadm.tellybari.core.ui.fakes
 
 import android.app.PendingIntent
 import androidx.media3.common.Player
+import com.riyadm.tellybari.core.model.AddSourceError
+import com.riyadm.tellybari.core.model.AddSourceResult
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.ChannelFilter
@@ -23,6 +25,7 @@ import com.riyadm.tellybari.core.model.RefreshResult
 import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.model.ReminderRepository
 import com.riyadm.tellybari.core.model.SettingsRepository
+import com.riyadm.tellybari.core.model.SourceAccount
 import com.riyadm.tellybari.core.model.SortMode
 import com.riyadm.tellybari.core.model.StreamSource
 import com.riyadm.tellybari.core.playback.PlayRequest
@@ -104,6 +107,8 @@ class FakePlaylists(private val store: FakeStore) : PlaylistRepository {
     }
     override fun observeSources(): Flow<List<PlaylistSource>> = flowOf(emptyList())
     override suspend fun addSource(name: String, url: String) = Result.failure<PlaylistSource>(UnsupportedOperationException())
+    var addAccountResult: AddSourceResult = AddSourceResult.Failed(AddSourceError.SERVER_UNREACHABLE)
+    override suspend fun addAccount(account: SourceAccount): AddSourceResult = addAccountResult
     override suspend fun removeSource(id: Long) = Unit
     override suspend fun setSourceEnabled(id: Long, enabled: Boolean) = Unit
     override fun schedulePeriodicRefresh() = Unit

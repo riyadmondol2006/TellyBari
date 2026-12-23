@@ -1,15 +1,33 @@
 package com.riyadm.tellybari.core.model
 
-/** A configured M3U playlist. The built-in IPTV-org playlist always exists with [DEFAULT_ID]. */
+/** How a channel source is read. */
+enum class SourceType {
+    /** A playlist link (.m3u / .m3u8). */
+    M3U,
+
+    /** An account on a server with the Xtream Codes API: server address, user name and password. */
+    XTREAM,
+
+    /** A Stalker (Ministra) portal: portal address and the device's MAC address as registered with the provider. */
+    STALKER,
+}
+
+/** A configured channel source. The built-in IPTV-org playlist always exists with [DEFAULT_ID]. */
 data class PlaylistSource(
     val id: Long,
     val name: String,
+    /** M3U: the playlist link. Accounts: the server or portal address, never with the login in it. */
     val url: String,
     val enabled: Boolean = true,
     val isBuiltIn: Boolean = false,
     val lastSuccessAt: Long? = null,
     val lastAttemptAt: Long? = null,
     val channelCount: Int = 0,
+    val type: SourceType = SourceType.M3U,
+    /** What tells two accounts on one server apart: the user name (Xtream) or MAC address (Stalker). Never a password. */
+    val accountLabel: String? = null,
+    /** Why the last refresh of this source failed; null when it worked or never ran. */
+    val lastError: RefreshFailure? = null,
 ) {
     companion object {
         const val DEFAULT_ID = 1L
@@ -37,6 +55,10 @@ enum class RefreshFailure {
     /** Download parsed to zero (or implausibly few) entries; the previous data was kept. */
     INVALID_CONTENT,
     IO_ERROR,
+    /** The account's server refused the login. */
+    LOGIN_REJECTED,
+    /** The login is right, but the provider says the account has expired or is switched off. */
+    ACCOUNT_EXPIRED,
 }
 
 sealed interface RefreshResult {

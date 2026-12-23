@@ -25,7 +25,7 @@ import com.riyadm.tellybari.core.model.PlaylistSource
         ReminderEntity::class,
         MetaEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class TellyBariDatabase : RoomDatabase() {
@@ -51,6 +51,7 @@ abstract class TellyBariDatabase : RoomDatabase() {
                 // a playlist import transaction is running.
                 .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
                 .addCallback(SeedCallback)
+                .addMigrations(*Migrations.ALL)
                 .build()
 
         /** In-memory instance for tests. */

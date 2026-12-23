@@ -337,8 +337,12 @@ interface SourceDao {
     @Query("SELECT * FROM playlist_sources WHERE id = :id")
     suspend fun playlist(id: Long): PlaylistSourceEntity?
 
-    @Query("SELECT * FROM playlist_sources WHERE url = :url")
+    /** The playlist link [url]; accounts on the same address are not meant (see [account]). */
+    @Query("SELECT * FROM playlist_sources WHERE url = :url AND account_key = ''")
     suspend fun playlistByUrl(url: String): PlaylistSourceEntity?
+
+    @Query("SELECT * FROM playlist_sources WHERE url = :url AND account_key = :accountKey")
+    suspend fun account(url: String, accountKey: String): PlaylistSourceEntity?
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertPlaylist(source: PlaylistSourceEntity): Long

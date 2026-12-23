@@ -19,7 +19,7 @@ import androidx.room.PrimaryKey
  * queries are single indexed scans. They are re-derived from channel_prefs after every import.
  */
 
-@Entity(tableName = "playlist_sources", indices = [Index(value = ["url"], unique = true)])
+@Entity(tableName = "playlist_sources", indices = [Index(value = ["url", "account_key"], unique = true)])
 data class PlaylistSourceEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -34,7 +34,17 @@ data class PlaylistSourceEntity(
     /** Channels produced by the last accepted import (used for the "drastic drop" sanity check). */
     @ColumnInfo(name = "channel_count") val channelCount: Int = 0,
     @ColumnInfo(name = "last_error") val lastError: String? = null,
-)
+    /** Name of a [com.riyadm.tellybari.core.model.SourceType]. */
+    @ColumnInfo(defaultValue = "M3U") val type: String = "M3U",
+    /** Empty for playlists; for accounts what tells two of them on one server apart ("XTREAM:user", "STALKER:mac"). */
+    @ColumnInfo(name = "account_key", defaultValue = "") val accountKey: String = "",
+    val username: String? = null,
+    /** Plain text in the app's private storage, like the logins inside playlist links. Never log or show it. */
+    val password: String? = null,
+    @ColumnInfo(name = "mac_address") val macAddress: String? = null,
+) {
+    override fun toString(): String = "PlaylistSourceEntity(id=$id, type=$type, enabled=$enabled, channelCount=$channelCount)"
+}
 
 @Entity(tableName = "epg_sources", indices = [Index(value = ["url"], unique = true), Index("playlist_source_id")])
 data class EpgSourceEntity(

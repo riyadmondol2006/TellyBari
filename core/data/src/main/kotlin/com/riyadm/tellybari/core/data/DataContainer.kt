@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Xml
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
+import com.riyadm.tellybari.core.data.account.AccountSourceClient
+import com.riyadm.tellybari.core.data.account.AccountStreamResolver
 import com.riyadm.tellybari.core.data.backup.DefaultBackupRepository
 import com.riyadm.tellybari.core.data.channels.DefaultChannelRepository
 import com.riyadm.tellybari.core.data.channels.DefaultStreamHealthReporter
@@ -33,6 +35,7 @@ import com.riyadm.tellybari.core.model.PlaylistRepository
 import com.riyadm.tellybari.core.model.ReminderRepository
 import com.riyadm.tellybari.core.model.SettingsRepository
 import com.riyadm.tellybari.core.model.StreamHealthReporter
+import com.riyadm.tellybari.core.model.StreamResolver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -79,6 +82,14 @@ class DataContainer(context: Context, private val appScope: CoroutineScope) {
     }
     val settingsRepository: SettingsRepository get() = settingsImpl
 
+    /** One client per account type that can be added. */
+    private val accountClients: List<AccountSourceClient> by lazy {
+        listOf()
+    }
+
+    /** For the player: links of accounts that are only valid for a short time. */
+    val streamResolver: StreamResolver by lazy { AccountStreamResolver(database, accountClients) }
+
     private val playlistImpl: DefaultPlaylistRepository by lazy {
         DefaultPlaylistRepository(
             db = database,
@@ -89,6 +100,7 @@ class DataContainer(context: Context, private val appScope: CoroutineScope) {
             appScope = appScope,
             languageEnricher = LanguageEnricher(database, downloader, clock),
             curatedCategories = CuratedCategories.fromAssets(appContext, dispatchers.io),
+            accountClients = accountClients,
             onPlaylistsUpdated = {
                 if (settingsImpl.settings.value.epgEnabled) {
                     // Let the first channel start playing before parsing a large guide.

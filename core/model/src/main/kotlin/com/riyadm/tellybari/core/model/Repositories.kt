@@ -71,6 +71,12 @@ interface PlaylistRepository {
     /** Validates the URL scheme (http/https only) before saving. */
     suspend fun addSource(name: String, url: String): Result<PlaylistSource>
 
+    /**
+     * Adds the viewer's own provider account. Signs in first, so a typing mistake is reported right away and nothing is
+     * saved; the channels are then downloaded in the background. May take several seconds.
+     */
+    suspend fun addAccount(account: SourceAccount): AddSourceResult
+
     suspend fun removeSource(id: Long)
 
     suspend fun setSourceEnabled(id: Long, enabled: Boolean)

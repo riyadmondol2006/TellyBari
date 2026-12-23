@@ -3,6 +3,8 @@ package com.riyadm.tellybari.feature.mobile.screenshot
 import android.app.Application
 import android.app.PendingIntent
 import androidx.media3.common.Player
+import com.riyadm.tellybari.core.model.AddSourceError
+import com.riyadm.tellybari.core.model.AddSourceResult
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.AppUpdate
 import com.riyadm.tellybari.core.model.BackupRepository
@@ -26,6 +28,7 @@ import com.riyadm.tellybari.core.model.RefreshResult
 import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.model.ReminderRepository
 import com.riyadm.tellybari.core.model.SettingsRepository
+import com.riyadm.tellybari.core.model.SourceAccount
 import com.riyadm.tellybari.core.model.SortMode
 import com.riyadm.tellybari.core.model.StreamSource
 import com.riyadm.tellybari.core.model.UpdateRepository
@@ -169,6 +172,7 @@ class FakeGraph(
         override fun observeSources(): Flow<List<PlaylistSource>> = flowOf(playlistSources)
 
         override suspend fun addSource(name: String, url: String) = Result.failure<PlaylistSource>(UnsupportedOperationException())
+        override suspend fun addAccount(account: SourceAccount): AddSourceResult = AddSourceResult.Failed(AddSourceError.SERVER_UNREACHABLE)
         override suspend fun removeSource(id: Long) = Unit
         override suspend fun setSourceEnabled(id: Long, enabled: Boolean) = Unit
         override fun schedulePeriodicRefresh() = Unit

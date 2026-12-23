@@ -3,6 +3,8 @@ package com.riyadm.tellybari.core.data
 import android.content.Context
 import android.util.Xml
 import androidx.test.core.app.ApplicationProvider
+import com.riyadm.tellybari.core.data.account.AccountSourceClient
+import com.riyadm.tellybari.core.data.account.AccountStreamResolver
 import com.riyadm.tellybari.core.data.channels.DefaultChannelRepository
 import com.riyadm.tellybari.core.data.channels.DefaultStreamHealthReporter
 import com.riyadm.tellybari.core.data.db.TellyBariDatabase
@@ -132,6 +134,8 @@ class TestEnv(
     curatedCategories: CuratedCategories = CuratedCategories.foldOnly(),
     /** Reuse another environment's database (an app upgrade over existing data). */
     existingDb: TellyBariDatabase? = null,
+    /** Builds the account clients once the downloader exists. */
+    accountClients: (MetadataDownloader) -> List<AccountSourceClient> = { emptyList() },
 ) : Closeable {
     val context: Context = ApplicationProvider.getApplicationContext()
     val clock = FakeClock(startMillis)
@@ -143,6 +147,8 @@ class TestEnv(
     var online = true
     val downloader = MetadataDownloader(HttpClients.create(), Dispatchers.IO) { online }
     val languageEnricher = if (withLanguages) LanguageEnricher(db, downloader, clock, url = server.url("/index.language.m3u").toString()) else null
+    private val accounts = accountClients(downloader)
+    val streamResolver = AccountStreamResolver(db, accounts)
     val playlists = DefaultPlaylistRepository(
         db = db,
         downloader = downloader,
@@ -155,6 +161,7 @@ class TestEnv(
         languageEnricher = null,
         deviceCountry = { numberingCountry },
         curatedCategories = curatedCategories,
+        accountClients = accounts,
     )
     val channels = DefaultChannelRepository(db, settings, clock, deviceCountry = { deviceCountry })
     var deviceCountry: String? = "US"

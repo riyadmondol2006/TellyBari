@@ -58,6 +58,8 @@ data class StreamSource(
     val lastFailureAt: Long? = null,
     val lastFailureKind: FailureKind? = null,
     val consecutiveFailures: Int = 0,
+    /** The [PlaylistSource] that lists this stream. */
+    val sourceId: Long = PlaylistSource.DEFAULT_ID,
 )
 
 /** What the channel list / zapping lineup is currently restricted to. */

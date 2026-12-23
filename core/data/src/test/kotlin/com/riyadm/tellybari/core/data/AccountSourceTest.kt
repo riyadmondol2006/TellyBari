@@ -1,0 +1,171 @@
+package com.riyadm.tellybari.core.data
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.riyadm.tellybari.core.data.account.AccountChannels
+import com.riyadm.tellybari.core.data.account.AccountLogin
+import com.riyadm.tellybari.core.data.account.AccountSourceClient
+import com.riyadm.tellybari.core.data.account.LoginResult
+import com.riyadm.tellybari.core.model.AddSourceError
+import com.riyadm.tellybari.core.model.AddSourceResult
+import com.riyadm.tellybari.core.model.FailureKind
+import com.riyadm.tellybari.core.model.PlaylistSource
+import com.riyadm.tellybari.core.model.RefreshFailure
+import com.riyadm.tellybari.core.model.SourceAccount
+import com.riyadm.tellybari.core.model.SourceType
+import com.riyadm.tellybari.core.model.StreamResolveException
+import com.riyadm.tellybari.core.model.StreamSource
+import com.riyadm.tellybari.core.parsing.M3uEntry
+import com.riyadm.tellybari.core.parsing.PlaylistAssembler
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The part every account type shares: adding, importing, failing, removing and resolving. */
+@RunWith(AndroidJUnit4::class)
+class AccountSourceTest {
+    private class FakeClient : AccountSourceClient {
+        override val type = SourceType.STALKER
+        var loginError: AddSourceError? = null
+        var channels = listOf("One", "Two")
+        var failure: AccountChannels.Failed? = null
+        var hash: String? = null
+        var loads = 0
+
+        override fun normalize(account: SourceAccount): LoginResult {
+            account as SourceAccount.Stalker
+            return LoginResult.Valid(AccountLogin(type, account.address, macAddress = account.macAddress, password = "hunter2"))
+        }
+
+        override suspend fun checkLogin(login: AccountLogin): AddSourceError? = loginError
+
+        override suspend fun loadChannels(login: AccountLogin, sourceId: Long, onProgress: (Float) -> Unit): AccountChannels {
+            loads++
+            failure?.let { return it }
+            val assembler = PlaylistAssembler()
+            channels.forEachIndexed { i, name -> assembler.add(M3uEntry(i, "stalker://$sourceId/$name", name, emptyMap())) }
+            return AccountChannels.Loaded(assembler.build(), contentSha256 = hash)
+        }
+
+        override fun needsResolving(stream: StreamSource) = stream.url.startsWith("stalker:")
+
+        override suspend fun resolve(login: AccountLogin, stream: StreamSource) =
+            stream.copy(url = login.address + "/play/" + stream.url.substringAfterLast('/'))
+    }
+
+    private val client = FakeClient()
+    private val env = TestEnv(accountClients = { listOf(client) })
+    private val account = SourceAccount.Stalker("", "http://portal.example/c", "00:1A:79:00:00:01")
+
+    @After
+    fun tearDown() = env.close()
+
+    private suspend fun disableBuiltIn() = env.playlists.setSourceEnabled(PlaylistSource.DEFAULT_ID, false)
+
+    private suspend fun source() = env.playlists.observeSources().first().single { !it.isBuiltIn }
+
+    private suspend fun add(): PlaylistSource {
+        disableBuiltIn()
+        val added = env.playlists.addAccount(account) as AddSourceResult.Added
+        awaitCondition { source().lastAttemptAt != null }
+        return added.source
+    }
+
+    @Test
+    fun `an account is added, imported and shown without its password`() = runBlocking<Unit> {
+        val added = add()
+        assertEquals("portal.example", added.name)
+        assertEquals(SourceType.STALKER, added.type)
+        assertEquals("00:1A:79:00:00:01", added.accountLabel)
+        assertFalse(added.toString().contains("hunter2"))
+        assertFalse(env.db.sourceDao().playlists().toString().contains("hunter2"))
+        assertEquals(2, source().channelCount)
+        assertEquals(2, env.channels.count())
+    }
+
+    @Test
+    fun `a refused login saves nothing`() = runBlocking<Unit> {
+        client.loginError = AddSourceError.LOGIN_REJECTED
+        assertEquals(AddSourceResult.Failed(AddSourceError.LOGIN_REJECTED), env.playlists.addAccount(account))
+        assertTrue(env.playlists.observeSources().first().all { it.isBuiltIn })
+    }
+
+    @Test
+    fun `the same account cannot be added twice, another one on the same portal can`() = runBlocking<Unit> {
+        add()
+        assertEquals(AddSourceResult.Failed(AddSourceError.ALREADY_ADDED), env.playlists.addAccount(account))
+        val other = SourceAccount.Stalker("Other", account.address, "00:1A:79:00:00:02")
+        assertTrue(env.playlists.addAccount(other) is AddSourceResult.Added)
+    }
+
+    @Test
+    fun `a failed refresh keeps the channels and says why`() = runBlocking<Unit> {
+        add()
+        client.failure = AccountChannels.Failed(RefreshFailure.ACCOUNT_EXPIRED)
+        env.playlists.refresh(force = true)
+        assertEquals(RefreshFailure.ACCOUNT_EXPIRED, source().lastError)
+        assertEquals(2, env.channels.count())
+        client.failure = null
+        env.playlists.refresh(force = true)
+        assertNull(source().lastError)
+    }
+
+    @Test
+    fun `an empty channel list never replaces a good one`() = runBlocking<Unit> {
+        add()
+        client.channels = emptyList()
+        env.playlists.refresh(force = true)
+        assertEquals(RefreshFailure.INVALID_CONTENT, source().lastError)
+        assertEquals(2, env.channels.count())
+    }
+
+    @Test
+    fun `an account added during a running refresh is still imported`() = runBlocking<Unit> {
+        disableBuiltIn()
+        val gate = CompletableDeferred<Unit>()
+        // A first account whose import is slow keeps the refresh running.
+        val slow = object : AccountSourceClient by client {
+            override suspend fun loadChannels(login: AccountLogin, sourceId: Long, onProgress: (Float) -> Unit): AccountChannels {
+                gate.await()
+                return client.loadChannels(login, sourceId, onProgress)
+            }
+        }
+        TestEnv(accountClients = { listOf(slow) }).use { e ->
+            e.playlists.setSourceEnabled(PlaylistSource.DEFAULT_ID, false)
+            e.playlists.addAccount(account)
+            e.playlists.addAccount(SourceAccount.Stalker("Second", account.address, "00:1A:79:00:00:02"))
+            gate.complete(Unit)
+            awaitCondition {
+                e.playlists.observeSources().first().filter { !it.isBuiltIn }.let { s -> s.size == 2 && s.all { it.channelCount == 2 } }
+            }
+        }
+    }
+
+    @Test
+    fun `streams are resolved with their own account and fail cleanly once it is gone`() = runBlocking<Unit> {
+        val added = add()
+        val channel = env.channels.getChannelByKey(env.db.channelDao().keyOf(1)!!)!!
+        val stream = env.channels.getStreams(channel.id).single()
+        assertEquals(added.id, stream.sourceId)
+        assertTrue(env.streamResolver.needsResolving(stream))
+        val playable = env.streamResolver.resolve(stream)
+        assertEquals(stream.id, playable.id)
+        assertTrue(playable.url.startsWith("http://portal.example/c/play/"))
+        assertFalse(env.streamResolver.needsResolving(playable))
+
+        env.playlists.removeSource(added.id)
+        try {
+            env.streamResolver.resolve(stream)
+            fail("expected a StreamResolveException")
+        } catch (e: StreamResolveException) {
+            assertEquals(FailureKind.NOT_FOUND, e.kind)
+        }
+    }
+}
