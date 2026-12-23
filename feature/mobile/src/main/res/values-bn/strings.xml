@@ -12,6 +12,15 @@
     <string name="mobile_full_guide">পুরো অনুষ্ঠানসূচি খুলুন</string>
     <string name="mobile_info_unknown">জানা নেই</string>
 
+    <string name="mobile_picture_description">সরাসরি ছবি: %1$s</string>
+    <string name="mobile_show_controls">কন্ট্রোল দেখান</string>
+    <string name="mobile_hide_controls">কন্ট্রোল লুকান</string>
+    <string name="mobile_hint_swipe_any">চ্যানেল বদলাতে উপরে, নিচে, বাঁয়ে বা ডানে সোয়াইপ করুন। কন্ট্রোল দেখতে ট্যাপ করুন।</string>
+    <string name="mobile_hint_swipe_left_right">চ্যানেল বদলাতে বাঁয়ে বা ডানে সোয়াইপ করুন। কন্ট্রোল দেখতে ট্যাপ করুন।</string>
+    <string name="mobile_hint_swipe_list_guide">উপরে সোয়াইপে চ্যানেল তালিকা, নিচে সোয়াইপে অনুষ্ঠানসূচি। কন্ট্রোল দেখতে ট্যাপ করুন।</string>
+    <string name="mobile_hint_swipe_all">বাঁয়ে বা ডানে সোয়াইপে চ্যানেল বদল, উপরে চ্যানেল তালিকা, নিচে অনুষ্ঠানসূচি। কন্ট্রোল দেখতে ট্যাপ করুন।</string>
+    <string name="mobile_hint_tap">কন্ট্রোল দেখতে ট্যাপ করুন।</string>
+
     <!-- Picture size explanations -->
     <string name="mobile_aspect_fit_hint">পুরো ছবি, দরকার হলে পাশে কালো দাগ</string>
     <string name="mobile_aspect_fill_hint">পুরো পর্দা ভরে যায়, কিনারা কিছুটা কাটা পড়তে পারে</string>
@@ -53,7 +62,17 @@
     <string name="mobile_settings_default_lineup">পরের ও আগের চ্যানেল যে তালিকা থেকে</string>
     <string name="mobile_not_chosen">এখনো বেছে নেওয়া হয়নি</string>
     <string name="mobile_sidebar_width_note">পূর্ণ পর্দায় চ্যানেল তালিকার চওড়া।</string>
-    <string name="mobile_brightness_volume_summary">শুধু পূর্ণ পর্দায়: বাঁ কিনারায় উজ্জ্বলতা, ডান কিনারায় শব্দ।</string>
+    <string name="mobile_swipe_up_down">উপরে বা নিচে সোয়াইপ</string>
+    <string name="mobile_swipe_left_right">বাঁয়ে বা ডানে সোয়াইপ</string>
+    <string name="mobile_swipe_change_channel">চ্যানেল বদলাবে</string>
+    <string name="mobile_swipe_list_guide">চ্যানেল তালিকা ও অনুষ্ঠানসূচি</string>
+    <string name="mobile_swipe_nothing">কিছুই হবে না</string>
+    <string name="mobile_swipe_up_down_change_hint">উপরে সোয়াইপে পরের চ্যানেল, নিচে সোয়াইপে আগের চ্যানেল।</string>
+    <string name="mobile_swipe_list_guide_hint">উপরে সোয়াইপে চ্যানেল তালিকা, নিচে সোয়াইপে অনুষ্ঠানসূচি খোলে।</string>
+    <string name="mobile_swipe_up_down_nothing_hint">উপরে বা নিচে সোয়াইপ করলে কিছু হয় না।</string>
+    <string name="mobile_swipe_left_right_change_hint">বাঁয়ে সোয়াইপে পরের চ্যানেল, ডানে সোয়াইপে আগের চ্যানেল, পাতা ওল্টানোর মতো। পূর্ণ পর্দায় বাঁ কিনারা থেকে সোয়াইপ করলে চ্যানেল তালিকা খোলে।</string>
+    <string name="mobile_swipe_left_right_nothing_hint">বাঁয়ে বা ডানে সোয়াইপ করলে কিছু হয় না। পূর্ণ পর্দায় বাঁ কিনারা থেকে সোয়াইপ করলে চ্যানেল তালিকা খোলে।</string>
+    <string name="mobile_brightness_volume_summary">শুধু পূর্ণ পর্দায়: বাঁ কিনারায় উপরে বা নিচে সোয়াইপে উজ্জ্বলতা, ডান কিনারায় শব্দ।</string>
     <string name="mobile_gestures_note">প্রতিটি জেসচারের জন্য পর্দায় একটি বোতামও আছে।</string>
     <string name="mobile_search_time_zones">টাইম জোন খুঁজুন</string>
     <plurals name="mobile_source_count">
@@ -90,5 +109,6 @@
     <string name="mobile_turn_off">বন্ধ করুন</string>
     <string name="mobile_delete_source_detail">পরের আপডেটের পরে এর চ্যানেল বা অনুষ্ঠানের তথ্য আর থাকবে না।</string>
     <string name="mobile_skip_failed_summary">সোয়াইপ করে বা আগের / পরের চেপে বদলালে, যে চ্যানেল চলে না সেটি কয়েক সেকেন্ড পরে বাদ যায়। নিজে বেছে নেওয়া চ্যানেল থেকে যায়।</string>
+    <string name="mobile_skip_failed_summary_buttons">আগের / পরের চেপে বদলালে, যে চ্যানেল চলে না সেটি কয়েক সেকেন্ড পরে বাদ যায়। নিজে বেছে নেওয়া চ্যানেল থেকে যায়।</string>
     <string name="mobile_show_lineup_description">নিচে চ্যানেল তালিকায় যান</string>
 </resources>

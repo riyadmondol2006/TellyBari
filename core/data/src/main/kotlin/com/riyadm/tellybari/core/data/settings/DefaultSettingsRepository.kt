@@ -8,6 +8,7 @@ import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import com.riyadm.tellybari.core.data.DataLog
 import com.riyadm.tellybari.core.model.AppSettings
 import com.riyadm.tellybari.core.model.SettingsRepository
+import com.riyadm.tellybari.core.model.SwipeAction
 import com.riyadm.tellybari.core.parsing.Countries
 import com.riyadm.tellybari.core.parsing.Languages
 import kotlinx.coroutines.CompletableDeferred
@@ -71,6 +72,8 @@ object SettingsSanitizer {
         startupChannelKey = s.startupChannelKey?.takeIf { it.isNotBlank() && it.length <= 512 },
         parentalPinHash = s.parentalPinHash?.takeIf { it.isNotBlank() && it.length <= 512 },
         restrictedCategories = s.restrictedCategories.filter { it.isNotBlank() && it.length <= 64 }.take(64).toSet(),
+        // Left/right only changes channels: the list and the guide are offered for up/down only.
+        swipeLeftRight = s.swipeLeftRight.takeIf { it != SwipeAction.LIST_AND_GUIDE } ?: SwipeAction.OFF,
     )
 
     const val MIN_REFRESH_HOURS = 6

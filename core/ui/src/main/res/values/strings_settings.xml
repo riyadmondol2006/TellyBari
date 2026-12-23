@@ -142,7 +142,6 @@
 
     <!-- Gestures -->
     <string name="settings_gestures">Gestures</string>
-    <string name="settings_swipe_zap">Swipe up/down to change channel</string>
     <string name="settings_brightness_volume">Swipe on the edges for brightness and volume</string>
     <string name="settings_double_tap_favorite">Double tap to add to favorites</string>
     <string name="settings_auto_pip">Picture-in-picture when leaving the app</string>

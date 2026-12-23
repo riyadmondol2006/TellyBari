@@ -131,7 +131,6 @@
     <string name="back_exit">সঙ্গে সঙ্গে বের হবে</string>
 
     <string name="settings_gestures">জেসচার</string>
-    <string name="settings_swipe_zap">উপরে/নিচে সোয়াইপে চ্যানেল বদল</string>
     <string name="settings_brightness_volume">কিনারায় সোয়াইপে উজ্জ্বলতা ও ভলিউম</string>
     <string name="settings_double_tap_favorite">ডাবল ট্যাপে প্রিয় তালিকায় যোগ</string>
     <string name="settings_auto_pip">অ্যাপ ছেড়ে গেলে ছবির ভেতরে ছবি</string>

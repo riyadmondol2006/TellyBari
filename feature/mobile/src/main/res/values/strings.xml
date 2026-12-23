@@ -18,6 +18,17 @@
     <string name="mobile_full_guide">Open the full program guide</string>
     <string name="mobile_info_unknown">Not available</string>
 
+    <!-- What TalkBack reads for the picture itself, e.g. "Live picture: BBC News", and what activating it does. -->
+    <string name="mobile_picture_description">Live picture: %1$s</string>
+    <string name="mobile_show_controls">Show controls</string>
+    <string name="mobile_hide_controls">Hide controls</string>
+    <!-- First-run hint on the picture; which one is shown follows Settings › Touch gestures. -->
+    <string name="mobile_hint_swipe_any">Swipe up, down, left or right to change channel. Tap for controls.</string>
+    <string name="mobile_hint_swipe_left_right">Swipe left or right to change channel. Tap for controls.</string>
+    <string name="mobile_hint_swipe_list_guide">Swipe up for the channel list, down for the program guide. Tap for controls.</string>
+    <string name="mobile_hint_swipe_all">Swipe left or right to change channel, up for the channel list, down for the guide. Tap for controls.</string>
+    <string name="mobile_hint_tap">Tap for controls.</string>
+
     <!-- Picture size explanations -->
     <string name="mobile_aspect_fit_hint">Whole picture, black bars where needed</string>
     <string name="mobile_aspect_fill_hint">Fills the screen, edges may be cut off</string>
@@ -62,7 +73,17 @@
     <string name="mobile_settings_default_lineup">Next and previous channel go through</string>
     <string name="mobile_not_chosen">Not chosen yet</string>
     <string name="mobile_sidebar_width_note">Width of the channel list in full screen.</string>
-    <string name="mobile_brightness_volume_summary">Full screen only: left edge for brightness, right edge for volume.</string>
+    <string name="mobile_swipe_up_down">Swipe up or down</string>
+    <string name="mobile_swipe_left_right">Swipe left or right</string>
+    <string name="mobile_swipe_change_channel">Change channel</string>
+    <string name="mobile_swipe_list_guide">Channel list and guide</string>
+    <string name="mobile_swipe_nothing">Nothing</string>
+    <string name="mobile_swipe_up_down_change_hint">Up is the next channel, down is the previous one.</string>
+    <string name="mobile_swipe_list_guide_hint">Up opens the channel list, down opens the program guide.</string>
+    <string name="mobile_swipe_up_down_nothing_hint">Swiping up or down does nothing.</string>
+    <string name="mobile_swipe_left_right_change_hint">Left is the next channel, right is the previous one, like turning a page. In full screen, a swipe from the left edge opens the channel list.</string>
+    <string name="mobile_swipe_left_right_nothing_hint">Swiping left or right does nothing. In full screen, a swipe from the left edge opens the channel list.</string>
+    <string name="mobile_brightness_volume_summary">Full screen only: swipe up or down at the left edge for brightness, at the right edge for volume.</string>
     <string name="mobile_gestures_note">Every gesture also has a button on screen.</string>
     <string name="mobile_search_time_zones">Search time zones</string>
     <plurals name="mobile_source_count">
@@ -102,6 +123,8 @@
     <string name="mobile_turn_off">Turn off</string>
     <string name="mobile_delete_source_detail">Its channels or guide information disappear after the next update.</string>
     <string name="mobile_skip_failed_summary">When you swipe or tap Previous / Next, a channel that does not play moves on after a few seconds. A channel you pick yourself stays.</string>
+    <!-- The same when no swipe changes the channel (Settings › Touch gestures). -->
+    <string name="mobile_skip_failed_summary_buttons">When you tap Previous / Next, a channel that does not play moves on after a few seconds. A channel you pick yourself stays.</string>
     <!-- Live TV with large text on a small phone: the channel information fills the space above Previous / Next; this
          button under it scrolls the list down to the channels. Shown as "Channel list" with a downward arrow. -->
     <string name="mobile_show_lineup_description">Scroll down to the channel list</string>
