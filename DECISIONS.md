@@ -417,8 +417,8 @@ a typing mistake is reported at the field it concerns and nothing is saved. Live
 - **Redirects.** Xtream servers may redirect to another host (providers spread load that way); the login is never added
   to the new address. A Stalker portal may only redirect within its own host, because the MAC address and token are
   headers of every request (another port of that host is fine: cookies are not kept apart by port either). https → http is
-  refused for both. For the *streams* of an account (with everything a playlist of its server leads to) only unencrypted
-  requests that repeat the login are refused: many servers hand an encrypted request over to a plain one with a ticket,
+  refused for both. For the *streams* of an account typed with https (the first link, redirects, and everything a playlist of
+  its server leads to) only unencrypted requests that contain the user name, password or MAC address are refused: many servers hand an encrypted request over to a plain one with a ticket,
   and those channels should play.
 - **Logins stay on the device**, in the app's private database in plain text like the logins inside playlist links
   (Android backup is off). They are never logged or shown again: screens show the kind, the host and the user name or MAC
