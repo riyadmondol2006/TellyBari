@@ -88,13 +88,12 @@ fun Modifier.videoGestures(config: GestureConfig, callbacks: VideoGestureCallbac
                 windowWidth = windowInfo.containerSize.width.toFloat(),
                 windowHeight = windowInfo.containerSize.height.toFloat(),
             )
-            if (GestureMath.inSystemGestureArea(start.x, start.y, w, h, strips)) {
-                // The outer tap detector also ignores touches reserved for system navigation.
-                down.consume()
-                return@awaitEachGesture
-            }
-            val edge = GestureMath.isEdgeSwipeStart(start.x, strips.left, edgeWidth, config)
-            val zone = GestureMath.zoneFor(start.x, w, config)
+            // Swipes that start in the system's strips are the system's: no job here. A plain tap there still shows the
+            // controls (the strips are invisible, a tap that does nothing looks broken).
+            val inSystemStrip = GestureMath.inSystemGestureArea(start.x, start.y, w, h, strips)
+            val active = if (inSystemStrip) GestureConfig.Disabled else config
+            val edge = GestureMath.isEdgeSwipeStart(start.x, strips.left, edgeWidth, active)
+            val zone = GestureMath.zoneFor(start.x, w, active)
 
             val tracker = VelocityTracker()
             tracker.addPosition(down.uptimeMillis, start)
@@ -116,7 +115,7 @@ fun Modifier.videoGestures(config: GestureConfig, callbacks: VideoGestureCallbac
                         return@awaitEachGesture
                     }
                     if (kind == DragKind.UNDECIDED) {
-                        kind = GestureMath.classifyDrag(dx, dy, zone, edge, config, thresholds)
+                        kind = GestureMath.classifyDrag(dx, dy, zone, edge, active, thresholds)
                         if (kind == DragKind.VERTICAL && zone != null && zone != GestureZone.SWIPE) {
                             adjusting = zone
                             startLevel = cb.onAdjustStart(zone)
@@ -131,7 +130,7 @@ fun Modifier.videoGestures(config: GestureConfig, callbacks: VideoGestureCallbac
                         } else if (adjusting == null) {
                             val v = tracker.calculateVelocity()
                             GestureMath.finishedSwipe(kind, dx, dy, v.x, v.y, thresholds)
-                                ?.let { GestureMath.actionFor(it, config) }
+                                ?.let { GestureMath.actionFor(it, active) }
                                 ?.let { cb.onSwipe(it) }
                         }
                         return@awaitEachGesture

@@ -258,4 +258,16 @@ class GestureMathTest {
         assertEquals(15, GestureMath.volumeIndex(2f, 15))
         assertEquals(0, GestureMath.volumeIndex(-1f, 15))
     }
+
+    /** Touches that start in the system's strips are handled with [GestureConfig.Disabled]. */
+    @Test
+    fun `in the system strips a tap stays a tap and a swipe does nothing`() {
+        val t = SwipeThresholds.of(slop = 20f, distance = 160f, velocity = 2000f)
+        val off = GestureConfig.Disabled
+        assertNull(GestureMath.zoneFor(5f, 1000f, off))
+        assertEquals(false, GestureMath.isEdgeSwipeStart(5f, 0f, 80f, off))
+        assertEquals(DragKind.UNDECIDED, GestureMath.classifyDrag(6f, 10f, null, false, off, t))
+        assertEquals(DragKind.NOTHING, GestureMath.classifyDrag(200f, 0f, null, false, off, t))
+        assertEquals(DragKind.NOTHING, GestureMath.classifyDrag(0f, -200f, null, false, off, t))
+    }
 }
