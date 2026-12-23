@@ -6,6 +6,7 @@ import com.riyadm.tellybari.core.data.db.ChannelLanguageEntity
 import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.FailureKind
 import com.riyadm.tellybari.core.model.Facet
+import com.riyadm.tellybari.core.model.RefreshResult
 import com.riyadm.tellybari.core.model.SortMode
 import com.riyadm.tellybari.core.model.Channel
 import kotlinx.coroutines.Dispatchers
@@ -44,8 +45,9 @@ class ChannelRepositoryTest {
     @Before
     fun setUp() = runBlocking {
         env.server.enqueue(ok(m3u(entries)))
-        env.playlists.refresh()
-        Unit
+        // Fails here, with the reason, when the machine is too busy to answer in time, not later as an "empty list".
+        val imported = env.playlists.refresh()
+        assertTrue("could not import the test playlist: $imported", imported is RefreshResult.Updated)
     }
 
     @After
