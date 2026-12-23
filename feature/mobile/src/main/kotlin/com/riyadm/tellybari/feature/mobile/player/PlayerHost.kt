@@ -21,14 +21,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.component.TellyLoadingIndicator
 import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
+import com.riyadm.tellybari.core.model.upDownSwipe
 import com.riyadm.tellybari.core.playback.PlaybackState
+import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.player.VideoSurface
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
+import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.app.QuickSheet
 import com.riyadm.tellybari.feature.mobile.layout.PlayerMode
 import kotlinx.coroutines.delay
@@ -46,6 +55,8 @@ class PlayerActions(
     val openLive: () -> Unit,
     val setPanelOpen: (Boolean) -> Unit,
     val openChannelActions: (Channel) -> Unit,
+    /** The program guide of the layout: over the picture in full screen, the Guide tab otherwise. */
+    val openGuide: () -> Unit,
     /** Leave the player for the full channel list (Channels tab). */
     val openChannelList: () -> Unit = {},
 )
@@ -57,6 +68,8 @@ class PlayerActions(
  *
  * [channelOnScreen]: the Live TV channel card next to the video shows the tuned channel, so the channel banner on
  * the video (the same number, name and programme) is left out; only its first-run hint is still shown.
+ *
+ * [covered]: a sheet, dialog or start-up screen of the app is open over the picture, so its gestures are off.
  */
 @Composable
 fun PlayerHost(
@@ -67,6 +80,7 @@ fun PlayerHost(
     actions: PlayerActions,
     modifier: Modifier = Modifier,
     channelOnScreen: Boolean = false,
+    covered: Boolean = false,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
@@ -88,6 +102,7 @@ fun PlayerHost(
                     panelOpen = panelOpen,
                     actions = actions,
                     bannerHintOnly = mode != PlayerMode.FULLSCREEN && channelOnScreen,
+                    covered = covered || panelOpen,
                 )
             }
         }
@@ -101,6 +116,7 @@ private fun PlayerOverlay(
     panelOpen: Boolean,
     actions: PlayerActions,
     bannerHintOnly: Boolean,
+    covered: Boolean,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -131,27 +147,38 @@ private fun PlayerOverlay(
     DisposableEffect(fullscreen) { onDispose { if (fullscreen) bv?.resetBrightness() } }
 
     val gestureConfig = GestureConfig(
-        enabled = settings.gesturesEnabled && channel != null && !panelOpen,
-        swipeToZap = settings.swipeToZap,
+        enabled = settings.gesturesEnabled && channel != null && !covered,
+        upDown = settings.upDownSwipe(),
+        leftRight = settings.swipeLeftRight,
         brightnessVolume = settings.brightnessVolumeGestures && fullscreen && bv != null,
         doubleTapToFavorite = settings.doubleTapToFavorite,
         edgePanel = fullscreen,
     )
+    // The channel list and the guide of each layout: over the picture in full screen, their own tabs otherwise. Back
+    // returns to the picture from both.
+    val openChannelList: () -> Unit = { if (fullscreen) actions.setPanelOpen(true) else actions.openChannelList() }
+    val perform: (PictureAction) -> Unit = { action ->
+        controlsVisible = false
+        when (action) {
+            PictureAction.NEXT_CHANNEL -> vm.zapNext()
+            PictureAction.PREVIOUS_CHANNEL -> vm.zapPrevious()
+            PictureAction.CHANNEL_LIST -> openChannelList()
+            PictureAction.GUIDE -> actions.openGuide()
+        }
+    }
+    val toggleControls: () -> Unit = {
+        controlsVisible = !controlsVisible
+        touch()
+    }
     val callbacks = VideoGestureCallbacks(
-        onTap = {
-            controlsVisible = !controlsVisible
-            touch()
-        },
+        onTap = { if (!covered) toggleControls() },
         onDoubleTap = { vm.toggleFavorite() },
-        onZap = { dir ->
-            controlsVisible = false
-            if (dir > 0) vm.zapNext() else vm.zapPrevious()
-        },
+        onSwipe = perform,
         onAdjustStart = { zone ->
             val level = when (zone) {
                 GestureZone.BRIGHTNESS -> bv?.brightness() ?: 0.5f
                 GestureZone.VOLUME -> bv?.volume() ?: 0.5f
-                GestureZone.ZAP -> 0f
+                GestureZone.SWIPE -> 0f
             }
             adjust = zone to level
             level
@@ -160,7 +187,7 @@ private fun PlayerOverlay(
             val applied = when (zone) {
                 GestureZone.BRIGHTNESS -> level.also { bv?.setBrightness(it) }
                 GestureZone.VOLUME -> bv?.setVolume(level) ?: level
-                GestureZone.ZAP -> level
+                GestureZone.SWIPE -> level
             }
             adjust = zone to applied
         },
@@ -168,11 +195,12 @@ private fun PlayerOverlay(
         onEdgeSwipe = { actions.setPanelOpen(true) },
     )
 
-    Box(
+    val semantics = if (channel != null && !covered) {
+        Modifier.pictureSemantics(channel.name, controlsVisible, toggleControls, perform)
+    } else {
         Modifier
-            .fillMaxSize()
-            .videoGestures(gestureConfig, atWindowEdges = true, callbacks = callbacks),
-    ) {
+    }
+    Box(Modifier.fillMaxSize().videoGestures(gestureConfig, callbacks).then(semantics)) {
         PlaybackStatus(
             playback = playback,
             channel = channel,
@@ -199,7 +227,7 @@ private fun PlayerOverlay(
                 autoSkipAt = state.autoSkipAt,
                 onRetry = { vm.retry() },
                 onNext = { vm.zapNext() },
-                onChannelList = { if (fullscreen) actions.setPanelOpen(true) else actions.openChannelList() },
+                onChannelList = openChannelList,
             )
         }
         AnimatedVisibility(
@@ -233,6 +261,40 @@ private fun PlayerOverlay(
                 onClose = { actions.setPanelOpen(false) },
                 onChannelActions = actions.openChannelActions,
             )
+        }
+    }
+}
+
+/**
+ * The picture for TalkBack and other accessibility services, which cannot swipe on it: activating it shows the controls,
+ * and everything a swipe can do is an action in their menu, whatever the gesture settings say.
+ */
+@Composable
+private fun Modifier.pictureSemantics(
+    channelName: String,
+    controlsVisible: Boolean,
+    onToggleControls: () -> Unit,
+    onAction: (PictureAction) -> Unit,
+): Modifier {
+    val description = stringResource(R.string.mobile_picture_description, channelName)
+    val clickLabel = stringResource(if (controlsVisible) R.string.mobile_hide_controls else R.string.mobile_show_controls)
+    val labels = listOf(
+        PictureAction.NEXT_CHANNEL to stringResource(UiR.string.action_next_channel),
+        PictureAction.PREVIOUS_CHANNEL to stringResource(UiR.string.action_previous_channel),
+        PictureAction.CHANNEL_LIST to stringResource(R.string.mobile_channel_list_button),
+        PictureAction.GUIDE to stringResource(UiR.string.quick_guide),
+    )
+    return semantics {
+        contentDescription = description
+        onClick(clickLabel) {
+            onToggleControls()
+            true
+        }
+        customActions = labels.map { (action, label) ->
+            CustomAccessibilityAction(label) {
+                onAction(action)
+                true
+            }
         }
     }
 }

@@ -212,14 +212,33 @@ Shared rules are unchanged by this module: favourites first and the Up/Down list
 | --- | --- | --- |
 | Tap | video | always (shows/hides controls) |
 | Double tap | video | `doubleTapToFavorite` (off by default) |
-| Swipe up = next channel, swipe down = previous | video (middle 40 % when brightness/volume is on) | `swipeToZap` |
+| Swipe up / down | video (middle 40 % when brightness/volume is on) | "Swipe up or down" (`AppSettings.upDownSwipe()`): **Change channel** (default; up = next, down = previous), **Channel list and guide** (up = list, down = guide) or **Nothing** |
+| Swipe left / right | whole video | "Swipe left or right" (`swipeLeftRight`): **Nothing** (default) or **Change channel** (left = next, right = previous, like turning a page) |
 | Vertical drag on the left / right edge = brightness / volume | fullscreen only, outer 30 % each | `brightnessVolumeGestures` (off by default) |
-| Swipe right from the left edge = channel panel | fullscreen | always in fullscreen |
+| Swipe right from the left edge = channel panel | fullscreen | always in fullscreen, also with left/right on |
 
-`gesturesEnabled = false` turns all of them off except tap. Touches that start inside the system gesture insets
-(Back edges, home handle) are ignored, so system navigation always wins. Brightness is a window attribute (reset when
-leaving fullscreen); volume uses `AudioManager` on the music stream. No permissions. Classification is pure and
-unit-tested (`GestureMath`).
+- **Channel list and guide** open what each layout already has: in fullscreen the slide-in panel and the "Program guide"
+  sheet over the picture, otherwise (portrait, tablet) the Channels and Guide tabs. Back returns to the picture.
+- `gesturesEnabled = false` turns all of them off except tap. `swipeToZap` is the older on/off switch: it only counts
+  until the viewer chooses (`upDownSwipe()`), and nothing writes it any more.
+- **System first**: touches that start inside the system gesture insets (Back edges, home handle, status bar; counted
+  only where the video really reaches that window edge) have no job, and a touch the system takes over halfway does
+  nothing.
+- **One touch does one thing**: the direction is fixed once it is clear; a diagonal drag, a second finger, or a swipe
+  that turns or comes back does nothing. A swipe is never a tap as well, also when it has no job; a small slip of the
+  finger in a direction without an assigned gesture still counts as a tap.
+- Nothing reacts while the channel panel, a sheet, a dialog, the start-up screen or picture-in-picture is up. Swipes
+  change the channel through `WatchViewModel.zapNext/zapPrevious`, so the PIN, the skip countdown and the list rules are
+  the same as for the buttons.
+- Left and right are the ones on the screen; they are not mirrored for right-to-left languages.
+- **TalkBack and switch access** cannot swipe on the video: the picture is an element of its own ("Live picture: name")
+  that shows the controls when activated and has the actions Next channel, Previous channel, Channel list and Program
+  guide, whatever the gesture settings say.
+- The first-run hint on the video and the "Skip channels that don't work" explanation follow the choices
+  (`GestureTexts`).
+
+Brightness is a window attribute (reset when leaving fullscreen); volume uses `AudioManager` on the music stream. No
+permissions. Classification is pure and unit-tested (`GestureMath`).
 
 ## Picture-in-picture
 
@@ -317,7 +336,7 @@ how to show them). Rows wrap their text (Bengali and large fonts never truncate)
 | Channels | Update now (+ status: updating / last updated / failed), update interval, sort order, **Channel categories** ("Show lists such as News, Sports and Movies", off by default, D42), hide not-working channels, hidden channels (show again), blocked channels (unblock; needs the PIN when one is set), favorite groups |
 | Appearance | Theme, text size, channel list width (used by the fullscreen panel), animations |
 | Accessibility | Simple Mode, high contrast, reduce motion, large text (in Simple Mode shown on, locked and marked "Included in Simple Mode"), show channel info longer, ask before exiting, hide technical settings (Simple Mode) |
-| Touch gestures | All gestures above; picture-in-picture when leaving the app (only if the device supports PiP) |
+| Touch gestures | All gestures above ("Swipe up or down" and "Swipe left or right" open a list that explains each choice); picture-in-picture when leaving the app (only if the device supports PiP) |
 | Program guide | Guide on/off, update now, interval, guide sources, time zone (device or any zone, searchable) |
 | Parental controls | Set PIN (twice), change PIN (current, new, confirm), turn off (current PIN); locked categories (PIN first) |
 | Advanced | Extra channel lists ("Add your own channel lists (M3U web addresses)"): status per list (Loading… / N channels / Could not be loaded, `Sources.status`), add (an address typed without http(s):// gets https://), enable, delete (asks "Delete this source?", Cancel is the default); turning the built-in IPTV-org list off asks first (Cancel default); guide sources add / enable / delete (same rules), playback details overlay, playback details page (log), back up / restore (Storage Access Framework, user-picked file, 5 MB read limit, nothing uploaded), clear image cache, restore defaults (confirmation) |

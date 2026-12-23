@@ -66,6 +66,7 @@ import com.riyadm.tellybari.feature.mobile.app.MobileNav
 import com.riyadm.tellybari.feature.mobile.app.MobileRail
 import com.riyadm.tellybari.feature.mobile.app.MoreRoute
 import com.riyadm.tellybari.feature.mobile.app.OrientationLock
+import com.riyadm.tellybari.feature.mobile.app.QuickSheet
 import com.riyadm.tellybari.feature.mobile.app.StartupScreen
 import com.riyadm.tellybari.feature.mobile.app.navLabelLineHeightDp
 import com.riyadm.tellybari.feature.mobile.app.navLabelLines
@@ -324,6 +325,7 @@ fun MobileApp() {
                     if (fullscreen) exitFullscreen()
                     app.tab = MobileTab.CHANNELS
                 },
+                openGuide = { if (fullscreen) app.sheet = QuickSheet.GUIDE else app.tab = MobileTab.GUIDE },
             )
 
             // --- one-shot events -----------------------------------------------------------------------------------
@@ -442,6 +444,8 @@ fun MobileApp() {
                 modifier = Modifier.place(g.playerRect),
                 // Inline and beside the lineup the Live TV card shows the channel (unless scrolled away).
                 channelOnScreen = app.tab == MobileTab.LIVE && !channelInfoHidden,
+                covered = startupBlocking || app.sheet != null || app.channelActions != null || app.exitDialog ||
+                    state.pinRequestFor != null,
             )
 
             if (startupBlocking && !inPip) {

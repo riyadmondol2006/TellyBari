@@ -7,23 +7,26 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlin.math.abs
 
 /** What the video gestures do; every one also has a visible button. */
 class VideoGestureCallbacks(
     val onTap: () -> Unit,
     val onDoubleTap: () -> Unit,
-    /** +1 next channel, -1 previous channel. */
-    val onZap: (Int) -> Unit,
+    /** A finished swipe: change channel, or open the channel list or the guide. */
+    val onSwipe: (PictureAction) -> Unit,
     /** Returns the current level (0..1) of the brightness or volume zone. */
     val onAdjustStart: (GestureZone) -> Float,
     val onAdjust: (GestureZone, Float) -> Unit,
@@ -31,15 +34,21 @@ class VideoGestureCallbacks(
     val onEdgeSwipe: () -> Unit,
 )
 
+/** Where the picture is in the window; written by layout, read when a finger comes down (no recomposition). */
+private class PicturePlace(var topLeft: Offset = Offset.Zero)
+
 /**
- * Tap / double-tap / swipe handling on the video. Touches that start inside the system gesture areas (Back edges,
- * home handle) are ignored when [atWindowEdges], so system navigation always wins.
+ * Tap / double-tap / swipe handling on the video ([GestureMath] decides what a movement is). Touches that start inside
+ * the system gesture areas (Back edges, home handle, status bar) have no job here, so system navigation always wins, and
+ * a touch the system takes over halfway does nothing. One touch does one thing: a swipe is never a tap as well.
  */
 @Composable
-fun Modifier.videoGestures(config: GestureConfig, atWindowEdges: Boolean, callbacks: VideoGestureCallbacks): Modifier {
+fun Modifier.videoGestures(config: GestureConfig, callbacks: VideoGestureCallbacks): Modifier {
     val cb by rememberUpdatedState(callbacks)
     val systemGestures = WindowInsets.systemGestures
     val density = LocalDensity.current
+    val windowInfo = LocalWindowInfo.current
+    val place = remember { PicturePlace() }
     val doubleTap = config.enabled && config.doubleTapToFavorite
     val taps = Modifier.pointerInput(doubleTap) {
         detectTapGestures(
@@ -51,80 +60,92 @@ fun Modifier.videoGestures(config: GestureConfig, atWindowEdges: Boolean, callba
             },
         )
     }
-    if (!config.enabled) return this.then(taps)
-    val drags = Modifier.pointerInput(config, atWindowEdges) {
-        val distanceThreshold = 64.dp.toPx()
-        val velocityThreshold = 800.dp.toPx()
+    // Also with every gesture off: a swipe that does nothing must not show the controls as a tap would.
+    val drags = Modifier.pointerInput(config, density, windowInfo) {
+        val thresholds = SwipeThresholds.of(
+            slop = viewConfiguration.touchSlop,
+            distance = 64.dp.toPx(),
+            velocity = 800.dp.toPx(),
+        )
         val edgeWidth = 32.dp.toPx()
         val edgeOpen = 56.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
+            val start = down.position
             val w = size.width.toFloat()
             val h = size.height.toFloat()
-            val gl = if (atWindowEdges) systemGestures.getLeft(density, LayoutDirection.Ltr).toFloat() else 0f
-            val gr = if (atWindowEdges) systemGestures.getRight(density, LayoutDirection.Ltr).toFloat() else 0f
-            val gb = if (atWindowEdges) systemGestures.getBottom(density).toFloat() else 0f
-            val x = down.position.x
-            if (GestureMath.inSystemGestureArea(x, down.position.y, w, h, gl, gr, gb)) return@awaitEachGesture
-            val edge = GestureMath.isEdgeSwipeStart(x, gl, edgeWidth, config)
-            val zone = GestureMath.zoneFor(x, w, config)
-            if (zone == null && !edge) return@awaitEachGesture
+            val strips = GestureMath.stripsOver(
+                system = EdgeStrips(
+                    left = systemGestures.getLeft(density, LayoutDirection.Ltr).toFloat(),
+                    top = systemGestures.getTop(density).toFloat(),
+                    right = systemGestures.getRight(density, LayoutDirection.Ltr).toFloat(),
+                    bottom = systemGestures.getBottom(density).toFloat(),
+                ),
+                left = place.topLeft.x,
+                top = place.topLeft.y,
+                width = w,
+                height = h,
+                windowWidth = windowInfo.containerSize.width.toFloat(),
+                windowHeight = windowInfo.containerSize.height.toFloat(),
+            )
+            if (GestureMath.inSystemGestureArea(start.x, start.y, w, h, strips)) {
+                // The outer tap detector also ignores touches reserved for system navigation.
+                down.consume()
+                return@awaitEachGesture
+            }
+            val edge = GestureMath.isEdgeSwipeStart(start.x, strips.left, edgeWidth, config)
+            val zone = GestureMath.zoneFor(start.x, w, config)
 
             val tracker = VelocityTracker()
-            tracker.addPosition(down.uptimeMillis, down.position)
-            var dx = 0f
-            var dy = 0f
-            // 0 = undecided, 1 = vertical (zone), 2 = horizontal edge swipe
-            var axis = 0
+            tracker.addPosition(down.uptimeMillis, start)
+            var kind = DragKind.UNDECIDED
+            var adjusting: GestureZone? = null
             var startLevel = 0f
-            val slop = viewConfiguration.touchSlop
-            while (true) {
-                val event = awaitPointerEvent()
-                if (event.changes.size > 1) {
-                    if (axis == 1 && zone != GestureZone.ZAP) cb.onAdjustEnd()
-                    return@awaitEachGesture
-                }
-                val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-                if (change.changedToUpIgnoreConsumed()) break
-                val delta = change.positionChange()
-                dx += delta.x
-                dy += delta.y
-                tracker.addPosition(change.uptimeMillis, change.position)
-                if (axis == 0) {
-                    if (abs(dy) > slop && abs(dy) > abs(dx)) {
-                        if (zone == null) return@awaitEachGesture
-                        axis = 1
-                        if (zone != GestureZone.ZAP) startLevel = cb.onAdjustStart(zone)
-                    } else if (abs(dx) > slop && abs(dx) > abs(dy)) {
-                        if (!edge || dx < 0f) return@awaitEachGesture
-                        axis = 2
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                    // Somebody else has this touch: a list or button on the picture, or the system (a cancelled touch, such
+                    // as a Back gesture, arrives as a finger that lifts with the change already consumed).
+                    if (change.isConsumed) return@awaitEachGesture
+                    val dx = change.position.x - start.x
+                    val dy = change.position.y - start.y
+                    tracker.addPosition(change.uptimeMillis, change.position)
+                    if (event.changes.size > 1) {
+                        change.consume()
+                        return@awaitEachGesture
                     }
-                }
-                if (axis != 0) {
-                    change.consume()
-                    if (axis == 1 && zone != null && zone != GestureZone.ZAP) {
-                        cb.onAdjust(zone, GestureMath.adjustLevel(startLevel, dy, h))
+                    if (kind == DragKind.UNDECIDED) {
+                        kind = GestureMath.classifyDrag(dx, dy, zone, edge, config, thresholds)
+                        if (kind == DragKind.VERTICAL && zone != null && zone != GestureZone.SWIPE) {
+                            adjusting = zone
+                            startLevel = cb.onAdjustStart(zone)
+                        }
                     }
-                    if (axis == 2 && dx > edgeOpen) {
-                        cb.onEdgeSwipe()
+                    // Consuming is what cancels a tap, including on a panel's scrim.
+                    if (kind != DragKind.UNDECIDED) change.consume()
+                    adjusting?.let { cb.onAdjust(it, GestureMath.adjustLevel(startLevel, dy, h)) }
+                    if (change.changedToUpIgnoreConsumed()) {
+                        if (kind == DragKind.EDGE_PANEL && GestureMath.opensEdgePanel(dx, dy, edgeOpen)) {
+                            cb.onEdgeSwipe()
+                        } else if (adjusting == null) {
+                            val v = tracker.calculateVelocity()
+                            GestureMath.finishedSwipe(kind, dx, dy, v.x, v.y, thresholds)
+                                ?.let { GestureMath.actionFor(it, config) }
+                                ?.let { cb.onSwipe(it) }
+                        }
                         return@awaitEachGesture
                     }
                 }
-            }
-            if (axis == 1 && zone != null) {
-                if (zone == GestureZone.ZAP) {
-                    val v = tracker.calculateVelocity()
-                    when (GestureMath.classifySwipe(dx, dy, v.y, distanceThreshold, velocityThreshold)) {
-                        ZapSwipe.NEXT -> cb.onZap(+1)
-                        ZapSwipe.PREVIOUS -> cb.onZap(-1)
-                        ZapSwipe.NONE -> Unit
-                    }
-                } else {
-                    cb.onAdjustEnd()
-                }
+            } finally {
+                // Also when the gestures are switched off under the finger (a panel or dialog opened).
+                if (adjusting != null) cb.onAdjustEnd()
             }
         }
     }
     // Drags are the inner modifier: they see events first in the main pass and consume them, which cancels taps.
-    return this.then(taps).then(drags)
+    return this
+        .onGloballyPositioned { place.topLeft = it.positionInWindow() }
+        .then(taps)
+        .then(drags)
 }

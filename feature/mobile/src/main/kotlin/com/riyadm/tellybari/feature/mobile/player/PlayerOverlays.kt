@@ -155,7 +155,12 @@ fun ChannelBannerOverlay(
                     .videoScrim(ScrimEdge.Bottom, c.scrimStrong)
                     .padding(start = Telly.spacing.lg, end = Telly.spacing.lg, top = Telly.spacing.xl, bottom = Telly.spacing.sm),
             ) {
-                Text(text = stringResource(UiR.string.hint_touch), style = Telly.type.bodyStrong, color = c.accentBright, maxLines = 3)
+                Text(
+                    text = stringResource(GestureTexts.hint(settings)),
+                    style = Telly.type.bodyStrong,
+                    color = c.accentBright,
+                    maxLines = 4,
+                )
             }
         }
         return
@@ -253,10 +258,10 @@ fun ChannelBannerOverlay(
             }
             if (banner.showHint) {
                 Text(
-                    text = stringResource(UiR.string.hint_touch),
+                    text = stringResource(GestureTexts.hint(settings)),
                     style = Telly.type.bodyStrong,
                     color = c.accentBright,
-                    maxLines = 3,
+                    maxLines = 4,
                 )
             }
         }

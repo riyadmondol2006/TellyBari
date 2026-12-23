@@ -40,8 +40,10 @@ import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.model.SidebarWidth
 import com.riyadm.tellybari.core.model.SortMode
 import com.riyadm.tellybari.core.model.StartupBehavior
+import com.riyadm.tellybari.core.model.SwipeAction
 import com.riyadm.tellybari.core.model.TextSize
 import com.riyadm.tellybari.core.model.ThemeMode
+import com.riyadm.tellybari.core.model.upDownSwipe
 import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.appGraph
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
@@ -63,6 +65,7 @@ import com.riyadm.tellybari.feature.mobile.common.latinString
 import com.riyadm.tellybari.feature.mobile.common.sheetListMaxHeight
 import com.riyadm.tellybari.feature.mobile.layout.EdgesDp
 import com.riyadm.tellybari.feature.mobile.live.aspectHint
+import com.riyadm.tellybari.feature.mobile.player.GestureTexts
 import com.riyadm.tellybari.feature.mobile.player.isPictureInPictureSupported
 import java.text.Collator
 import java.time.ZoneId
@@ -306,7 +309,7 @@ fun PlaybackSettings(s: SettingsContext) {
             summary = if (st.simpleMode) {
                 stringResource(UiR.string.included_in_simple_mode)
             } else {
-                stringResource(R.string.mobile_skip_failed_summary)
+                stringResource(GestureTexts.skipFailedSummary(st))
             },
             onChange = { v -> s.update { it.copy(skipFailedWhenZapping = v) } },
         )
@@ -538,11 +541,46 @@ fun GestureSettings(s: SettingsContext) {
             checked = st.gesturesEnabled,
             onChange = { v -> s.update { it.copy(gesturesEnabled = v) } },
         )
-        SwitchRow(
-            title = stringResource(UiR.string.settings_swipe_zap),
-            checked = st.swipeToZap,
+        ChoiceRow(
+            title = stringResource(R.string.mobile_swipe_up_down),
+            choices = listOf(
+                Choice(
+                    SwipeAction.CHANGE_CHANNEL,
+                    stringResource(R.string.mobile_swipe_change_channel),
+                    stringResource(R.string.mobile_swipe_up_down_change_hint),
+                ),
+                Choice(
+                    SwipeAction.LIST_AND_GUIDE,
+                    stringResource(R.string.mobile_swipe_list_guide),
+                    stringResource(R.string.mobile_swipe_list_guide_hint),
+                ),
+                Choice(
+                    SwipeAction.OFF,
+                    stringResource(R.string.mobile_swipe_nothing),
+                    stringResource(R.string.mobile_swipe_up_down_nothing_hint),
+                ),
+            ),
+            selected = st.upDownSwipe(),
+            onSelect = { v -> s.update { it.copy(swipeUpDown = v) } },
             enabled = st.gesturesEnabled,
-            onChange = { v -> s.update { it.copy(swipeToZap = v) } },
+        )
+        ChoiceRow(
+            title = stringResource(R.string.mobile_swipe_left_right),
+            choices = listOf(
+                Choice(
+                    SwipeAction.OFF,
+                    stringResource(R.string.mobile_swipe_nothing),
+                    stringResource(R.string.mobile_swipe_left_right_nothing_hint),
+                ),
+                Choice(
+                    SwipeAction.CHANGE_CHANNEL,
+                    stringResource(R.string.mobile_swipe_change_channel),
+                    stringResource(R.string.mobile_swipe_left_right_change_hint),
+                ),
+            ),
+            selected = st.swipeLeftRight,
+            onSelect = { v -> s.update { it.copy(swipeLeftRight = v) } },
+            enabled = st.gesturesEnabled,
         )
         SwitchRow(
             title = stringResource(UiR.string.settings_brightness_volume),
