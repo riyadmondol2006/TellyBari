@@ -37,7 +37,6 @@ class AccountSourceTest {
         var loginError: AddSourceError? = null
         var channels = listOf("One", "Two")
         var failure: AccountChannels.Failed? = null
-        var hash: String? = null
         var loads = 0
         var beforeAnswer: suspend () -> Unit = {}
 
@@ -54,7 +53,8 @@ class AccountSourceTest {
             failure?.let { return it }
             val assembler = PlaylistAssembler()
             channels.forEachIndexed { i, name -> assembler.add(M3uEntry(i, "stalker://$sourceId/$name", name, emptyMap())) }
-            return AccountChannels.Loaded(assembler.build(), contentSha256 = hash)
+            // Like the real clients: without a hash an account counts as not completely loaded, and is loaded once more.
+            return AccountChannels.Loaded(assembler.build(), contentSha256 = channels.toString())
         }
 
         override fun needsResolving(stream: StreamSource) = stream.url.startsWith("stalker:")

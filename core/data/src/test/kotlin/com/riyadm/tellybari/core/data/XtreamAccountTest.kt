@@ -14,12 +14,14 @@ import com.riyadm.tellybari.core.model.ChannelFilter
 import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.RefreshFailure
 import com.riyadm.tellybari.core.model.RefreshResult
+import com.riyadm.tellybari.core.model.RefreshState
 import com.riyadm.tellybari.core.model.SortMode
 import com.riyadm.tellybari.core.model.SourceAccount
 import com.riyadm.tellybari.core.model.SourceType
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -94,6 +96,9 @@ class XtreamAccountTest {
     private suspend fun add(): PlaylistSource {
         val added = env.playlists.addAccount(SourceAccount.Xtream("", env.url("/"), user, secret))
         awaitCondition { source().lastAttemptAt != null }
+        // Its refresh must be over: the next one would only join it, with the answers from before.
+        awaitCondition { env.playlists.refreshState.value is RefreshState.Done }
+        delay(50)
         return (added as AddSourceResult.Added).source
     }
 
