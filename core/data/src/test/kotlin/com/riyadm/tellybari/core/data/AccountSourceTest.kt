@@ -75,6 +75,8 @@ class AccountSourceTest {
         disableBuiltIn()
         val added = env.playlists.addAccount(account) as AddSourceResult.Added
         awaitCondition { source().lastAttemptAt != null }
+        // That refresh may still be finishing, and the next one would only join it: wait for its end.
+        env.playlists.refresh()
         return added.source
     }
 
