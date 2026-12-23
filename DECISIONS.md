@@ -417,16 +417,17 @@ a typing mistake is reported at the field it concerns and nothing is saved. Live
 - **Redirects.** Xtream servers may redirect to another host (providers spread load that way); the login is never added
   to the new address. A Stalker portal may only redirect within its own host, because the MAC address and token are
   headers of every request (another port of that host is fine: cookies are not kept apart by port either). https → http is
-  refused for both. For the *streams* of an account it is refused only when the new address repeats the login: many
-  servers hand an encrypted request over to a plain one with a ticket, and those channels should play.
+  refused for both. For the *streams* of an account (with everything a playlist of its server leads to) only unencrypted
+  requests that repeat the login are refused: many servers hand an encrypted request over to a plain one with a ticket,
+  and those channels should play.
 - **Logins stay on the device**, in the app's private database in plain text like the logins inside playlist links
   (Android backup is off). They are never logged or shown again: screens show the kind, the host and the user name or MAC
   address, and guide addresses show the host only. The app's own backup file contains them, or restoring on another
   device would be useless; both apps say so next to the export button.
 - **Nothing is sent for an account that is switched off**, not even for its guide or for a favorite of it. Switching off or
   deleting wins over a refresh that is running: whether the source is still wanted is checked in the transaction that
-  stores the result.
-- **Censored portal channels have an identity of their own** (`adult:<host>:<id>`). Otherwise they could become a second
+  stores the result. Every start and every retry of an account's stream asks first whether the account is still on.
+- **Censored portal channels have an identity of their own** (`adult:` and a hash of host and channel). Otherwise they could become a second
   stream of an ordinary channel with the same guide id or name, without the category the parental lock looks at. For the
   same reason an error in place of the category list fails the refresh instead of counting as "no categories".
 
@@ -443,6 +444,7 @@ Links to media files or .m3u8 on any host are not affected. Import rules have a 
 imported by an older version are imported once more in full, or an unchanged file would keep the old result.
 
 A stream that two sources list is one stored row. It goes with the source imported last, so after such a source is deleted
-or switched off the others are imported again in full (they forget their validators); a table of owners would be exact, but
-the case is rare and the lists are small.
+or switched off the others are imported again in full (they forget their validators). Once two sources have shared a stream
+this happens at every later deletion, needed or not; a table of owners would be exact, but the case is rare and an import
+takes seconds.
 

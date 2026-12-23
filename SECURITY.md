@@ -19,7 +19,7 @@ Playlists, guide data, logos and streams come from third parties and are treated
 - **Redirects / timeouts.** Bounded redirects; connect/read/first-frame timeouts everywhere; bounded retries.
 - **Logging.** No credentials or full stream URLs with query strings are logged; diagnostics redact them. Of every stream
   that is not from the built-in public list only the server is shown. Media3's own log goes through the same filter:
-  exceptions are logged by kind only, because a parser may quote a signed address.
+  exceptions are logged and shown by kind only, because libraries quote what a server sent, which may be a signed address.
 - **Provider accounts** (Xtream, Stalker). Answers are read as bounded streams (size, nesting, string and entry limits).
   Logins, tokens and MAC addresses are kept out of logs, error texts and `toString`; links made for one viewer are shown
   with their host only. Logins are stored in the app's private database without extra encryption, and the user's own

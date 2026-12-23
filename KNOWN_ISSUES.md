@@ -238,6 +238,11 @@ shown in the app (AGENTS.md rule 6).
   allows it, add the account with `http://` instead.
 - Some servers may only accept certain apps by their name (User-Agent); there is no setting for that.
 - Guides over 60 MB (400 MB unpacked) are not loaded; the channels still work.
+- A channel that is playing goes on when its account is switched off, until the channel is changed or the stream breaks.
+- One-time links: only the start of a plain stream is protected from being opened twice. A portal that hands out one-time
+  *playlists* (.m3u8), or answers "try again at once", is not catered for; none is known.
+- A list added with version 1.0.232 or older that consists of nothing but video-site pages keeps showing them (an import without a single
+  channel never replaces the old one). Delete the list.
 - Accounts limited to one connection may refuse the next channel for a moment after a quick change; the retry covers it.
 
 ## Phone / tablet interface (`:feature:mobile`)
