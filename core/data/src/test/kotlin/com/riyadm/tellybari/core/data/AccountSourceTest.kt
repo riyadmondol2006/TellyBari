@@ -1,6 +1,5 @@
 package com.riyadm.tellybari.core.data
 
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.riyadm.tellybari.core.data.account.AccountChannels
 import com.riyadm.tellybari.core.data.account.AccountLogin
 import com.riyadm.tellybari.core.data.account.AccountSourceClient
@@ -27,9 +26,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /** The part every account type shares: adding, importing, failing, removing and resolving. */
-@RunWith(AndroidJUnit4::class)
+@RunWith(RobolectricTestRunner::class)
 class AccountSourceTest {
     private class FakeClient : AccountSourceClient {
         override val type = SourceType.STALKER
