@@ -224,7 +224,13 @@ shown in the app (AGENTS.md rule 6).
   of server and what the app said, **never your login**.
 - **Live channels only**: no films, series, catch-up or recordings.
 - **A login cannot be edited.** If it changes, delete the account and add it again (favorites come back with the channels).
+- **Stalker portals have no program guide yet**: they send it in a format of their own, not XMLTV. A guide address that
+  has the same channel ids can be added separately. Xtream accounts load their guide.
 - Portals that insist on a serial number, device id or signature refuse the login: TellyBari does not make these up.
+- Adult channels that a portal leaves out of its full list are missing; those it marks as censored are in the "Adult"
+  category, so the parental lock can cover them.
+- Kodi's client sends a portal regular "still here" requests while a channel plays; TellyBari does not. If a portal stops
+  streams because of that, the player reconnects with a new link.
 - Some servers may only accept certain apps by their name (User-Agent); there is no setting for that.
 - Guides over 60 MB (400 MB unpacked) are not loaded; the channels still work.
 - Accounts limited to one connection may refuse the next channel for a moment after a quick change; the retry covers it.

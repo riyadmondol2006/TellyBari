@@ -14,6 +14,7 @@ val playback: PlaybackController = ExoPlaybackController(
     healthReporter = streamHealthReporter,  // from :core:data
     scope = appScope,                       // app lifetime, e.g. SupervisorJob() + Dispatchers.Main.immediate
     config = playbackConfigFrom(settings),  // map AppSettings -> PlaybackConfig; later: playback.updateConfig(...)
+    streamResolver = streamResolver,        // from :core:data; default: every stream is playable as stored
 )
 playback.setSessionActivity(pendingIntentForMainActivity)
 ```
@@ -90,6 +91,23 @@ Budgets: start retries per stream = `maxAutoRetries` (clamped 0..5). Reconnects 
 per stream are refilled only after 60 s of uninterrupted playback. Each open has a watchdog, each loader has at
 most 2 retries, so every path terminates (`RecoveryPolicyTest` walks the worst case).
 
+### Links that expire
+
+Some accounts (Stalker portals) store no playable address: `StreamResolver.needsResolving(stream)` is true for them, and
+the link must be asked for again on every open. All other streams go straight to the player inside the `play()` call, with
+no extra coroutine.
+
+For a stream that needs it, an attempt starts with `StreamResolver.resolve()`:
+
+- State is `Connecting` (`Buffering` on a reconnect). The player is stopped and emptied first, so the previous channel is
+  neither heard nor restarted by a media key.
+- The time it takes counts against the attempt's connect timeout; the first-frame watchdog gets what is left.
+- `play()`, `retry()` and `stop()` cancel it. An answer that arrives anyway is ignored (the attempt is no longer live).
+- Every start, retry, reconnect and HLS probe asks for a new link; a link is never used twice.
+- `StreamResolveException.kind` goes through the same rules as a failed open (table below): `TIMEOUT`, `SERVER_ERROR` and
+  `UNKNOWN` are tried again, `FORBIDDEN`, `NOT_FOUND` and `UNSUPPORTED` move to the next stream, `NO_NETWORK` stops.
+- Logs and diagnostics show only the host of a resolved link: even its last path segment may be the secret.
+
 ### Timeouts and delays
 
 | What | Value | Where |
@@ -145,7 +163,8 @@ per stable period; after that it is handled as a retryable SERVER_ERROR.
 - Type by URL (`StreamTypes.infer`): `.m3u8`/`.m3u` → HLS; `.mpd` → DASH; `.ts .mp4 .mkv .mp3 .aac .flv …` →
   progressive; `format=` / `output=` / `type=` / `ext=` hints (`output=m3u8`, `manifest(format=m3u8-aapl)`);
   otherwise UNKNOWN → progressive with container sniffing, and if no extractor recognises the bytes the same URL is
-  retried once as HLS. A successful probe is remembered in memory (LRU, 128 URLs) for later retries.
+  retried once as HLS. A successful probe is remembered in memory (LRU, 128 entries, by stored address and by what the
+  opened link looked like) for later retries.
 - HLS: chunkless preparation on. Live: Media3 target offset from the playlist; playback speed correction limited to
   0.98–1.02 (Media3 default 0.97–1.03).
 

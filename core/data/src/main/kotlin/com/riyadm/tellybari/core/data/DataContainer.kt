@@ -6,6 +6,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import com.riyadm.tellybari.core.data.account.AccountSourceClient
 import com.riyadm.tellybari.core.data.account.AccountStreamResolver
+import com.riyadm.tellybari.core.data.account.stalker.StalkerClient
 import com.riyadm.tellybari.core.data.account.xtream.XtreamClient
 import com.riyadm.tellybari.core.data.backup.DefaultBackupRepository
 import com.riyadm.tellybari.core.data.channels.DefaultChannelRepository
@@ -87,6 +88,7 @@ class DataContainer(context: Context, private val appScope: CoroutineScope) {
     private val accountClients: List<AccountSourceClient> by lazy {
         listOf(
             XtreamClient(downloader, clock),
+            StalkerClient(okHttpClient, dispatchers.io) { networkMonitor.isOnline.value },
         )
     }
 
