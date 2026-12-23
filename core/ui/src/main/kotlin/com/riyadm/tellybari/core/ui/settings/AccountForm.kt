@@ -42,12 +42,16 @@ class AccountFormState {
 
     companion object {
         const val MAX_ADDRESS = 2048
-        const val MAX_FIELD = 256
+        const val MAX_FIELD = 512
         const val MAX_NAME = 60
+
+        /** A server, a port and at most a folder and "c": a pasted link with more in it may contain the login. */
+        private fun isPlainAddress(address: String): Boolean =
+            address.none { it == '?' || it == '@' } && address.substringAfter("://").trimEnd('/').count { it == '/' } <= 2
 
         /** Everything but the password, also not one inside a pasted link: Android writes this to disk. */
         val Saver: Saver<AccountFormState, Any> = listSaver(
-            save = { listOf(it.address.takeUnless { a -> '?' in a || '@' in a }.orEmpty(), it.username, it.macAddress, it.name, it.portalLogin.toString()) },
+            save = { listOf(if (isPlainAddress(it.address)) it.address else "", it.username, it.macAddress, it.name, it.portalLogin.toString()) },
             restore = { saved ->
                 AccountFormState().apply {
                     address = saved[0]

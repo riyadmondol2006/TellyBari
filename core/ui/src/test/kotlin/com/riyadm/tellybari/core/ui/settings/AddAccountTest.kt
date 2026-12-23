@@ -151,12 +151,14 @@ class AddAccountTest {
     @Test
     fun aLoginInAPastedLinkIsNotSaved() {
         val scope = SaverScope { true }
-        for (link in listOf("http://tv.example/get.php?username=u&password=hunter2", "http://u:hunter2@tv.example")) {
+        for (link in listOf("http://tv.example/get.php?username=u&password=hunter2", "http://u:hunter2@tv.example", "http://tv.example/live/u/hunter2/1.ts")) {
             val form = AccountFormState().apply { address = link; password = "hunter2"; username = "u" }
             assertEquals(false, "hunter2" in with(AccountFormState.Saver) { scope.save(form) }.toString())
         }
         val plain = AccountFormState().apply { address = "tv.example:8080" }
         assertEquals(true, "tv.example:8080" in with(AccountFormState.Saver) { scope.save(plain) }.toString())
+        plain.address = "http://portal.example/stalker_portal/c/"
+        assertEquals(true, "stalker_portal" in with(AccountFormState.Saver) { scope.save(plain) }.toString())
     }
 
     @Test

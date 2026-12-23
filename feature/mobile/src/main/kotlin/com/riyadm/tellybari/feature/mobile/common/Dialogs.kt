@@ -123,8 +123,9 @@ fun TextInputDialog(
     secondKeyboardType: KeyboardType = KeyboardType.Uri,
     validateSecond: (String) -> String? = { null },
 ) {
-    var value by rememberSaveable { mutableStateOf(initial) }
-    var second by rememberSaveable { mutableStateOf("") }
+    // Links often have a login in them, and Android writes saved screen state to disk: those are kept in memory only.
+    var value by if (keyboardType == KeyboardType.Uri) remember { mutableStateOf(initial) } else rememberSaveable { mutableStateOf(initial) }
+    var second by if (secondKeyboardType == KeyboardType.Uri) remember { mutableStateOf("") } else rememberSaveable { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
     val submit = {
