@@ -60,7 +60,10 @@ data class EpgSourceEntity(
     @ColumnInfo(name = "last_success_at") val lastSuccessAt: Long? = null,
     @ColumnInfo(name = "last_attempt_at") val lastAttemptAt: Long? = null,
     @ColumnInfo(name = "last_error") val lastError: String? = null,
-)
+) {
+    /** The address of an account's guide has the login in it. */
+    override fun toString(): String = "EpgSourceEntity(id=$id, enabled=$enabled, fromPlaylist=$fromPlaylist)"
+}
 
 @Entity(
     tableName = "channels",

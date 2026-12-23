@@ -108,6 +108,10 @@ class DefaultEpgRepository(
         val results = ArrayList<RefreshResult>()
         val stats = ArrayList<EpgImportStats>()
         sources.forEachIndexed { index, source ->
+            if (!force && source.wasTooLarge(now)) {
+                results += RefreshResult.Failed(RefreshFailure.TOO_LARGE)
+                return@forEachIndexed
+            }
             _refreshState.value = RefreshState.Running(index.toFloat() / sources.size)
             val (result, stat) = importSource(source, targets, force)
             results += result
@@ -139,8 +143,10 @@ class DefaultEpgRepository(
         val matchedChannels = HashSet<Long>()
         // Programmes are kept in memory and written in one transaction only after the whole document parsed, so a
         // dropped connection or truncated file never leaves a half-updated guide. Only an unusually large guide
-        // (more than MAX_BUFFERED_PROGRAMMES matches) falls back to writing in batches while parsing.
+        // (more than MAX_BUFFERED_PROGRAMMES matches or MAX_BUFFERED_CHARS of text, which guides of provider accounts
+        // do reach) falls back to writing in batches while parsing.
         val batch = ArrayList<ProgramEntity>(config.batchSize)
+        var batchChars = 0L
         var streaming = false
         fun flush() {
             if (batch.isEmpty()) return
@@ -182,7 +188,8 @@ class DefaultEpgRepository(
                                 importedAt = runStartedAt,
                             )
                             stored++
-                            if (!streaming && batch.size >= MAX_BUFFERED_PROGRAMMES) streaming = true
+                            batchChars += p.title.length + (p.subtitle?.length ?: 0) + (p.description?.length ?: 0)
+                            if (batch.size >= MAX_BUFFERED_PROGRAMMES || batchChars >= MAX_BUFFERED_CHARS) streaming = true
                             if (streaming && batch.size >= config.batchSize) flush()
                         }
                     },
@@ -274,7 +281,7 @@ class DefaultEpgRepository(
     override suspend fun getProgram(programId: Long): Program? = db.programDao().get(programId)?.toModel()
 
     override fun observeSources(): Flow<List<EpgSource>> = db.sourceDao().observeEpg().map { list ->
-        list.map { EpgSource(it.id, it.url, it.enabled, it.fromPlaylist, it.lastSuccessAt) }
+        list.map { EpgSource(it.id, it.urlToShow(), it.enabled, it.fromPlaylist, it.lastSuccessAt) }
     }
 
     override suspend fun addSource(url: String): Result<EpgSource> {
@@ -308,11 +315,25 @@ class DefaultEpgRepository(
         if (!s.epgEnabled) return false
         val now = clock.nowMillis()
         val interval = s.epgRefreshHours * 3_600_000L
-        return db.sourceDao().epgSources().filter { it.enabled }.any { src ->
+        return db.sourceDao().epgSources().filter { it.enabled && !it.wasTooLarge(now) }.any { src ->
             val last = src.lastSuccessAt
             last == null || now - last >= interval || last > now
         }
     }
+
+    /**
+     * A guide over the limit is over it again an hour later: wait for the next regular refresh instead of downloading up
+     * to the limit at every start of the app. "Refresh now" (force) still tries.
+     */
+    private fun EpgSourceEntity.wasTooLarge(now: Long): Boolean {
+        val attempt = lastAttemptAt ?: return false
+        val interval = settings.settings.value.epgRefreshHours * 3_600_000L
+        // The periodic refresh may run a little early.
+        return lastError == RefreshFailure.TOO_LARGE.name && now - attempt in 0 until interval - RETRY_SLACK
+    }
+
+    /** Guides of accounts, and of playlists such accounts export, have the login in their query. */
+    private fun EpgSourceEntity.urlToShow(): String = if (fromPlaylist) UrlRules.withoutLogin(url) else url
 
     private fun ProgramEntity.toModel() = Program(
         id = id,
@@ -332,5 +353,9 @@ class DefaultEpgRepository(
 
         /** ~13k matched programmes today (a few MB); beyond this, write while parsing to bound memory. */
         const val MAX_BUFFERED_PROGRAMMES = 60_000
+
+        /** 16 MB at two bytes each; 60,000 long descriptions alone could fill the heap of a TV with 1 GB of memory. */
+        const val MAX_BUFFERED_CHARS = 8_000_000L
+        const val RETRY_SLACK = 1_800_000L
     }
 }
