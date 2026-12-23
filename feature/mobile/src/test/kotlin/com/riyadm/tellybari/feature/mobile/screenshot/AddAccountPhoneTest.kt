@@ -174,6 +174,21 @@ class AddAccountPhoneTest : ScreenshotHarness() {
         capture("add_account_refused_phone")
     }
 
+    /** The fields to correct are behind a switch the viewer left off: it is turned on. */
+    @Test
+    fun aPortalThatNeedsALogin_opensItsFields_andSaysSo() {
+        val graph = graph()
+        graph.onAddAccount = { AddSourceResult.Failed(AddSourceError.MISSING_LOGIN) }
+        launch(graph)
+        openForm("Stalker portal")
+        type("Portal address", "portal.example.org")
+        type("MAC address", "001A79000001")
+        clickRow("Add")
+        compose.onNode(hasText("This portal also needs a user name and a password", substring = true), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNode(hasText("Password") and hasSetTextAction()).assertExists()
+        assertEquals("001A79000001", field("MAC address"))
+    }
+
     @Test
     fun aRefusedLogin_phone_font20() {
         val graph = graph()

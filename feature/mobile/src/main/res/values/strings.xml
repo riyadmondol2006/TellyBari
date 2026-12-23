@@ -78,10 +78,10 @@
     <string name="mobile_swipe_change_channel">Change channel</string>
     <string name="mobile_swipe_list_guide">Channel list and guide</string>
     <string name="mobile_swipe_nothing">Nothing</string>
-    <string name="mobile_swipe_up_down_change_hint">Up is the next channel, down is the previous one.</string>
-    <string name="mobile_swipe_list_guide_hint">Up opens the channel list, down opens the program guide.</string>
+    <string name="mobile_swipe_up_down_change_hint">Swipe up for the next channel, down for the previous one.</string>
+    <string name="mobile_swipe_list_guide_hint">Swipe up for the channel list, down for the program guide.</string>
     <string name="mobile_swipe_up_down_nothing_hint">Swiping up or down does nothing.</string>
-    <string name="mobile_swipe_left_right_change_hint">Left is the next channel, right is the previous one, like turning a page. In full screen, a swipe from the left edge opens the channel list.</string>
+    <string name="mobile_swipe_left_right_change_hint">Swipe to the left for the next channel, to the right for the previous one, like turning a page. In full screen, a swipe from the left edge opens the channel list.</string>
     <string name="mobile_swipe_left_right_nothing_hint">Swiping left or right does nothing. In full screen, a swipe from the left edge opens the channel list.</string>
     <string name="mobile_brightness_volume_summary">Full screen only: swipe up or down at the left edge for brightness, at the right edge for volume.</string>
     <string name="mobile_gestures_note">Every gesture also has a button on screen.</string>

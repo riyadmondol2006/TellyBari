@@ -1,5 +1,7 @@
 package com.riyadm.tellybari.feature.tv.settings
 
+import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyCode
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -41,6 +46,7 @@ import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
 import com.riyadm.tellybari.core.ui.settings.SourceText
 import com.riyadm.tellybari.core.ui.settings.fieldOf
 import com.riyadm.tellybari.core.ui.settings.messageOf
+import com.riyadm.tellybari.core.ui.settings.openFieldsFor
 import com.riyadm.tellybari.feature.tv.components.TvDialog
 import com.riyadm.tellybari.feature.tv.components.TvDialogButtons
 import com.riyadm.tellybari.feature.tv.components.TvErrorText
@@ -143,9 +149,14 @@ internal fun AccountFormDialog(
     onCancel: () -> Unit,
 ) {
     val title = stringResource(if (type == SourceType.STALKER) R.string.add_account_title_stalker else R.string.add_account_title_xtream)
+    // The viewer stopped waiting: back to Add, where they were, not to the first field.
+    var stopped by remember { mutableStateOf(false) }
     // Added: the dialog is about to close; do not flash the form.
     if (state == AddAccountState.Checking || state == AddAccountState.Added) {
-        CheckingDialog(title, onStopWaiting)
+        CheckingDialog(title) {
+            stopped = true
+            onStopWaiting()
+        }
         return
     }
     val address = remember { FocusRequester() }
@@ -165,11 +176,18 @@ internal fun AccountFormDialog(
         AccountField.PASSWORD -> password
         null -> add
     }
-    val initialFocus = remember { if (error == null) address else errorFocus }
+    val initialFocus = remember {
+        when {
+            error != null -> errorFocus
+            stopped -> add
+            else -> address
+        }
+    }
     // Counts presses of Add: pressing it again with the same mistake leads back to the field again.
     var attempts by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempts, error) {
         if (error == null) return@LaunchedEffect
+        form.openFieldsFor(error, type)
         repeat(FOCUS_ATTEMPTS) {
             awaitFrame()
             if (errorFocus.tryRequestFocus()) return@LaunchedEffect
@@ -254,6 +272,7 @@ internal fun AccountFormDialog(
             primaryLabel = stringResource(R.string.action_add),
             onPrimary = {
                 attempts++
+                stopped = false
                 onAdd()
             },
             secondaryLabel = stringResource(R.string.action_cancel),
@@ -271,13 +290,30 @@ private fun SwitchItem(label: String, on: Boolean, onChange: (Boolean) -> Unit) 
 @Composable
 private fun CheckingDialog(title: String, onStop: () -> Unit) {
     val cancel = remember { FocusRequester() }
-    TvDialog(title = title, onDismiss = onStop, initialFocus = cancel, maxWidth = FORM_WIDTH) {
+    val openedAt = remember { SystemClock.uptimeMillis() }
+    TvDialog(
+        title = title,
+        onDismiss = onStop,
+        initialFocus = cancel,
+        maxWidth = FORM_WIDTH,
+        modifier = Modifier.onPreviewKeyEvent { e -> CheckingKeyGuard.ignores(e.key.nativeKeyCode, e.nativeKeyEvent.eventTime, openedAt) },
+    ) {
         Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
             TellyLoadingIndicator(label = stringResource(R.string.add_account_checking))
         }
         Text(stringResource(R.string.add_account_checking_detail), style = Telly.type.body, color = Telly.colors.textSecondary)
         TvDialogButtons(primaryLabel = stringResource(R.string.action_cancel), onPrimary = onStop, primaryFocus = cancel)
     }
+}
+
+/** A second OK right after the one on Add (many people press twice) must not hit Cancel, which has just taken its place. */
+internal object CheckingKeyGuard {
+    const val GUARD_MS = 700L
+
+    fun ignores(keyCode: Int, eventTime: Long, openedAt: Long): Boolean =
+        keyCode in OK_KEYS && eventTime - openedAt in 0 until GUARD_MS
+
+    private val OK_KEYS = setOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_BUTTON_A)
 }
 
 private val FORM_WIDTH = 720.dp

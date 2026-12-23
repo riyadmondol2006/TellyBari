@@ -155,7 +155,7 @@
 
     <string name="settings_playlists">অতিরিক্ত চ্যানেল তালিকা</string>
     <string name="settings_playlist_builtin">IPTV-org (অন্তর্নির্মিত)</string>
-    <string name="settings_add_playlist">চ্যানেল তালিকা যোগ করুন</string>
+    <string name="settings_add_playlist">প্লেলিস্ট লিংক যোগ করুন</string>
     <string name="settings_playlist_name">নাম (ঐচ্ছিক)</string>
     <string name="settings_playlist_url">ওয়েব ঠিকানা (http বা https)</string>
     <string name="settings_invalid_url">http:// বা https:// দিয়ে শুরু হওয়া একটি ঠিকানা দিন</string>

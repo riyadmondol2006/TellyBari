@@ -45,10 +45,10 @@ class GestureSettingsTest : ScreenshotHarness() {
     fun upDown_offersThreeChoices_andStoresOnlyTheNewSetting() {
         open()
         clickRow("Swipe up or down")
-        compose.onAllNodes(hasText("Up is the next channel, down is the previous one.")).assertCountEquals(1)
+        compose.onAllNodes(hasText("Swipe up for the next channel, down for the previous one.")).assertCountEquals(1)
         compose.onAllNodes(hasText("Swiping up or down does nothing.")).assertCountEquals(1)
         captureScreen("swipe_up_down_choice_phone")
-        click("Up opens the channel list, down opens the program guide.")
+        click("Swipe up for the channel list, down for the program guide.")
         assertEquals(SwipeAction.LIST_AND_GUIDE, stored().swipeUpDown)
         assertRow("Swipe up or down", "Channel list and guide")
         clickRow("Swipe up or down")
@@ -76,7 +76,7 @@ class GestureSettingsTest : ScreenshotHarness() {
         open(Deterministic.copy(swipeToZap = false))
         assertRow("Swipe up or down", "Nothing")
         clickRow("Swipe up or down")
-        click("Up is the next channel, down is the previous one.")
+        click("Swipe up for the next channel, down for the previous one.")
         assertEquals(SwipeAction.CHANGE_CHANNEL, stored().swipeUpDown)
         assertFalse(stored().swipeToZap)
         assertRow("Swipe up or down", "Change channel")
@@ -90,7 +90,7 @@ class GestureSettingsTest : ScreenshotHarness() {
     }
 
     private companion object {
-        const val LEFT_RIGHT_CHANGE = "Left is the next channel, right is the previous one, like turning a page. " +
+        const val LEFT_RIGHT_CHANGE = "Swipe to the left for the next channel, to the right for the previous one, like turning a page. " +
             "In full screen, a swipe from the left edge opens the channel list."
     }
 }

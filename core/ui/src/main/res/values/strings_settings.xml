@@ -171,7 +171,7 @@
     <string name="settings_playlist_builtin">IPTV-org (built in)</string>
     <!-- Opens the choice between a playlist link, an Xtream account and a Stalker portal. -->
     <string name="settings_add_source">Add channel list or account</string>
-    <string name="settings_add_playlist">Add channel list</string>
+    <string name="settings_add_playlist">Add playlist link</string>
     <string name="settings_playlist_name">Name (optional)</string>
     <string name="settings_playlist_url">Web address (http or https)</string>
     <string name="settings_invalid_url">Enter a web address starting with http:// or https://</string>
@@ -205,13 +205,14 @@
     <!-- Why it was not added, and what to correct -->
     <string name="add_account_error_address">This address cannot be right. Check it for typing mistakes and spaces.</string>
     <string name="add_account_error_missing_login">Type both the user name and the password.</string>
+    <string name="add_account_error_portal_needs_login">This portal also needs a user name and a password. Type both.</string>
     <string name="add_account_error_mac">A MAC address has 12 characters: numbers and the letters A to F, in six pairs. Check it for typing mistakes.</string>
     <string name="add_account_error_already_added">This account is already in your list.</string>
     <string name="add_account_error_login_rejected">The server refused this login. Check the user name and password. Capital and small letters matter.</string>
     <string name="add_account_error_mac_rejected">The portal refused this MAC address. Check it, or ask your provider whether it is registered.</string>
     <string name="add_account_error_portal_login_rejected">The portal refused this login. Check the MAC address, the user name and the password.</string>
-    <string name="add_account_error_not_xtream">There is no Xtream server at this address. Check the address, or go back and choose another kind.</string>
-    <string name="add_account_error_not_stalker">There is no Stalker portal at this address. Check the address, or go back and choose another kind.</string>
+    <string name="add_account_error_not_xtream">There is no Xtream server at this address. Check the address, or ask your provider what kind of account you have.</string>
+    <string name="add_account_error_not_stalker">There is no Stalker portal at this address. Check the address, or ask your provider what kind of account you have.</string>
     <string name="add_account_error_no_network">No internet connection. Check the connection, then try again.</string>
     <string name="add_account_error_unreachable">The server does not answer. Check the address, or try again later.</string>
     <!-- Under a source in the list: why its last update failed -->
@@ -221,7 +222,7 @@
     <string name="source_error_no_network">No internet connection at the last update.</string>
     <string name="source_error_unreachable">The server did not answer at the last update.</string>
     <string name="source_error_too_large">This channel list is too large to load.</string>
-    <string name="source_error_no_channels">The server sent no channels that can be played.</string>
+    <string name="source_error_no_channels">The last update brought no usable channel list, so nothing was changed.</string>
     <string name="confirm_delete_account">Delete this account from TellyBari? Its channels disappear from your list. Your account with the provider stays as it is.</string>
     <string name="settings_diagnostics_overlay">Show playback details on screen</string>
     <string name="settings_background_validation">Check channels in the background</string>

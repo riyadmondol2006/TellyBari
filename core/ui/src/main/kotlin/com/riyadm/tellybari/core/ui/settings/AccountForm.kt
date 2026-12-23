@@ -61,6 +61,14 @@ class AccountFormState {
     }
 }
 
+/**
+ * A portal that turned out to need a user name and password: shows those two fields, which are otherwise behind a switch.
+ * Without them there would be nowhere to correct the mistake.
+ */
+fun AccountFormState.openFieldsFor(error: AddSourceError, type: SourceType) {
+    if (type == SourceType.STALKER && error == AddSourceError.MISSING_LOGIN) portalLogin = true
+}
+
 /** The field an error is about: the form shows the error there and takes the viewer back to it. */
 enum class AccountField { ADDRESS, USERNAME, PASSWORD, MAC }
 
@@ -83,7 +91,8 @@ fun AccountFormState.messageOf(error: AddSourceError, type: SourceType): Int {
     val portal = type == SourceType.STALKER
     return when (error) {
         AddSourceError.INVALID_ADDRESS -> R.string.add_account_error_address
-        AddSourceError.MISSING_LOGIN -> R.string.add_account_error_missing_login
+        AddSourceError.MISSING_LOGIN ->
+            if (portal && username.isBlank() && password.isBlank()) R.string.add_account_error_portal_needs_login else R.string.add_account_error_missing_login
         AddSourceError.INVALID_MAC -> R.string.add_account_error_mac
         AddSourceError.ALREADY_ADDED -> R.string.add_account_error_already_added
         AddSourceError.LOGIN_REJECTED -> when {

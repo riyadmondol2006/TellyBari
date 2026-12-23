@@ -1,5 +1,6 @@
 package com.riyadm.tellybari.feature.tv.settings
 
+import android.view.KeyEvent
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.ui.input.key.Key
@@ -30,6 +31,7 @@ import com.riyadm.tellybari.core.model.SettingsRepository
 import com.riyadm.tellybari.core.model.SourceAccount
 import com.riyadm.tellybari.core.model.TextSize
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.feature.tv.components.TvKeyboard
 import com.riyadm.tellybari.feature.tv.components.TvToastState
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
@@ -258,16 +260,50 @@ class AddSourceDialogTest {
         up()
         assertFocused("Cancel")
         ok()
-        assertFocused("Server address")
+        // Back where the viewer was, not at the top of the form.
+        assertFocused("Add")
         compose.onNode(hasContentDescription("Server address: tv.example.net:8080")).assertExists()
 
-        down(5)
         ok()
         assertFocused("Cancel")
         pressBack()
-        assertFocused("Server address")
+        assertFocused("Add")
         assertFalse(closed)
         assertEquals(2, playlists.accounts.size)
+    }
+
+    /** The fields to correct are behind a switch the viewer left off: it is turned on, or there would be no way to go on. */
+    @Test
+    fun aPortalThatNeedsALogin_opensItsFields_andSaysSo() {
+        open()
+        down(2)
+        ok()
+        type("portal.example.org")
+        type("001A79000001")
+        assertFocused("Name (optional)")
+        playlists.answer = { AddSourceResult.Failed(AddSourceError.MISSING_LOGIN) }
+        down()
+        ok()
+        assertFocused("User name")
+        compose.onNode(hasText("This portal also needs a user name and a password", substring = true)).assertIsDisplayed()
+        down()
+        assertFocused("Password")
+    }
+
+    @Test
+    fun aSecondOkRightAfterAdd_doesNotCancel() {
+        val opened = 10_000L
+        assertTrue(CheckingKeyGuard.ignores(KeyEvent.KEYCODE_DPAD_CENTER, opened + 200, opened))
+        assertTrue(CheckingKeyGuard.ignores(KeyEvent.KEYCODE_ENTER, opened + 699, opened))
+        assertFalse(CheckingKeyGuard.ignores(KeyEvent.KEYCODE_DPAD_CENTER, opened + 700, opened))
+        assertFalse("Back always works", CheckingKeyGuard.ignores(KeyEvent.KEYCODE_BACK, opened + 200, opened))
+    }
+
+    @Test
+    fun aFloatingKeyboard_stillGetsItsRoom() {
+        assertEquals(0, TvKeyboard.heightPx(visible = false, insetPx = 0, windowPx = 1080))
+        assertEquals("says 0 although it is on screen", 496, TvKeyboard.heightPx(visible = true, insetPx = 0, windowPx = 1080))
+        assertEquals("taller than usual", 700, TvKeyboard.heightPx(visible = true, insetPx = 700, windowPx = 1080))
     }
 
     @Test

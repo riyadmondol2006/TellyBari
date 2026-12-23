@@ -57,6 +57,7 @@ import com.riyadm.tellybari.core.ui.settings.AddAccountState
 import com.riyadm.tellybari.core.ui.settings.SourceText
 import com.riyadm.tellybari.core.ui.settings.fieldOf
 import com.riyadm.tellybari.core.ui.settings.messageOf
+import com.riyadm.tellybari.core.ui.settings.openFieldsFor
 import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import com.riyadm.tellybari.feature.mobile.common.TellySheet
@@ -116,6 +117,8 @@ fun AddAccountPage(
     var attempts by remember { mutableIntStateOf(0) }
     LaunchedEffect(attempts, error) {
         if (error == null) return@LaunchedEffect
+        form.openFieldsFor(error, type)
+        withFrameNanos { }
         withFrameNanos { }
         errorPlace.bringIntoView()
     }

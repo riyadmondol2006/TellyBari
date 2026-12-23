@@ -5,6 +5,7 @@ import com.riyadm.tellybari.core.model.AddSourceResult
 import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.SourceAccount
 import com.riyadm.tellybari.core.model.SourceType
+import com.riyadm.tellybari.core.ui.R
 import com.riyadm.tellybari.core.ui.fakes.FakeBackup
 import com.riyadm.tellybari.core.ui.fakes.FakeChannels
 import com.riyadm.tellybari.core.ui.fakes.FakeEpg
@@ -131,6 +132,19 @@ class AddAccountTest {
         assertEquals(AccountField.USERNAME, form.fieldOf(AddSourceError.MISSING_LOGIN, SourceType.XTREAM))
         form.username = "viewer7"
         assertEquals(AccountField.PASSWORD, form.fieldOf(AddSourceError.MISSING_LOGIN, SourceType.XTREAM))
+    }
+
+    @Test
+    fun aPortalThatNeedsALogin_showsTheFieldsForIt() {
+        val form = AccountFormState()
+        form.openFieldsFor(AddSourceError.SERVER_UNREACHABLE, SourceType.STALKER)
+        form.openFieldsFor(AddSourceError.MISSING_LOGIN, SourceType.XTREAM)
+        assertEquals(false, form.portalLogin)
+        form.openFieldsFor(AddSourceError.MISSING_LOGIN, SourceType.STALKER)
+        assertEquals(true, form.portalLogin)
+        assertEquals(R.string.add_account_error_portal_needs_login, form.messageOf(AddSourceError.MISSING_LOGIN, SourceType.STALKER))
+        form.username = "viewer7"
+        assertEquals(R.string.add_account_error_missing_login, form.messageOf(AddSourceError.MISSING_LOGIN, SourceType.STALKER))
     }
 
     @Test
