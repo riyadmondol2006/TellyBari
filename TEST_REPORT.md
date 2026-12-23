@@ -223,6 +223,8 @@ used**, so this shows that the app does what the protocols say, not that it work
 | A channel the portal marks as censored, with the same guide id as an ordinary one | **Found here**: merged, category lost. Fixed; covered by a unit test only |
 | Deleting an account | Pass: login, streams and guide address gone from the database, favorites untouched |
 | App log of the whole session | No password, user name, MAC address, token or link in it; no crash |
+| Fast typing into a TV field | **Found here**: characters lost or repeated (`10.0.2.2:8765` arrived as `1010.0.2.2:8`), also in 1.0.232. Fixed: 9 of 9 attempts right (fast, slow, keyboard hidden); a test that types faster than frames fails on the old code and passes now. Once, text sent while the keyboard was still opening got one extra first character; not seen again in 9 attempts |
+| Release build (R8, signed with a local key), fresh install | Pass: 11,330 channels, first channel plays, both accounts added, one channel of each played (first frame 0.9 s after tuning), no crash, no login in the log |
 
 Not checked on a device: the phone screens and the new swipes, exporting and restoring a backup with accounts (unit tests
 only), any real provider, a physical TV.
