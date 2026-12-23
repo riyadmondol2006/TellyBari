@@ -393,3 +393,12 @@ looked selected while Exit had focus — a risk of leaving the app by mistake. O
 like any other button (quiet fill, plain text) and takes the accent fill only while focused, in every contrast mode.
 Touch screens have no focus, so phone primary buttons stay filled.
 
+### D49 — Swipes on the phone's picture are the viewer's choice (2026-12-23, issue #1)
+*Settings › Touch gestures* has two choices: **Swipe up or down** (change channel, channel list and guide, or nothing)
+and **Swipe left or right** (nothing, or change channel: left = next, right = previous, like turning a page). Defaults
+are unchanged, so nobody's phone behaves differently after the update. The older on/off setting (`swipeToZap`) is only
+read until the viewer chooses (`AppSettings.upDownSwipe()`), so "off" stays off. Left and right are the ones on the
+screen and are not mirrored for right-to-left languages. The left-edge swipe in full screen keeps opening the channel
+panel, Android's own Back and Home gestures always win, and a plain tap near the screen edge still shows the controls.
+TalkBack, which cannot swipe on the picture, gets the same four actions in its actions menu.
+

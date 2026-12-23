@@ -50,8 +50,8 @@ phones, tablets, Android TV and Google TV.
 - **M3U / M3U8 playlists and XMLTV** — add your own IPTV playlist and guide URLs (http/https).
 - **Reliable streaming** with AndroidX Media3 / ExoPlayer: HLS, DASH, MPEG-TS and progressive streams, automatic retry
   and alternative streams, clear messages instead of error codes.
-- **Phone & tablet** — portrait player with channel list, full screen, swipe up/down to change channel,
-  picture-in-picture.
+- **Phone & tablet** — portrait player with channel list, full screen, picture-in-picture, and swipes you choose:
+  up/down or left/right to change channel, or up/down for the channel list and TV guide.
 - **Parental PIN, sleep timer, backup & restore, hidden/blocked channels, custom channel numbers.**
 - **Automatic in-app updates** — TellyBari tells you when a new version is out and installs it from inside the app.
 - **Private by design** — no ads, no analytics, no tracking, no account, no TellyBari server.

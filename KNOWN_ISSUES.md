@@ -265,6 +265,8 @@ shown in the app (AGENTS.md rule 6).
   https:// (the address rule is unit-tested) and the Agenda channel picker: not exercised on a device or in screenshots.
 - TalkBack (labels/semantics were checked with `uiautomator dump` only).
 - The volume edge gesture (brightness was tested).
+- The left/right swipe and "Channel list and guide" (D49): unit and Robolectric tests only. Their interplay with
+  Android's own Back gesture, picture-in-picture and TalkBack was not tried on a device.
 - Writing and restoring an actual backup file (both file pickers were opened and cancelled).
 - Tablets and foldables (Robolectric screenshots only), multi-window, Android 8–11 (the `onUserLeaveHint`
   picture-in-picture path), hardware keyboard / D-pad on phones.
