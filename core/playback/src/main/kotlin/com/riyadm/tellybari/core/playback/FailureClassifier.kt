@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.hls.playlist.HlsPlaylistTracker
 import androidx.media3.exoplayer.source.BehindLiveWindowException
 import androidx.media3.exoplayer.source.UnrecognizedInputFormatException
 import com.riyadm.tellybari.core.model.FailureKind
+import com.riyadm.tellybari.core.model.StreamResolveException
 import java.io.IOException
 import java.net.ConnectException
 import java.net.NoRouteToHostException
@@ -175,6 +176,15 @@ internal object FailureClassifier {
             // Other 4xx (400 bad token, 405 …) do not fix themselves on retry.
             else -> Classification(FailureKind.SERVER_ERROR, retryable = false, detail)
         }
+    }
+
+    /** The account's server gave no link to play. */
+    fun unresolved(error: StreamResolveException): Classification {
+        val retryable = when (error.kind) {
+            FailureKind.TIMEOUT, FailureKind.SERVER_ERROR, FailureKind.DECODER, FailureKind.UNKNOWN -> true
+            FailureKind.NO_NETWORK, FailureKind.NOT_FOUND, FailureKind.FORBIDDEN, FailureKind.UNSUPPORTED -> false
+        }
+        return Classification(error.kind, retryable, UrlRedactor.redactText(error.detail).take(MAX_DETAIL))
     }
 
     /** No first frame / audio within the connect timeout. */

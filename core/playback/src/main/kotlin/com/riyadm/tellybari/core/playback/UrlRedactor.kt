@@ -27,6 +27,12 @@ internal object UrlRedactor {
         return "$scheme://$host$path"
     }
 
+    /** Scheme and host only, for links made for one viewer: there even the last path segment can be the secret. */
+    fun redactToHost(url: String): String {
+        val match = URL.find(url.trim()) ?: return "<unparsed url>"
+        return "${match.groupValues[1].lowercase()}://${match.groupValues[2]}/…"
+    }
+
     /** Redacts every URL embedded in free text (exception messages, log lines). */
     fun redactText(text: String): String = URL_IN_TEXT.replace(text) { redact(it.value) }
 

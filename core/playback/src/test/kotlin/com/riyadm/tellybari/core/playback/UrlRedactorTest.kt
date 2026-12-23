@@ -42,6 +42,12 @@ class UrlRedactorTest {
     }
 
     @Test
+    fun `links made for one viewer keep only their host`() {
+        assertEquals("http://cdn.example:8080/…", UrlRedactor.redactToHost("http://u:p@cdn.example:8080/live/s3cret.m3u8?t=1"))
+        assertEquals("http://cdn.example/…", UrlRedactor.redactText(UrlRedactor.redactToHost("http://cdn.example/s3cret")))
+    }
+
+    @Test
     fun `blank and unparseable input`() {
         assertEquals("", UrlRedactor.redact(null))
         assertEquals("", UrlRedactor.redact("  "))

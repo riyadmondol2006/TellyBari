@@ -14,13 +14,21 @@ import com.riyadm.tellybari.core.model.BufferProfile
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.FailureKind
 import com.riyadm.tellybari.core.model.StreamHealthReporter
+import com.riyadm.tellybari.core.model.StreamResolveException
+import com.riyadm.tellybari.core.model.StreamResolver
 import com.riyadm.tellybari.core.model.StreamSource
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -32,6 +40,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -68,6 +77,7 @@ class ExoPlaybackControllerTest {
     private lateinit var scope: CoroutineScope
     private var controller: ExoPlaybackController? = null
     private val states: MutableList<PlaybackState> = mutableListOf()
+    private val portal = FakeResolver()
 
     @Before
     fun setUp() {
@@ -401,6 +411,218 @@ class ExoPlaybackControllerTest {
         assertEquals(FailureKind.UNSUPPORTED, (c.state.value as PlaybackState.Failed).kind)
     }
 
+    // --- Streams whose link has to be asked for ------------------------------------------------------------------
+
+    @Test
+    fun `a link is asked for before the player opens the stream and is never shown in full`() {
+        val c = newController()
+        val link = CompletableDeferred<String>()
+        portal.link = { link.await() }
+        c.play(request(channel(1), portalStream(11)))
+        settle()
+        assertEquals(PlaybackState.Connecting(channel(1), 0, 1, 1), c.state.value)
+        assertEquals("stalker://9/11", c.diagnostics.value.streamUrl)
+
+        link.complete(url("/ok/hls/index.m3u8?token=s3cret"))
+        runUntil { c.state.value is PlaybackState.Playing }
+        settle()
+        assertEquals(listOf(11L), portal.asked)
+        assertEquals(listOf("success:11"), reporter.events)
+        assertEquals("http://${server.hostName}:${server.port}/…", c.diagnostics.value.streamUrl)
+        assertTrue(c.diagnostics.value.log.none { it.contains("s3cret") || it.contains("index.m3u8") || it.contains("cmd") })
+    }
+
+    @Test
+    fun `playable streams are never sent to the resolver`() {
+        val c = newController()
+        c.play(request(channel(1), stream(1, "/ok/hls/index.m3u8")))
+        // Opened within the call, as ever.
+        assertTrue(c.player.currentMediaItem!!.localConfiguration!!.uri.toString().endsWith("/ok/hls/index.m3u8"))
+        runUntil { c.state.value is PlaybackState.Playing }
+        assertEquals(emptyList<Long>(), portal.asked)
+    }
+
+    @Test
+    fun `every retry and every reconnect asks for a new link`() {
+        val c = newController(PlaybackConfig(maxAutoRetries = 1))
+        portal.link = { if (portal.asked.size == 1) url("/status/503/live.ts") else url("/ok/ts/stream.ts?n=${portal.asked.size}") }
+        c.play(request(channel(1), portalStream(21)))
+        runUntil { (c.state.value as? PlaybackState.Connecting)?.attempt == 2 }
+        advance(Duration.ofMillis(600))
+        assertEquals(2, portal.asked.size)
+        // The fixture ends after 2 s, for live TV a dropped feed.
+        runUntil { c.state.value is PlaybackState.Buffering }
+        advance(Duration.ofMillis(1_100))
+        runUntil { portal.asked.size == 3 && c.state.value is PlaybackState.Playing }
+        assertTrue(requestLog(), synchronized(requests) { requests.any { it.url.queryParameter("n") == "3" } })
+    }
+
+    @Test
+    fun `asking for the link is part of the connect timeout`() {
+        val c = newController(PlaybackConfig(connectTimeoutSeconds = 30, maxAutoRetries = 0))
+        portal.link = {
+            delay(20_000)
+            url("/silent/index.m3u8")
+        }
+        c.play(request(channel(1), portalStream(5)))
+        advance(Duration.ofSeconds(21))
+        runUntil { count("/silent/index.m3u8") == 1 }
+        advance(Duration.ofSeconds(8))
+        assertTrue(c.state.value is PlaybackState.Connecting)
+        advance(Duration.ofSeconds(2))
+        assertEquals(FailureKind.TIMEOUT, (c.state.value as PlaybackState.Failed).kind)
+        settle()
+        assertEquals(listOf("failure:5:TIMEOUT"), reporter.events)
+    }
+
+    @Test
+    fun `a server that never gives a link times out and the next stream plays`() {
+        val c = newController(PlaybackConfig(connectTimeoutSeconds = 10, maxAutoRetries = 0))
+        portal.link = { awaitCancellation() }
+        c.play(request(channel(1), portalStream(5), stream(6, "/ok/hls/index.m3u8")))
+        advance(Duration.ofSeconds(9))
+        assertEquals(0, (c.state.value as PlaybackState.Connecting).streamIndex)
+        advance(Duration.ofSeconds(2))
+        runUntil { c.state.value is PlaybackState.Playing }
+        settle()
+        assertEquals(listOf("failure:5:TIMEOUT", "success:6"), reporter.events)
+    }
+
+    @Test
+    fun `a link that arrives after zapping on never starts the old channel`() {
+        val c = newController()
+        recordStates(c)
+        val late = CompletableDeferred<String>()
+        portal.link = {
+            // Even a resolver that does not notice being cancelled.
+            if (portal.asked.size == 1) withContext(NonCancellable) { late.await() } else url("/ok/hls/index.m3u8")
+        }
+        c.play(request(channel(1), portalStream(101)))
+        settle()
+        c.play(request(channel(2), portalStream(102)))
+        late.complete(url("/ok/ts/stream.ts"))
+        runUntil { c.state.value is PlaybackState.Playing }
+        pumpRealTime(200)
+        assertEquals(2L, c.state.value.channel?.id)
+        assertEquals(0, count("/ok/ts/stream.ts"))
+        assertEquals(listOf("success:102"), reporter.events)
+        assertTrue(states.filterIsInstance<PlaybackState.Playing>().all { it.channel.id == 2L })
+    }
+
+    @Test
+    fun `stop while waiting for a link stays stopped`() {
+        val c = newController()
+        val late = CompletableDeferred<String>()
+        portal.link = { withContext(NonCancellable) { late.await() } }
+        c.play(request(channel(1), portalStream(1)))
+        settle()
+        c.stop()
+        late.complete(url("/ok/hls/index.m3u8"))
+        pumpRealTime(200)
+        advance(Duration.ofSeconds(30))
+        assertEquals(PlaybackState.Idle, c.state.value)
+        assertEquals(0, count("/ok/hls/index.m3u8"))
+        assertEquals(emptyList<String>(), reporter.events)
+    }
+
+    @Test
+    fun `the previous channel is gone from the player while the next one waits for its link`() {
+        val c = newController()
+        c.play(request(channel(1), stream(1, "/ok/hls/index.m3u8")))
+        runUntil { c.state.value is PlaybackState.Playing }
+        portal.link = { awaitCancellation() }
+        c.play(request(channel(2), portalStream(2)))
+        settle()
+        assertNull(c.player.currentMediaItem)
+        c.mediaSessionPlayer.play()
+        c.mediaSessionPlayer.prepare()
+        settle()
+        assertEquals(PlaybackState.Connecting(channel(2), 0, 1, 1), c.state.value)
+        assertEquals(Player.STATE_IDLE, c.player.playbackState)
+    }
+
+    @Test
+    fun `pausing while waiting for a link is respected and does not run into the timeout`() {
+        val c = newController(PlaybackConfig(connectTimeoutSeconds = 10, maxAutoRetries = 0))
+        val link = CompletableDeferred<String>()
+        portal.link = { link.await() }
+        c.play(request(channel(1), portalStream(1)))
+        settle()
+        c.pause()
+        link.complete(url("/ok/hls/index.m3u8"))
+        settle()
+        assertFalse(c.player.playWhenReady)
+        advance(Duration.ofSeconds(60))
+        assertTrue(c.state.value.toString(), c.state.value !is PlaybackState.Failed)
+        c.resume()
+        runUntil { c.state.value is PlaybackState.Playing }
+    }
+
+    @Test
+    fun `a refused link moves on, a server error is tried again, no network stops`() {
+        val c = newController(PlaybackConfig(maxAutoRetries = 1))
+        portal.link = { throw StreamResolveException(FailureKind.FORBIDDEN, "portal: HTTP 403") }
+        c.play(request(channel(1), portalStream(1), stream(2, "/ok/hls/index.m3u8")))
+        runUntil { c.state.value is PlaybackState.Playing }
+        settle()
+        assertEquals(1, portal.asked.size)
+        assertEquals(listOf("failure:1:FORBIDDEN", "success:2"), reporter.events)
+
+        reporter.events.clear()
+        portal.asked.clear()
+        portal.link = { throw StreamResolveException(FailureKind.SERVER_ERROR, "portal: HTTP 500 http://u:p@h.example/x?t=1") }
+        c.play(request(channel(1), portalStream(1)))
+        settle()
+        assertEquals(2, (c.state.value as PlaybackState.Connecting).attempt)
+        advance(Duration.ofMillis(600))
+        val failed = c.state.value as PlaybackState.Failed
+        assertEquals(FailureKind.SERVER_ERROR, failed.kind)
+        assertEquals("portal: HTTP 500 http://h.example/x", failed.detail)
+        assertEquals(2, portal.asked.size)
+        settle()
+        assertEquals(listOf("failure:1:SERVER_ERROR"), reporter.events)
+
+        reporter.events.clear()
+        portal.link = { throw StreamResolveException(FailureKind.NO_NETWORK, "offline") }
+        c.play(request(channel(1), portalStream(1), stream(2, "/ok/hls/index.m3u8")))
+        settle()
+        assertEquals(FailureKind.NO_NETWORK, (c.state.value as PlaybackState.Failed).kind)
+        assertEquals(emptyList<String>(), reporter.events)
+    }
+
+    @Test
+    fun `a resolver that breaks fails the attempt instead of hanging`() {
+        val c = newController(PlaybackConfig(maxAutoRetries = 0))
+        portal.link = { error("bug with http://h.example/secret") }
+        c.play(request(channel(1), portalStream(1)))
+        settle()
+        assertEquals(PlaybackState.Failed(channel(1), FailureKind.UNKNOWN, "no link: IllegalStateException"), c.state.value)
+        portal.link = { withTimeout(10) { awaitCancellation() } }
+        c.play(request(channel(1), portalStream(1)))
+        advance(Duration.ofMillis(20))
+        assertEquals(FailureKind.TIMEOUT, (c.state.value as PlaybackState.Failed).kind)
+    }
+
+    @Test
+    fun `a learned format is found again although the link is a new one each time`() {
+        val c = newController()
+        portal.link = { url("/noext/live?token=${portal.asked.size}") }
+        c.play(request(channel(1), portalStream(9)))
+        runUntil { c.state.value is PlaybackState.Playing }
+        assertEquals("progressive attempt + HLS probe, each with its own link", 2, count("/noext/live"))
+        assertEquals(2, portal.asked.size)
+        c.retry()
+        runUntil { c.state.value is PlaybackState.Playing }
+        assertEquals("straight to HLS", 3, count("/noext/live"))
+
+        // The server now hands out another kind of link: what was learned for the old kind does not apply.
+        portal.link = { url("/ok/ts/stream.ts") }
+        c.retry()
+        runUntil { c.state.value is PlaybackState.Playing }
+        assertTrue(c.diagnostics.value.log.last { it.contains(" open 1/1 ") }.contains("as PROGRESSIVE"))
+        assertEquals("no attempt was wasted", 4, portal.asked.size)
+    }
+
     // --- Harness -------------------------------------------------------------------------------------------------
 
     private fun newController(config: PlaybackConfig = PlaybackConfig()): ExoPlaybackController {
@@ -411,7 +633,7 @@ class ExoPlaybackControllerTest {
             configurePlayer = { it.setClock(clock) },
             sessionId = "test-${SESSION_IDS.incrementAndGet()}",
         )
-        return ExoPlaybackController(context, OkHttpClient(), reporter, scope, config, env).also {
+        return ExoPlaybackController(context, OkHttpClient(), reporter, scope, config, env, portal).also {
             controller = it
             it.player.setVideoSurface(Surface(SurfaceTexture(1)))
         }
@@ -424,6 +646,10 @@ class ExoPlaybackControllerTest {
     private fun channel(id: Long) = Channel(id = id, key = "k$id", number = id.toInt(), name = "Channel $id")
 
     private fun stream(id: Long, path: String) = StreamSource(id = id, channelId = 0, url = server.url(path).toString())
+
+    private fun url(path: String) = server.url("/").toString().trimEnd('/') + path
+
+    private fun portalStream(id: Long) = StreamSource(id = id, channelId = 0, url = "stalker://9/$id?cmd=secret")
 
     private fun request(channel: Channel, vararg streams: StreamSource) =
         PlayRequest(channel, streams.map { it.copy(channelId = channel.id) })
@@ -474,6 +700,19 @@ class ExoPlaybackControllerTest {
     }
 
     private fun unusedPort(): Int = java.net.ServerSocket(0).use { it.localPort }
+
+    /** Gives [link] for streams with a stalker:// address. */
+    private class FakeResolver : StreamResolver {
+        val asked: MutableList<Long> = mutableListOf()
+        var link: suspend () -> String = { error("no link set") }
+
+        override fun needsResolving(stream: StreamSource): Boolean = stream.url.startsWith("stalker://")
+
+        override suspend fun resolve(stream: StreamSource): StreamSource {
+            asked += stream.id
+            return stream.copy(url = link())
+        }
+    }
 
     private class RecordingReporter : StreamHealthReporter {
         val events: MutableList<String> = Collections.synchronizedList(mutableListOf())

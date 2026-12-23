@@ -34,16 +34,21 @@ import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.DecoderMode
 import com.riyadm.tellybari.core.model.FailureKind
 import com.riyadm.tellybari.core.model.StreamHealthReporter
+import com.riyadm.tellybari.core.model.StreamResolveException
+import com.riyadm.tellybari.core.model.StreamResolver
 import com.riyadm.tellybari.core.model.StreamSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -59,6 +64,7 @@ import java.util.concurrent.TimeUnit
  * @param okHttpClient the app's shared client. A derived client (`newBuilder()`, shared pool/dispatcher) with
  *   connect/read timeouts from [PlaybackConfig.connectTimeoutSeconds] is used for media.
  * @param scope app-lifetime scope. Timers run on the main thread; health reports are launched here.
+ * @param streamResolver asked for a fresh link before every open of a stream whose stored address cannot be played.
  */
 @OptIn(UnstableApi::class)
 class ExoPlaybackController internal constructor(
@@ -68,6 +74,7 @@ class ExoPlaybackController internal constructor(
     private val scope: CoroutineScope,
     config: PlaybackConfig,
     private val env: PlaybackEnvironment,
+    private val streamResolver: StreamResolver = StreamResolver.Direct,
 ) : PlaybackController {
 
     constructor(
@@ -76,7 +83,8 @@ class ExoPlaybackController internal constructor(
         healthReporter: StreamHealthReporter,
         scope: CoroutineScope,
         config: PlaybackConfig = PlaybackConfig(),
-    ) : this(context, okHttpClient, healthReporter, scope, config, PlaybackEnvironment.forContext(context))
+        streamResolver: StreamResolver = StreamResolver.Direct,
+    ) : this(context, okHttpClient, healthReporter, scope, config, PlaybackEnvironment.forContext(context), streamResolver)
 
     private val appContext: Context = context.applicationContext
     private var config: PlaybackConfig = config
@@ -121,9 +129,13 @@ class ExoPlaybackController internal constructor(
     private var droppedFrames = 0
     private var lastError: Classification? = null
 
-    /** Formats learned by probing (e.g. extension-less URL that turned out to be HLS). Bounded LRU. */
-    private val learnedKinds = object : LinkedHashMap<String, ContentKind>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ContentKind>?) = size > LEARNED_KINDS_MAX
+    /**
+     * Formats learned by probing (e.g. extension-less URL that turned out to be HLS). Bounded LRU. By the *stored* address,
+     * because a resolved link is a different one every time, and by what the opened link looked like.
+     */
+    private val learnedKinds = object : LinkedHashMap<Pair<String, ContentKind>, ContentKind>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, ContentKind>, ContentKind>?) =
+            size > LEARNED_KINDS_MAX
     }
 
     private val playerListener = PlayerEvents()
@@ -378,13 +390,12 @@ class ExoPlaybackController internal constructor(
         s.streamIndex = index
         s.retriesUsed = retriesUsed
         s.stableSince = null
-        val kind = forcedKind ?: learnedKinds[stream.url] ?: StreamTypes.infer(stream.url)
         val a = Attempt(
             token = "${s.generation}.${++s.attemptSeq}",
             stream = stream,
-            kind = kind,
             startedAt = env.elapsedRealtime(),
             isReconnect = reconnect,
+            forcedKind = forcedKind,
             isFormatProbe = formatProbe,
         )
         s.attempt = a
@@ -393,32 +404,73 @@ class ExoPlaybackController internal constructor(
         } else {
             PlaybackState.Connecting(s.channel, index, s.streamCount, retriesUsed + 1)
         }
+        if (streamResolver.needsResolving(stream)) resolveAndOpen(s, a) else openInPlayer(s, a, stream)
+    }
+
+    /** Asks for the link to play. That takes part of the attempt's connect timeout; [cancelSession] cancels it. */
+    private fun resolveAndOpen(s: ChannelSession, a: Attempt) {
+        log("${s.elapsed()} asking for a link: ${UrlRedactor.redact(a.stream.url)}")
+        // The previous channel must neither go on playing nor be there for a media key to start again.
+        exoPlayer.stop()
+        exoPlayer.clearMediaItems()
+        exoPlayer.playWhenReady = !userPaused
+        publishDiagnostics()
+        launchTimer(0) {
+            val timeoutMs = connectTimeoutMs()
+            var failure: Classification? = null
+            val playable = try {
+                withTimeoutOrNull(timeoutMs) { streamResolver.resolve(a.stream) }
+            } catch (e: StreamResolveException) {
+                failure = FailureClassifier.unresolved(e)
+                null
+            } catch (e: CancellationException) {
+                // A newer request, unless the resolver gave up by itself.
+                currentCoroutineContext().ensureActive()
+                null
+            } catch (e: Exception) {
+                failure = Classification(FailureKind.UNKNOWN, retryable = true, "no link: ${e.javaClass.simpleName}")
+                null
+            }
+            when {
+                !isLive(s, a) -> Unit
+                playable != null -> openInPlayer(s, a, playable)
+                else -> onAttemptFailed(s, a, failure ?: FailureClassifier.startTimeout(timeoutMs, env.isOnline()))
+            }
+        }
+    }
+
+    private fun openInPlayer(s: ChannelSession, a: Attempt, opened: StreamSource) {
+        val inferred = StreamTypes.infer(opened.url)
+        val kind = a.forcedKind ?: learnedKinds[a.stream.url to inferred] ?: inferred
+        a.opened = opened
+        a.inferredKind = inferred
+        a.kind = kind
         log(
-            "${s.elapsed()} open ${index + 1}/${s.streamCount} try ${retriesUsed + 1}" +
-                (if (reconnect) " (reconnect ${s.reconnectsUsed})" else "") +
-                " as $kind: ${UrlRedactor.redact(stream.url)}",
+            "${s.elapsed()} open ${s.streamIndex + 1}/${s.streamCount} try ${s.retriesUsed + 1}" +
+                (if (a.isReconnect) " (reconnect ${s.reconnectsUsed})" else "") +
+                " as $kind: ${a.redactedUrl()}",
         )
-        if (!StreamTypes.isAllowedScheme(stream.url)) {
+        if (!StreamTypes.isAllowedScheme(opened.url)) {
             exoPlayer.stop()
             onAttemptFailed(s, a, Classification(FailureKind.UNSUPPORTED, retryable = false, "scheme not allowed"))
             return
         }
-        val mediaSource = buildMediaSource(s.channel, stream, kind, a.token)
+        val mediaSource = buildMediaSource(s.channel, opened, kind, a.token)
         // stop() first: no overlapping audio, releases connections, and lets the LoadControl apply a new profile.
         exoPlayer.stop()
         exoPlayer.setMediaSource(mediaSource, /* resetPosition = */ true)
         exoPlayer.prepare()
         exoPlayer.playWhenReady = !userPaused
-        armWatchdog(s, a)
+        armWatchdog(s, a, alreadySpentMs = if (opened === a.stream) 0 else env.elapsedRealtime() - a.startedAt)
         publishDiagnostics()
     }
 
-    private fun armWatchdog(s: ChannelSession, a: Attempt) {
+    private fun armWatchdog(s: ChannelSession, a: Attempt, alreadySpentMs: Long = 0) {
         watchdogJob?.cancel()
         // While paused before the first frame nothing is expected to play; re-armed on resume.
         if (!exoPlayer.playWhenReady) return
         val timeoutMs = connectTimeoutMs()
-        watchdogJob = launchTimer(timeoutMs) {
+        watchdogJob = launchTimer((timeoutMs - alreadySpentMs).coerceAtLeast(0)) {
             if (!isLive(s, a) || a.started) return@launchTimer
             if (a.audioAdvancing) {
                 markStarted(s, a, "audio (no video frame)")
@@ -441,7 +493,7 @@ class ExoPlaybackController internal constructor(
         s.hasStarted = true
         s.stableSince = now
         s.bufferingSince = null
-        if (a.kind != StreamTypes.infer(a.stream.url)) learnedKinds[a.stream.url] = a.kind
+        if (a.kind != a.inferredKind) learnedKinds[a.stream.url to a.inferredKind] = a.kind
         log("${s.elapsed()} started ($how) ${now - a.startedAt}ms after open")
         report { healthReporter.reportSuccess(a.stream.id) }
         // Diagnostics first: anyone reacting to Playing must already see this start's latency.
@@ -838,7 +890,7 @@ class ExoPlaybackController internal constructor(
         val a = s?.attempt
         val video = currentVideoInfo()
         _diagnostics.value = PlaybackDiagnostics(
-            streamUrl = a?.stream?.url?.let(UrlRedactor::redact),
+            streamUrl = a?.redactedUrl(),
             streamIndex = s?.streamIndex ?: 0,
             streamCount = s?.streamCount ?: 0,
             attempt = if (a != null) s.retriesUsed + 1 else 0,
@@ -917,13 +969,18 @@ class ExoPlaybackController internal constructor(
 
     private class Attempt(
         val token: String,
+        /** As stored by the data layer. */
         val stream: StreamSource,
-        val kind: ContentKind,
         val startedAt: Long,
         val isReconnect: Boolean,
+        val forcedKind: ContentKind?,
         /** Re-opening an unrecognised URL as HLS. */
         val isFormatProbe: Boolean,
     ) {
+        /** What the player was given: [stream] itself or the link made for this attempt. */
+        var opened: StreamSource = stream
+        var inferredKind = ContentKind.UNKNOWN
+        var kind = ContentKind.UNKNOWN
         var tracksSeen = false
         var hasVideo = false
         var hasAudio = false
@@ -933,6 +990,9 @@ class ExoPlaybackController internal constructor(
         var audioAdvancing = false
         var started = false
         var finished = false
+
+        fun redactedUrl(): String =
+            if (opened === stream) UrlRedactor.redact(stream.url) else UrlRedactor.redactToHost(opened.url)
     }
 
     private fun ChannelSession.elapsed(): String = "+${env.elapsedRealtime() - requestedAt}ms"
