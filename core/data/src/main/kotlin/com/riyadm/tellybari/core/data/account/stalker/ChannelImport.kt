@@ -4,6 +4,7 @@ import com.riyadm.tellybari.core.data.account.AccountChannels
 import com.riyadm.tellybari.core.parsing.M3uEntry
 import com.riyadm.tellybari.core.parsing.M3uLimits
 import com.riyadm.tellybari.core.parsing.PlaylistAssembler
+import com.riyadm.tellybari.core.parsing.UrlRules
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.security.MessageDigest
@@ -60,8 +61,9 @@ internal class ChannelImport(private val sourceId: Long, address: String, privat
 
     /** Bare file names are in the portal's logo folder. */
     private fun logo(value: String): String? = when {
-        value.isBlank() || value.length > limits.maxAttributeValueLength || value.startsWith("data:") -> null
-        "://" in value -> value
+        value.isBlank() || value.length > limits.maxAttributeValueLength -> null
+        // A full address; anything but http(s) is dropped with the playlist rules.
+        UrlRules.schemeOf(value) != null -> value
         value.startsWith("/") -> base.resolve(value)?.toString()
         else -> base.resolve("misc/logos/320/$value")?.toString()
     }
