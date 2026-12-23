@@ -39,10 +39,15 @@ import com.riyadm.tellybari.core.designsystem.theme.Telly
 import com.riyadm.tellybari.core.model.Channel
 import com.riyadm.tellybari.core.model.PlaylistSource
 import com.riyadm.tellybari.core.model.RefreshState
+import com.riyadm.tellybari.core.model.SourceType
 import com.riyadm.tellybari.core.model.UpdateState
 import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.appGraph
+import com.riyadm.tellybari.core.ui.settings.AccountFormState
+import com.riyadm.tellybari.core.ui.settings.AddAccountState
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.ui.settings.SourceText
+import com.riyadm.tellybari.core.ui.settings.sourceOrigin
 import com.riyadm.tellybari.core.ui.watch.WatchViewModel
 import com.riyadm.tellybari.feature.mobile.R
 import com.riyadm.tellybari.feature.mobile.channels.channelCountText
@@ -51,7 +56,6 @@ import com.riyadm.tellybari.feature.mobile.common.MobileButton
 import com.riyadm.tellybari.feature.mobile.common.MobileListItem
 import com.riyadm.tellybari.feature.mobile.common.PinDialog
 import com.riyadm.tellybari.feature.mobile.common.TextInputDialog
-import com.riyadm.tellybari.feature.mobile.common.redactUrl
 import com.riyadm.tellybari.feature.mobile.favorites.FavoriteGroupsEditor
 import com.riyadm.tellybari.feature.mobile.favorites.mobileFavoritesViewModel
 import com.riyadm.tellybari.feature.mobile.player.diagnosticsLines
@@ -125,17 +129,45 @@ fun FavoriteGroupsPage(s: SettingsContext) {
 /**
  * Channel lists: the built-in IPTV-org list and the viewer's own. Each row shows its status (Loading… / N channels /
  * Could not be loaded). Turning off the built-in list and deleting a list both ask first, with Cancel as the
- * emphasised choice. Addresses typed without http(s):// get https:// added.
+ * emphasised choice. Playlist addresses typed without http(s):// get https:// added. "Add" asks for the kind first; the
+ * account form takes the page's place.
  */
 @Composable
 fun PlaylistsPage(s: SettingsContext) {
     val sources by s.vm.playlistSources.collectAsStateWithLifecycle()
     val refresh by s.vm.playlistRefresh.collectAsStateWithLifecycle()
-    var adding by rememberSaveable { mutableStateOf(false) }
+    var choosingKind by rememberSaveable { mutableStateOf(false) }
+    var adding by rememberSaveable { mutableStateOf<SourceType?>(null) }
     var removing by rememberSaveable { mutableStateOf<Long?>(null) }
     var turningOff by rememberSaveable { mutableStateOf<Long?>(null) }
     val resources = LocalResources.current
     val invalid = stringResource(UiR.string.settings_invalid_url)
+    val addState by s.vm.addAccountState.collectAsStateWithLifecycle()
+    // Survives a rotation, and all but the password also Android closing the app in the background.
+    var form by rememberSaveable(stateSaver = AccountFormState.Saver) { mutableStateOf(AccountFormState()) }
+    adding?.takeIf { it != SourceType.M3U }?.let { type ->
+        LaunchedEffect(addState) {
+            if (addState != AddAccountState.Added) return@LaunchedEffect
+            s.vm.resetAddAccount()
+            form = AccountFormState()
+            adding = null
+            s.showMessage(resources.getString(UiR.string.add_account_added))
+        }
+        AddAccountPage(
+            s = s,
+            type = type,
+            form = form,
+            state = addState,
+            onAdd = { form.toAccount(type)?.let(s.vm::addAccount) },
+            onEdited = { if (s.vm.addAccountState.value is AddAccountState.Failed) s.vm.resetAddAccount() },
+            onStopWaiting = s.vm::resetAddAccount,
+            onBack = {
+                s.vm.resetAddAccount()
+                adding = null
+            },
+        )
+        return
+    }
     SettingsPage(stringResource(UiR.string.settings_playlists), s.padding, onBack = { s.nav.pop() }) {
         SettingsNote(stringResource(UiR.string.settings_playlists_summary))
         for (src in sources) {
@@ -143,12 +175,14 @@ fun PlaylistsPage(s: SettingsContext) {
             val st = Sources.status(src, refresh is RefreshState.Running)
             val status = when (st) {
                 Sources.Status.Loading -> stringResource(UiR.string.source_status_loading)
-                Sources.Status.Failed -> stringResource(UiR.string.source_status_failed)
+                Sources.Status.Failed -> stringResource(SourceText.failure(src) ?: UiR.string.source_status_failed)
                 is Sources.Status.Channels -> channelCountText(resources, st.count)
             }
+            // After a failed update the channels of the last good one are still there.
+            val kept = if (st == Sources.Status.Failed && src.channelCount > 0) channelCountText(resources, src.channelCount) else null
             SourceRow(
                 title = playlistName(src),
-                url = src.url,
+                origin = listOfNotNull(sourceOrigin(src), kept).joinToString("\n"),
                 detail = status,
                 failed = st == Sources.Status.Failed,
                 enabled = src.enabled,
@@ -157,17 +191,26 @@ fun PlaylistsPage(s: SettingsContext) {
             )
         }
         MobileButton(
-            text = stringResource(UiR.string.settings_add_playlist),
+            text = stringResource(UiR.string.settings_add_source),
             icon = TellyIcons.Plus,
             style = TellyButtonStyle.Secondary,
-            onClick = { adding = true },
+            onClick = { choosingKind = true },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(Telly.spacing.lg),
         )
         SettingsNote(stringResource(R.string.mobile_playlists_note))
     }
-    if (adding) {
+    if (choosingKind) {
+        SourceKindSheet(
+            onChoose = {
+                choosingKind = false
+                adding = it
+            },
+            onDismiss = { choosingKind = false },
+        )
+    }
+    if (adding == SourceType.M3U) {
         TextInputDialog(
             title = stringResource(UiR.string.settings_add_playlist),
             label = stringResource(UiR.string.settings_playlist_name),
@@ -178,7 +221,7 @@ fun PlaylistsPage(s: SettingsContext) {
                 s.vm.addPlaylist(name, Sources.normalizeUrl(url)) { err -> if (err != null) s.showMessage(resources.getString(err)) }
             },
             validateSecond = { if (SettingsViewModel.isHttpUrl(Sources.normalizeUrl(it))) null else invalid },
-            onDismiss = { adding = false },
+            onDismiss = { adding = null },
         )
     }
     turningOff?.let { id ->
@@ -192,9 +235,10 @@ fun PlaylistsPage(s: SettingsContext) {
         )
     }
     removing?.let { id ->
+        val account = sources.firstOrNull { it.id == id && it.type != SourceType.M3U }
         ConfirmDialog(
-            title = stringResource(UiR.string.confirm_delete_source),
-            message = stringResource(R.string.mobile_delete_source_detail),
+            title = account?.let { playlistName(it) } ?: stringResource(UiR.string.confirm_delete_source),
+            message = stringResource(if (account != null) UiR.string.confirm_delete_account else R.string.mobile_delete_source_detail),
             confirmLabel = stringResource(UiR.string.action_delete),
             cancelIsDefault = true,
             onConfirm = { s.vm.removePlaylist(id) },
@@ -213,10 +257,11 @@ fun EpgSourcesPage(s: SettingsContext) {
     val fromPlaylist = stringResource(UiR.string.settings_epg_source_playlist)
     SettingsPage(stringResource(UiR.string.settings_epg_sources), s.padding, onBack = { s.nav.pop() }) {
         if (sources.isEmpty()) SettingsNote(stringResource(R.string.mobile_no_guide_sources))
+        val titles = SourceText.guideTitles(sources)
         for (src in sources) {
             SourceRow(
-                title = redactUrl(src.url) ?: src.url,
-                url = null,
+                title = titles.getValue(src.id),
+                origin = null,
                 detail = if (src.fromPlaylist) fromPlaylist else null,
                 enabled = src.enabled,
                 onToggle = { s.vm.setEpgSourceEnabled(src.id, it) },
@@ -261,7 +306,7 @@ fun EpgSourcesPage(s: SettingsContext) {
 @Composable
 private fun SourceRow(
     title: String,
-    url: String?,
+    origin: String?,
     detail: String?,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
@@ -272,7 +317,7 @@ private fun SourceRow(
     val off = stringResource(UiR.string.settings_off)
     MobileListItem(
         headline = title,
-        supporting = url?.let { redactUrl(it) },
+        supporting = origin,
         meta = detail,
         metaIcon = if (failed) TellyIcons.Warning else null,
         onClick = { onToggle(!enabled) },

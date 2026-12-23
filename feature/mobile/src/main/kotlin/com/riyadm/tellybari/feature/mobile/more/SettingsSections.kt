@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.icon.TellyIcons
 import com.riyadm.tellybari.core.designsystem.theme.Telly
@@ -45,6 +47,7 @@ import com.riyadm.tellybari.core.model.ThemeMode
 import com.riyadm.tellybari.core.ui.R as UiR
 import com.riyadm.tellybari.core.ui.appGraph
 import com.riyadm.tellybari.core.ui.settings.SettingsViewModel
+import com.riyadm.tellybari.core.ui.settings.SourceText
 import com.riyadm.tellybari.core.ui.text.Labels
 import com.riyadm.tellybari.core.ui.text.categoryLabel
 import com.riyadm.tellybari.core.ui.text.currentLocale
@@ -79,6 +82,8 @@ class SettingsContext(
     val nav: MobileNav,
     val showMessage: (String) -> Unit,
     val backup: BackupController,
+    /** Height of the navigation bar under the page. */
+    val belowContent: Dp = 0.dp,
 ) {
     fun update(transform: (AppSettings) -> AppSettings) = vm.update(transform)
 }
@@ -820,7 +825,7 @@ fun AdvancedSettings(s: SettingsContext) {
         SettingsSection(stringResource(R.string.mobile_backup_section))
         ActionRow(
             title = stringResource(UiR.string.settings_backup),
-            summary = stringResource(R.string.mobile_backup_summary),
+            summary = stringResource(R.string.mobile_backup_summary) + " " + stringResource(UiR.string.settings_backup_private_note),
             icon = TellyIcons.Upload,
             chevron = false,
             onClick = s.backup.backup,
@@ -859,4 +864,4 @@ fun AdvancedSettings(s: SettingsContext) {
 /** Sources list label: the built-in source keeps its translated name. */
 @Composable
 fun playlistName(source: PlaylistSource): String =
-    if (source.isBuiltIn || source.id == PlaylistSource.DEFAULT_ID) stringResource(UiR.string.settings_playlist_builtin) else source.name
+    if (source.isBuiltIn || source.id == PlaylistSource.DEFAULT_ID) stringResource(UiR.string.settings_playlist_builtin) else SourceText.name(source)

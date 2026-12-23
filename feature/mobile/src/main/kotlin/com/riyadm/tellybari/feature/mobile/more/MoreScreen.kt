@@ -15,6 +15,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.riyadm.tellybari.core.designsystem.brand.TellyBariLockup
@@ -41,11 +42,12 @@ fun MoreScreen(
     nav: MobileNav,
     backup: BackupController,
     showMessage: (String) -> Unit,
+    belowContent: Dp = 0.dp,
 ) {
     val settings by settingsVm.settings.collectAsStateWithLifecycle()
     val holder = rememberSaveableStateHolder()
     val route = nav.moreRoute
-    val ctx = SettingsContext(settingsVm, settings, padding, nav, showMessage, backup)
+    val ctx = SettingsContext(settingsVm, settings, padding, nav, showMessage, backup, belowContent)
     holder.SaveableStateProvider(route?.name ?: "ROOT") {
         when (route) {
             null -> MoreRoot(ctx)

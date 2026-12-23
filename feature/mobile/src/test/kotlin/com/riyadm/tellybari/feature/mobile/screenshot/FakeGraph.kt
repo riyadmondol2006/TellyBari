@@ -112,9 +112,14 @@ class FakeGraph(
     val playlistSources: List<PlaylistSource> = listOf(
         PlaylistSource(PlaylistSource.DEFAULT_ID, PlaylistSource.DEFAULT_NAME, PlaylistSource.DEFAULT_URL, isBuiltIn = true),
     ),
+    /** Guide sources shown in Settings › Program guide › Guide sources. */
+    val epgSources: List<EpgSource> = emptyList(),
     /** In-app update state; null = a build that cannot update itself (no update UI). */
     val updateState: UpdateState? = null,
 ) : AppGraph {
+    /** What the provider's server says when an account is added; a test may let it wait. */
+    var onAddAccount: suspend (SourceAccount) -> AddSourceResult = { AddSourceResult.Failed(AddSourceError.SERVER_UNREACHABLE) }
+
     private val favIds = MutableStateFlow(favoriteIds)
     private val hist = MutableStateFlow(historyIds)
     private val settingsFlow = MutableStateFlow(settings)
@@ -172,7 +177,7 @@ class FakeGraph(
         override fun observeSources(): Flow<List<PlaylistSource>> = flowOf(playlistSources)
 
         override suspend fun addSource(name: String, url: String) = Result.failure<PlaylistSource>(UnsupportedOperationException())
-        override suspend fun addAccount(account: SourceAccount): AddSourceResult = AddSourceResult.Failed(AddSourceError.SERVER_UNREACHABLE)
+        override suspend fun addAccount(account: SourceAccount): AddSourceResult = onAddAccount(account)
         override suspend fun removeSource(id: Long) = Unit
         override suspend fun setSourceEnabled(id: Long, enabled: Boolean) = Unit
         override fun schedulePeriodicRefresh() = Unit
@@ -199,7 +204,7 @@ class FakeGraph(
             flowOf(channelIds.associateWith { id -> all()[id].orEmpty().filter { it.endMillis > fromMillis && it.startMillis < toMillis } })
 
         override suspend fun getProgram(programId: Long): Program? = null
-        override fun observeSources(): Flow<List<EpgSource>> = flowOf(emptyList())
+        override fun observeSources(): Flow<List<EpgSource>> = flowOf(epgSources)
         override suspend fun addSource(url: String) = Result.failure<EpgSource>(UnsupportedOperationException())
         override suspend fun removeSource(id: Long) = Unit
         override suspend fun setSourceEnabled(id: Long, enabled: Boolean) = Unit
